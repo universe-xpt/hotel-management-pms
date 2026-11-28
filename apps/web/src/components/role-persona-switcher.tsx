@@ -90,22 +90,22 @@ export function RolePersonaSwitcher({
         disabled={isSwitching}
         aria-expanded={isOpen}
         aria-label={`Role: ${currentMeta.title}. Click to switch role preview.`}
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1 text-xs font-semibold shadow-2xs transition cursor-pointer select-none ${
+        className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 sm:px-3 py-1 text-xs font-semibold shadow-2xs transition cursor-pointer select-none ${
           isPreview
-            ? 'border-amber-400 bg-amber-50 text-amber-900 ring-2 ring-amber-400/30 dark:bg-amber-950/40 dark:text-amber-200'
-            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-900 dark:text-white'
+            ? 'border-amber-400 bg-amber-500/15 text-amber-800 dark:text-amber-200 ring-2 ring-amber-400/30'
+            : 'border-border bg-card text-foreground hover:bg-muted/40'
         }`}
         title="Role-Based Access Control: Click to preview different staff roles"
       >
         <span>{currentMeta.icon}</span>
-        <span className="capitalize">{currentMeta.title}</span>
+        <span className="hidden sm:inline capitalize">{currentMeta.title}</span>
         {isPreview && (
-          <span className="rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+          <span className="hidden md:inline rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
             Preview
           </span>
         )}
         <svg
-          className={`h-3 w-3 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          className={`h-3 w-3 text-muted-foreground transition-transform ${isOpen ? 'rotate-180' : ''}`}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -116,18 +116,18 @@ export function RolePersonaSwitcher({
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 dark:border-white/10 dark:bg-slate-900">
-          <div className="border-b border-slate-100 pb-2.5 mb-2 dark:border-white/10">
+        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 text-card-foreground">
+          <div className="border-b border-border pb-2.5 mb-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <span>🛡️</span>
                 <span>Role-Based Access Control</span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                 Live Preview
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-normal">
+            <p className="text-[11px] text-muted-foreground mt-1 leading-normal">
               Switch roles to experience what staff members see and verify that restricted pages are protected.
             </p>
           </div>

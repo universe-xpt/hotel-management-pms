@@ -143,26 +143,26 @@ export function AppShell({
           type="button"
           aria-label="Close navigation"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm md:hidden animate-in fade-in-50"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden animate-in fade-in-50 cursor-pointer"
         />
       )}
 
-      {/* Main Sidebar Navigation - Fixed to viewport so it never scrolls away */}
+      {/* Main Sidebar Navigation - Drawer on mobile/tablets (<1024px), fixed on desktop (>=1024px) */}
       <aside
         id="app-navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(88vw,330px)] flex-col border-r border-border bg-sidebar px-4 py-5 text-sidebar-foreground shadow-2xl transition-all duration-200 md:h-screen md:h-dvh md:translate-x-0 ${
-          collapsed ? 'md:w-[84px] md:px-3' : 'md:w-[310px] lg:w-[320px] md:px-5'
-        } ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(85vw,300px)] flex-col border-r border-border bg-sidebar px-4 py-5 text-sidebar-foreground shadow-2xl transition-all duration-200 lg:h-screen lg:h-dvh lg:translate-x-0 ${
+          collapsed ? 'lg:w-[84px] lg:px-3' : 'lg:w-[280px] lg:px-4'
+        } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Brand / Property Header */}
-        <div className={`flex min-h-12 items-center gap-3.5 px-1 ${collapsed ? 'md:justify-center md:px-0' : ''}`}>
+        <div className={`flex min-h-12 items-center gap-3.5 px-1 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
           <div
             className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sidebar-accent text-sidebar-foreground ring-1 ring-border shadow-sm"
             aria-hidden
           >
             <HotelMark />
           </div>
-          <div className={`${collapsed ? 'md:hidden' : ''} min-w-0 flex-1`}>
+          <div className={`${collapsed ? 'lg:hidden' : ''} min-w-0 flex-1`}>
             <p className="truncate font-display text-[15px] font-bold tracking-tight text-sidebar-foreground leading-tight">
               {property.name}
             </p>
@@ -174,7 +174,7 @@ export function AppShell({
             type="button"
             aria-label="Close navigation"
             onClick={() => setMobileOpen(false)}
-            className="ml-auto rounded-lg p-2 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground md:hidden"
+            className="ml-auto rounded-lg p-2 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground lg:hidden cursor-pointer"
           >
             <CloseIcon />
           </button>
@@ -186,7 +186,7 @@ export function AppShell({
             ref={propertyFormRef}
             action={selectProperty}
             className={`mt-4 rounded-xl border border-border bg-sidebar-accent/50 p-2.5 backdrop-blur-xs ${
-              collapsed ? 'md:hidden' : ''
+              collapsed ? 'lg:hidden' : ''
             }`}
           >
             <div className="mb-1.5 flex items-center justify-between">
@@ -223,12 +223,12 @@ export function AppShell({
 
         {/* Add Property Action for Owners */}
         {role === 'owner' && (
-          <div className={`border-t border-slate-200 dark:border-white/[.08] pt-3.5 ${collapsed ? 'md:hidden' : ''}`}>
+          <div className={`border-t border-border pt-3.5 ${collapsed ? 'lg:hidden' : ''}`}>
             <button
               type="button"
               onClick={() => setAddPropertyOpen((open) => !open)}
               aria-expanded={addPropertyOpen}
-              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[.08] dark:hover:text-white transition-colors"
+              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors cursor-pointer"
             >
               <span>{addPropertyOpen ? '✕ Cancel' : '+ Add hotel property'}</span>
             </button>
@@ -244,9 +244,9 @@ export function AppShell({
                   minLength={2}
                   maxLength={120}
                   placeholder="e.g. Sea Breeze Resort"
-                  className="h-9 w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white px-3 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white"
+                  className="h-9 w-full rounded-xl border border-border bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 />
-                <button className="h-8 w-full rounded-xl bg-slate-900 dark:bg-white px-3 text-xs font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors">
+                <button className="h-8 w-full rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer">
                   Create and switch
                 </button>
               </form>
@@ -256,15 +256,15 @@ export function AppShell({
 
         {/* User Profile Bar */}
         <div
-          className={`mt-3 flex items-center gap-3 border-t border-slate-200 dark:border-white/[.08] px-1 pt-3.5 ${
-            collapsed ? 'md:justify-center md:px-0' : ''
+          className={`mt-3 flex items-center gap-3 border-t border-border px-1 pt-3.5 ${
+            collapsed ? 'lg:justify-center lg:px-0' : ''
           }`}
         >
           <Link
             href="/profile"
             title="My profile and contact details"
             className={`group flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1.5 outline-none transition-all hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-primary ${
-              collapsed ? 'md:flex-none md:justify-center' : ''
+              collapsed ? 'lg:flex-none lg:justify-center' : ''
             }`}
           >
             <div
@@ -273,7 +273,7 @@ export function AppShell({
             >
               {initials}
             </div>
-            <div className={`${collapsed ? 'md:hidden' : ''} min-w-0 flex-1 text-left`}>
+            <div className={`${collapsed ? 'lg:hidden' : ''} min-w-0 flex-1 text-left`}>
               <p className="truncate text-[13.5px] font-semibold text-sidebar-foreground group-hover:text-sidebar-foreground/80 transition-colors">
                 {fullName}
               </p>
@@ -296,7 +296,7 @@ export function AppShell({
                 type="submit"
                 aria-label="Sign out"
                 title="Sign out of this session"
-                className="rounded-xl p-2.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
+                className="rounded-xl p-2.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors cursor-pointer"
               >
                 <SignOutIcon />
               </button>
@@ -308,19 +308,19 @@ export function AppShell({
       {/* Main Content Area - Offset by fixed sidebar width on desktop */}
       <div
         className={`min-w-0 flex-1 transition-all duration-200 ${
-          collapsed ? 'md:pl-[84px]' : 'md:pl-[310px] lg:pl-[320px]'
+          collapsed ? 'lg:pl-[84px]' : 'lg:pl-[280px]'
         }`}
       >
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-30 flex min-h-[60px] items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:px-8 shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-slate-800 dark:bg-slate-900/90">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-30 flex min-h-[56px] sm:min-h-[60px] items-center justify-between gap-2 sm:gap-4 border-b border-border bg-card/95 px-3 sm:px-6 lg:px-8 backdrop-blur-md shadow-2xs text-card-foreground">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               aria-label="Open navigation"
               aria-expanded={mobileOpen}
               aria-controls="app-navigation"
               onClick={() => setMobileOpen(true)}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xs hover:bg-slate-50 md:hidden transition-colors dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              className="grid h-8 w-8 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground shadow-2xs hover:bg-muted/50 lg:hidden transition-colors cursor-pointer"
             >
               <MenuIcon />
             </button>
@@ -329,17 +329,17 @@ export function AppShell({
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               onClick={toggleCollapsed}
-              className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-2xs hover:bg-slate-50 md:grid transition-colors dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+              className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-2xs hover:bg-muted/50 lg:grid transition-colors cursor-pointer"
             >
               <CollapseIcon collapsed={collapsed} />
             </button>
 
-            {/* Breadcrumb Navigation */}
+            {/* Breadcrumb Navigation - Responsive: Compact on mobile, full on tablet/desktop */}
             <nav aria-label="Breadcrumb" className="min-w-0">
               <ol className="flex items-center gap-1.5 sm:gap-2 text-xs font-medium list-none p-0 m-0">
-                <li className="text-slate-500 dark:text-slate-400 truncate max-w-[100px] sm:max-w-[180px] lg:max-w-none">{property.name}</li>
-                <li className="text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true">/</li>
-                <li className="font-semibold text-slate-900 dark:text-white truncate max-w-[130px] sm:max-w-[220px] lg:max-w-none" aria-current="page">
+                <li className="hidden sm:inline text-muted-foreground truncate max-w-[120px] lg:max-w-none">{property.name}</li>
+                <li className="hidden sm:inline text-border shrink-0" aria-hidden="true">/</li>
+                <li className="font-semibold text-foreground truncate max-w-[120px] sm:max-w-[180px] lg:max-w-none" aria-current="page">
                   {pageNames[pathname] ?? 'Hotel Operations'}
                 </li>
               </ol>
@@ -347,34 +347,34 @@ export function AppShell({
           </div>
 
           {/* Header Right Actions */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {/* Universal Search (Ctrl + K) Button */}
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:border-slate-600"
+              className="inline-flex items-center justify-center h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full border border-border bg-card text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
               title="Click or press Ctrl+K to search any page, room, or action"
             >
-              <span>🔍</span>
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden md:inline-block rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-mono text-slate-500 border border-slate-300 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600">
+              <span className="text-sm">🔍</span>
+              <span className="hidden md:inline md:ml-1.5">Search</span>
+              <kbd className="hidden lg:inline-block rounded bg-muted px-1.5 py-0.2 text-[10px] font-mono text-muted-foreground border border-border ml-1.5">
                 Ctrl K
               </kbd>
             </button>
 
-            {/* Quick ERP Guide & Journeys Pill */}
+            {/* Quick ERP Guide & Journeys Pill - Desktop only */}
             <Link
               href="/guide"
-              className="hidden xs:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:border-slate-600"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               title="Click to view SOP, Page Directory & Step-by-Step Journeys"
             >
-              <span>📖 <span className="hidden sm:inline">SOP &amp; </span>Journeys</span>
+              <span>📖 Journeys</span>
             </Link>
 
             {/* Live Indian Time & Date Capsule */}
             <span
               suppressHydrationWarning
-              className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-700 shadow-2xs xl:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="hidden 2xl:inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1 text-xs font-medium text-foreground shadow-2xs"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
               {new Intl.DateTimeFormat('en-IN', {
@@ -385,12 +385,12 @@ export function AppShell({
               }).format(new Date())}
             </span>
 
-            {/* Tier / Edition Link Capsule */}
+            {/* Tier / Edition Link Capsule - Tablet/Desktop only */}
             <Link
               href="/upgrade"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <span>{plan === 'enterprise' ? '👑 Enterprise' : plan === 'growth' || plan === 'plus' ? '⚡ Growth' : '🌱 Starter'}<span className="hidden md:inline"> Edition</span></span>
+              <span>{plan === 'enterprise' ? '👑 Enterprise' : plan === 'growth' || plan === 'plus' ? '⚡ Growth' : '🌱 Starter'}</span>
             </Link>
 
             {/* Role Persona Switcher (RBAC Live Preview) */}
@@ -401,7 +401,7 @@ export function AppShell({
                 switchAction={switchRolePreview}
               />
             ) : (
-              <span className="hidden rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1 text-xs font-medium capitalize text-slate-700 shadow-2xs sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <span className="hidden sm:inline-flex rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium capitalize text-foreground shadow-2xs">
                 {role.replaceAll('_', ' ')}
               </span>
             )}
@@ -415,7 +415,7 @@ export function AppShell({
         </header>
 
         {/* Page Content Body */}
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 focus:outline-none">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-6 sm:py-8 lg:px-8 focus:outline-none">
           {/* Active Role Preview Announcement Banner */}
           {actualRole && role !== actualRole && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5 sm:p-4 text-xs font-medium text-amber-950 shadow-sm dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-600/60 animate-in fade-in-50 duration-200">

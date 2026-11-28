@@ -451,7 +451,7 @@ export function CustomDatePicker({
             align === 'right' ? 'right-0' : 'left-0'
           } ${
             opensUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } z-[110] w-[290px] rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#141417]/95 p-3.5 shadow-2xl shadow-slate-950/15 backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-150`}
+          } z-[110] w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#141417]/95 p-3.5 shadow-2xl shadow-slate-950/15 backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-150`}
         >
           {/* Month & Year Navigation Header */}
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-white/10">

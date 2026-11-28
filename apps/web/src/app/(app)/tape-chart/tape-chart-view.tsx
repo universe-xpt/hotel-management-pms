@@ -702,25 +702,25 @@ export function TapeChartView({
               <button
                 type="button"
                 onClick={() => shiftDays(-daysCount)}
-                className="rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground hover:bg-card transition-all"
+                className="rounded-xl px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground hover:bg-card transition-all"
                 title={`Previous ${daysCount} Days`}
               >
-                ← Prev {daysCount}d
+                ← Prev <span className="hidden sm:inline">{daysCount}d</span>
               </button>
               <button
                 type="button"
                 onClick={() => navigateDate(new Date().toISOString().slice(0, 10), daysCount)}
-                className="rounded-xl bg-card px-4 py-2 text-xs sm:text-sm font-black text-foreground shadow-xs border border-border transition-all hover:bg-muted"
+                className="rounded-xl bg-card px-3 sm:px-4 py-2 text-xs sm:text-sm font-black text-foreground shadow-xs border border-border transition-all hover:bg-muted"
               >
                 Today
               </button>
               <button
                 type="button"
                 onClick={() => shiftDays(daysCount)}
-                className="rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground hover:bg-card transition-all"
+                className="rounded-xl px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground hover:bg-card transition-all"
                 title={`Next ${daysCount} Days`}
               >
-                Next {daysCount}d →
+                Next <span className="hidden sm:inline">{daysCount}d</span> →
               </button>
             </div>
 
@@ -816,6 +816,8 @@ export function TapeChartView({
                   }}
                   size="sm"
                   options={[
+                    { value: '3', label: '3 Days (Phone)' },
+                    { value: '5', label: '5 Days (Tablet)' },
                     { value: '7', label: '7 Days (1 Wk)' },
                     { value: '10', label: '10 Days' },
                     { value: '14', label: '14 Days (2 Wks)' },
@@ -832,7 +834,7 @@ export function TapeChartView({
               placeholder="Search guest or room..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-10 w-48 sm:w-60 rounded-xl border border-border bg-card px-3.5 text-xs sm:text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-10 w-full sm:w-48 md:w-60 rounded-xl border border-border bg-card px-3.5 text-xs sm:text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
         </div>
@@ -852,7 +854,7 @@ export function TapeChartView({
           <thead>
             <tr className="border-b border-border">
               {/* Sticky Room Column Header */}
-              <th className="sticky left-0 z-30 w-72 min-w-[280px] max-w-[280px] border-r border-border bg-card/95 backdrop-blur-sm px-6 py-4 text-xs font-black uppercase text-foreground tracking-wider shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
+              <th className="sticky left-0 z-30 w-28 min-w-[115px] max-w-[115px] sm:w-52 sm:min-w-[200px] sm:max-w-[210px] lg:w-64 lg:min-w-[260px] lg:max-w-[260px] border-r border-border bg-card/95 backdrop-blur-sm px-2 sm:px-4 lg:px-6 py-3 sm:py-4 text-[10px] sm:text-xs font-black uppercase text-foreground tracking-wider shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
                 Room &amp; Category
               </th>
 
@@ -867,7 +869,7 @@ export function TapeChartView({
                 return (
                   <th
                     key={dateStr}
-                    className={`w-[170px] min-w-[170px] sm:w-[190px] sm:min-w-[190px] px-3 py-3.5 text-center border-r border-border transition-colors ${
+                    className={`w-[110px] min-w-[110px] sm:w-[140px] sm:min-w-[140px] md:w-[170px] md:min-w-[170px] px-1.5 sm:px-3 py-2.5 sm:py-3.5 text-center border-r border-border transition-colors ${
                       isToday
                         ? 'bg-primary/10 border-b-2 border-b-primary'
                         : isWeekend
@@ -877,7 +879,7 @@ export function TapeChartView({
                   >
                     <div className="flex flex-col items-center justify-center">
                       <span
-                        className={`text-xs sm:text-sm uppercase tracking-wider font-extrabold ${
+                        className={`text-[10px] sm:text-xs uppercase tracking-wider font-extrabold ${
                           isToday
                             ? 'text-primary'
                             : isWeekend
@@ -892,8 +894,8 @@ export function TapeChartView({
                           style={isToday ? { color: '#ffffff', backgroundColor: 'hsl(var(--primary))' } : undefined}
                           className={`font-display font-black leading-none ${
                             isToday
-                              ? 'grid h-9 w-9 place-items-center rounded-full bg-primary !text-white font-black text-base shadow-sm ring-2 ring-primary/30'
-                              : 'text-xl sm:text-2xl text-foreground'
+                              ? 'grid h-7 w-7 sm:h-9 sm:w-9 place-items-center rounded-full bg-primary !text-white font-black text-xs sm:text-base shadow-sm ring-2 ring-primary/30'
+                              : 'text-base sm:text-xl md:text-2xl text-foreground'
                           }`}
                         >
                           {dayNum}
@@ -914,20 +916,20 @@ export function TapeChartView({
               return (
                 <Fragment key={`floor-group-${floor}`}>
                   {/* Floor Divider Bar */}
-                  <tr className="bg-card border-y border-border">
+                  <tr className="bg-card/95 border-y border-border">
                     <td
                       colSpan={dates.length + 1}
-                      className="sticky left-0 z-10 px-6 py-2.5 bg-card/95 backdrop-blur-sm"
+                      className="p-0 border-0"
                     >
-                      <div className="flex items-center gap-3 text-xs sm:text-sm">
-                        <span className="font-black text-primary uppercase tracking-wider text-xs px-2.5 py-1 rounded-md bg-primary/10 border border-primary/20">
+                      <div className="sticky left-0 z-10 inline-flex flex-wrap items-center gap-2 sm:gap-3 px-3 sm:px-6 py-2 bg-card/95 backdrop-blur-sm border-r border-border shadow-xs">
+                        <span className="font-black text-primary uppercase tracking-wider text-[11px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-primary/10 border border-primary/20">
                           Floor {floor}
                         </span>
-                        <span className="font-bold text-foreground">{floorRooms.length} Rooms Total</span>
-                        <span className="text-muted-foreground/40">·</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">{floorReady} Ready</span>
-                        <span className="text-muted-foreground/40">·</span>
-                        <span className="text-sky-600 dark:text-sky-400 font-bold">{floorOccupied} Occupied</span>
+                        <span className="font-bold text-xs sm:text-sm text-foreground">{floorRooms.length} Rooms</span>
+                        <span className="text-muted-foreground/40 hidden sm:inline">·</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold text-xs sm:text-sm">{floorReady} Ready</span>
+                        <span className="text-muted-foreground/40 hidden sm:inline">·</span>
+                        <span className="text-sky-600 dark:text-sky-400 font-bold text-xs sm:text-sm">{floorOccupied} Occ</span>
                       </div>
                     </td>
                   </tr>
@@ -944,21 +946,21 @@ export function TapeChartView({
                         className="hover:bg-slate-50/40 dark:hover:bg-white/[0.02] transition-colors h-20 sm:h-24"
                       >
                         {/* Sticky Left Room Identification Cell with Signature Accent Dash & Colors */}
-                        <td className="sticky left-0 z-20 w-72 min-w-[280px] max-w-[280px] border-r border-border bg-card px-6 py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3.5">
-                              <div className="relative">
-                                <span className={`grid h-10 w-14 place-items-center rounded-xl border-2 font-mono text-sm font-black text-foreground ${roomTheme.lightBg} border-border shadow-2xs`}>
+                        <td className="sticky left-0 z-20 w-28 min-w-[115px] max-w-[115px] sm:w-52 sm:min-w-[200px] sm:max-w-[210px] lg:w-64 lg:min-w-[260px] lg:max-w-[260px] border-r border-border bg-card px-2 sm:px-4 lg:px-6 py-2 sm:py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
+                          <div className="flex items-center justify-between gap-1.5 sm:gap-3">
+                            <div className="flex items-center gap-1.5 sm:gap-3.5 min-w-0">
+                              <div className="relative shrink-0">
+                                <span className={`grid h-8 w-11 sm:h-10 sm:w-14 place-items-center rounded-lg sm:rounded-xl border-2 font-mono text-xs sm:text-sm font-black text-foreground ${roomTheme.lightBg} border-border shadow-2xs`}>
                                   {room.number}
                                 </span>
-                                <span className={`absolute -bottom-1 left-2 h-1.5 w-10 rounded-full ${roomTheme.dash}`} />
+                                <span className={`absolute -bottom-0.5 sm:-bottom-1 left-1 sm:left-2 h-1 sm:h-1.5 w-8 sm:w-10 rounded-full ${roomTheme.dash}`} />
                               </div>
                               <div className="min-w-0">
-                                <h3 className="font-display text-base font-extrabold text-foreground leading-snug">
+                                <h3 className="hidden sm:block font-display text-sm sm:text-base font-extrabold text-foreground leading-snug truncate">
                                   Room {room.number}
                                 </h3>
-                                <div className="mt-1">
-                                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold border ${roomTheme.badge}`}>
+                                <div className="mt-0.5 sm:mt-1">
+                                  <span className={`inline-flex items-center gap-1 rounded-full px-1.5 sm:px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-xs font-bold border ${roomTheme.badge} max-w-[65px] sm:max-w-none`}>
                                     <span>{roomTheme.icon}</span>
                                     <span className="truncate">{room.roomType}</span>
                                   </span>
@@ -967,14 +969,14 @@ export function TapeChartView({
                             </div>
 
                             <span
-                              className={`h-3 w-3 shrink-0 rounded-full ${
+                              className={`h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 rounded-full ${
                                 room.status === 'available'
-                                  ? 'bg-emerald-500 ring-4 ring-emerald-500/20'
+                                  ? 'bg-emerald-500 ring-2 sm:ring-4 ring-emerald-500/20'
                                   : room.status === 'occupied'
-                                  ? 'bg-sky-500 ring-4 ring-sky-500/20'
+                                  ? 'bg-sky-500 ring-2 sm:ring-4 ring-sky-500/20'
                                   : room.status === 'cleaning'
-                                  ? 'bg-amber-500 ring-4 ring-amber-500/20'
-                                  : 'bg-muted-foreground ring-4 ring-muted'
+                                  ? 'bg-amber-500 ring-2 sm:ring-4 ring-amber-500/20'
+                                  : 'bg-muted-foreground ring-2 sm:ring-4 ring-muted'
                               }`}
                               title={`Room Status: ${room.status}`}
                             />
@@ -1036,49 +1038,49 @@ export function TapeChartView({
                                   >
                                     {isSingle ? (
                                       <>
-                                        <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider">
+                                        <span className="text-[9px] sm:text-[10px] font-black text-emerald-400 uppercase tracking-wider truncate max-w-full block">
                                           1 Night Stay
                                         </span>
-                                        <span className="text-sm font-black text-white leading-tight">
+                                        <span className="text-xs sm:text-sm font-black text-white leading-tight truncate max-w-full block">
                                           {formatCellDate(segment.dateStr)}
                                         </span>
-                                        <span className="text-[10px] font-semibold text-slate-300 group-hover/selected:text-rose-300 transition-colors">
+                                        <span className="text-[9px] sm:text-[10px] font-semibold text-slate-300 group-hover/selected:text-rose-300 transition-colors truncate max-w-full block">
                                           Out {formatShortDate(selection.endDate)} · ✕ Deselect
                                         </span>
                                       </>
                                     ) : isStart ? (
                                       <>
-                                        <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider">
+                                        <span className="text-[9px] sm:text-[10px] font-black text-emerald-400 uppercase tracking-wider truncate max-w-full block">
                                           Check-In (Night 1)
                                         </span>
-                                        <span className="text-sm font-black text-white leading-tight">
+                                        <span className="text-xs sm:text-sm font-black text-white leading-tight truncate max-w-full block">
                                           {formatCellDate(segment.dateStr)}
                                         </span>
-                                        <span className="text-[10px] font-semibold text-slate-300 group-hover/selected:text-rose-300 transition-colors">
+                                        <span className="text-[9px] sm:text-[10px] font-semibold text-slate-300 group-hover/selected:text-rose-300 transition-colors truncate max-w-full block">
                                           ✕ Trim Start
                                         </span>
                                       </>
                                     ) : isEnd ? (
                                       <>
-                                        <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider">
+                                        <span className="text-[9px] sm:text-[10px] font-black text-emerald-400 uppercase tracking-wider truncate max-w-full block">
                                           Last Night ({selection.nights} of {selection.nights})
                                         </span>
-                                        <span className="text-sm font-black text-white leading-tight">
+                                        <span className="text-xs sm:text-sm font-black text-white leading-tight truncate max-w-full block">
                                           {formatCellDate(segment.dateStr)}
                                         </span>
-                                        <span className="text-[10px] font-semibold text-slate-300 group-hover/selected:text-rose-300 transition-colors">
+                                        <span className="text-[9px] sm:text-[10px] font-semibold text-slate-300 group-hover/selected:text-rose-300 transition-colors truncate max-w-full block">
                                           Checkout {formatShortDate(selection.endDate)} · ✕ Trim
                                         </span>
                                       </>
                                     ) : (
                                       <>
-                                        <span className="text-[10px] font-semibold text-slate-300 uppercase tracking-wider">
+                                        <span className="text-[9px] sm:text-[10px] font-semibold text-slate-300 uppercase tracking-wider truncate max-w-full block">
                                           Night {nightNum} of {selection.nights}
                                         </span>
-                                        <span className="text-sm font-black text-white leading-tight">
+                                        <span className="text-xs sm:text-sm font-black text-white leading-tight truncate max-w-full block">
                                           {formatCellDate(segment.dateStr)}
                                         </span>
-                                        <span className="text-[10px] font-semibold text-slate-400 group-hover/selected:text-rose-300 transition-colors">
+                                        <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 group-hover/selected:text-rose-300 transition-colors truncate max-w-full block">
                                           ✕ Clear All
                                         </span>
                                       </>
@@ -1319,38 +1321,47 @@ export function TapeChartView({
 
       {/* 5. Floating Action Dock for Dragged Date Range Selection */}
       {selection && (
-        <div data-floating-dock="true" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3.5 rounded-full bg-slate-950/95 backdrop-blur-md px-5 py-3 text-white shadow-[0_10px_35px_rgba(0,0,0,0.35)] border border-slate-800 animate-in fade-in slide-in-from-bottom-5">
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-ping" />
-            <span className="text-slate-300">
-              Room <strong className="text-white font-mono">{selection.roomNumber}</strong> ({selection.roomType}):{' '}
-              <strong className="text-emerald-300 font-mono">{selection.startDate}</strong> →{' '}
-              <strong className="text-emerald-300 font-mono">{selection.endDate}</strong>{' '}
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-bold text-white">
+        <div
+          data-floating-dock="true"
+          className="fixed bottom-3 inset-x-3 sm:bottom-6 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl sm:rounded-full bg-slate-950/95 backdrop-blur-md p-3 sm:px-5 sm:py-2.5 text-white shadow-[0_10px_35px_rgba(0,0,0,0.45)] border border-slate-800 animate-in fade-in slide-in-from-bottom-5 max-w-lg sm:max-w-none w-auto"
+        >
+          <div className="flex items-center gap-2 sm:gap-2.5 text-xs sm:text-sm font-semibold min-w-0">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 animate-ping" />
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-slate-300">
+              <span className="whitespace-nowrap font-medium">
+                Room <strong className="text-white font-mono">{selection.roomNumber}</strong> ({selection.roomType}):
+              </span>
+              <span className="whitespace-nowrap font-mono text-emerald-300 font-bold">
+                {selection.startDate} → {selection.endDate}
+              </span>
+              <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white whitespace-nowrap">
                 {selection.nights} {selection.nights === 1 ? 'night' : 'nights'}
               </span>
-            </span>
+            </div>
           </div>
-          <Link
-            href={`/reservations?roomId=${selection.roomId}&checkIn=${selection.startDate}&checkOut=${selection.endDate}#new-reservation`}
-            className="rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-1.5 text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5"
-          >
-            <span>+ Book Stay Now</span>
-            <span aria-hidden>→</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setSelection(null);
-              setDragAnchor(null);
-              setIsDragging(false);
-            }}
-            className="rounded-full bg-muted hover:bg-muted/80 text-foreground px-3.5 py-1.5 text-xs font-bold transition-all border border-border active:scale-95 flex items-center gap-1.5 shadow-2xs cursor-pointer"
-            title="Deselect stay range (or press Esc)"
-          >
-            <span aria-hidden>✕</span>
-            <span>Deselect</span>
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <Link
+              href={`/reservations?roomId=${selection.roomId}&checkIn=${selection.startDate}&checkOut=${selection.endDate}#new-reservation`}
+              className="flex-1 sm:flex-none justify-center rounded-xl sm:rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-2 sm:py-1.5 text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5 min-h-[40px] sm:min-h-0"
+            >
+              <span>+ Book Stay Now</span>
+              <span aria-hidden>→</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setSelection(null);
+                setDragAnchor(null);
+                setIsDragging(false);
+              }}
+              className="rounded-xl sm:rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 sm:py-1.5 text-xs font-bold transition-all border border-slate-700 active:scale-95 flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 cursor-pointer shrink-0"
+              title="Deselect stay range (or press Esc)"
+            >
+              <span aria-hidden>✕</span>
+              <span>Deselect</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
