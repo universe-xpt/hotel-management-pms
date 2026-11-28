@@ -143,14 +143,14 @@ export function AppShell({
           type="button"
           aria-label="Close navigation"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden animate-in fade-in-50 cursor-pointer"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden animate-in fade-in-50 cursor-pointer"
         />
       )}
 
       {/* Main Sidebar Navigation - Drawer on mobile/tablets (<1024px), fixed on desktop (>=1024px) */}
       <aside
         id="app-navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(85vw,300px)] flex-col border-r border-border bg-sidebar px-4 py-5 text-sidebar-foreground shadow-2xl transition-all duration-200 lg:h-screen lg:h-dvh lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(85vw,300px)] flex-col border-r border-border bg-sidebar px-4 py-5 text-sidebar-foreground shadow-2xl transition-all duration-200 lg:h-screen lg:h-dvh lg:translate-x-0 ${
           collapsed ? 'lg:w-[84px] lg:px-3' : 'lg:w-[280px] lg:px-4'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
@@ -312,7 +312,7 @@ export function AppShell({
         }`}
       >
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-30 flex min-h-[56px] sm:min-h-[60px] items-center justify-between gap-2 sm:gap-4 border-b border-border bg-card/95 px-3 sm:px-6 lg:px-8 backdrop-blur-md shadow-2xs text-card-foreground">
+        <header className="sticky top-0 z-40 flex min-h-[56px] sm:min-h-[60px] items-center justify-between gap-2 sm:gap-4 border-b border-border bg-card/95 px-3 sm:px-6 lg:px-8 backdrop-blur-md shadow-2xs text-card-foreground">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
