@@ -854,7 +854,7 @@ export function TapeChartView({
           <thead>
             <tr className="border-b border-border">
               {/* Sticky Room Column Header */}
-              <th className="sticky left-0 z-30 w-28 min-w-[115px] max-w-[115px] sm:w-52 sm:min-w-[200px] sm:max-w-[210px] lg:w-64 lg:min-w-[260px] lg:max-w-[260px] border-r border-border bg-card/95 backdrop-blur-sm px-2 sm:px-4 lg:px-6 py-3 sm:py-4 text-[10px] sm:text-xs font-black uppercase text-foreground tracking-wider shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
+              <th className="sticky left-0 z-30 w-36 min-w-[145px] max-w-[150px] sm:w-52 sm:min-w-[200px] sm:max-w-[210px] lg:w-64 lg:min-w-[260px] lg:max-w-[260px] border-r border-border bg-card/95 backdrop-blur-sm px-2.5 sm:px-4 lg:px-6 py-3 sm:py-4 text-[11px] sm:text-xs font-black uppercase text-foreground tracking-wider shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
                 Room &amp; Category
               </th>
 
@@ -946,23 +946,23 @@ export function TapeChartView({
                         className="hover:bg-slate-50/40 dark:hover:bg-white/[0.02] transition-colors h-20 sm:h-24"
                       >
                         {/* Sticky Left Room Identification Cell with Signature Accent Dash & Colors */}
-                        <td className="sticky left-0 z-20 w-28 min-w-[115px] max-w-[115px] sm:w-52 sm:min-w-[200px] sm:max-w-[210px] lg:w-64 lg:min-w-[260px] lg:max-w-[260px] border-r border-border bg-card px-2 sm:px-4 lg:px-6 py-2 sm:py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
+                        <td className="sticky left-0 z-20 w-36 min-w-[145px] max-w-[150px] sm:w-52 sm:min-w-[200px] sm:max-w-[210px] lg:w-64 lg:min-w-[260px] lg:max-w-[260px] border-r border-border bg-card px-2 sm:px-4 lg:px-6 py-2 sm:py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
                           <div className="flex items-center justify-between gap-1.5 sm:gap-3">
-                            <div className="flex items-center gap-1.5 sm:gap-3.5 min-w-0">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3.5 min-w-0 flex-1">
                               <div className="relative shrink-0">
-                                <span className={`grid h-8 w-11 sm:h-10 sm:w-14 place-items-center rounded-lg sm:rounded-xl border-2 font-mono text-xs sm:text-sm font-black text-foreground ${roomTheme.lightBg} border-border shadow-2xs`}>
+                                <span className={`grid h-7 w-12 sm:h-10 sm:w-14 place-items-center rounded-lg sm:rounded-xl border-2 font-mono text-xs sm:text-sm font-black text-foreground ${roomTheme.lightBg} border-border shadow-2xs`}>
                                   {room.number}
                                 </span>
-                                <span className={`absolute -bottom-0.5 sm:-bottom-1 left-1 sm:left-2 h-1 sm:h-1.5 w-8 sm:w-10 rounded-full ${roomTheme.dash}`} />
+                                <span className={`absolute -bottom-0.5 sm:-bottom-1 left-1 sm:left-2 h-1 sm:h-1.5 w-10 sm:w-10 rounded-full ${roomTheme.dash}`} />
                               </div>
-                              <div className="min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <h3 className="hidden sm:block font-display text-sm sm:text-base font-extrabold text-foreground leading-snug truncate">
                                   Room {room.number}
                                 </h3>
-                                <div className="mt-0.5 sm:mt-1">
-                                  <span className={`inline-flex items-center gap-1 rounded-full px-1.5 sm:px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-xs font-bold border ${roomTheme.badge} max-w-[65px] sm:max-w-none`}>
-                                    <span>{roomTheme.icon}</span>
-                                    <span className="truncate">{room.roomType}</span>
+                                <div className="sm:mt-1">
+                                  <span className={`inline-flex items-center gap-1 rounded-full px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-bold border ${roomTheme.badge} max-w-full`}>
+                                    <span className="shrink-0">{roomTheme.icon}</span>
+                                    <span className="truncate whitespace-nowrap">{room.roomType}</span>
                                   </span>
                                 </div>
                               </div>
