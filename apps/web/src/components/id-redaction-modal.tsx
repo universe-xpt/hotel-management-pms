@@ -60,6 +60,8 @@ export function IdRedactionModal({
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
   const [complianceSummary, setComplianceSummary] = useState<string>('');
   const [extractedData, setExtractedData] = useState<ExtractedIdData>({});
+  const [isScanningCv, setIsScanningCv] = useState<boolean>(false);
+  const [cvStatusText, setCvStatusText] = useState<string>('');
 
   // 1. Load File into Image or Canvas (supports JPEG, PNG, WebP, and PDF)
   useEffect(() => {
@@ -68,6 +70,8 @@ export function IdRedactionModal({
       setBoxes([]);
       setExtractedData({});
       setPdfLoadError(null);
+      setIsScanningCv(false);
+      setCvStatusText('');
       return;
     }
 
@@ -116,14 +120,22 @@ export function IdRedactionModal({
           setImageBitmapSource(offscreenCanvas);
           setLoadingPdf(false);
 
-          // Computer Vision analysis
-          const analysis = await analyzeDocumentWithVision(offscreenCanvas, file.name, documentType);
+          // Free Client-Side Computer Vision & OCR Analysis
+          setIsScanningCv(true);
+          const analysis = await analyzeDocumentWithVision(
+            offscreenCanvas,
+            file.name,
+            documentType,
+            (status) => setCvStatusText(status),
+          );
           setBoxes(analysis.suggestedBoxes);
           setComplianceSummary(analysis.summary);
           setExtractedData(analysis.extractedData);
+          setIsScanningCv(false);
         } catch (err: unknown) {
           console.warn('PDF rendering error:', err);
           setLoadingPdf(false);
+          setIsScanningCv(false);
           setPdfLoadError(
             'Could not render PDF preview directly. You can take a photo of the ID using the mobile scanner or webcam for instant masking.',
           );
@@ -138,6 +150,7 @@ export function IdRedactionModal({
       };
       fileReader.onerror = () => {
         setLoadingPdf(false);
+        setIsScanningCv(false);
         setPdfLoadError('Could not read PDF file.');
       };
       fileReader.readAsArrayBuffer(file);
@@ -148,13 +161,21 @@ export function IdRedactionModal({
       img.crossOrigin = 'anonymous';
       img.onload = async () => {
         setImageBitmapSource(img);
-        // Computer Vision analysis
-        const analysis = await analyzeDocumentWithVision(img, file.name, documentType);
+        // Free Client-Side Computer Vision & OCR Analysis
+        setIsScanningCv(true);
+        const analysis = await analyzeDocumentWithVision(
+          img,
+          file.name,
+          documentType,
+          (status) => setCvStatusText(status),
+        );
         setBoxes(analysis.suggestedBoxes);
         setComplianceSummary(analysis.summary);
         setExtractedData(analysis.extractedData);
+        setIsScanningCv(false);
       };
       img.onerror = () => {
+        setIsScanningCv(false);
         setPdfLoadError('Failed to load image.');
       };
       img.src = objectUrl;
@@ -228,8 +249,18 @@ export function IdRedactionModal({
         'Passport Compliance: Bottom 2 Machine-Readable Zone (MRZ) lines and specimen signature auto-targeted.',
       );
     } else if (isDl) {
-      // MoRTH Compliance: Redact specimen signature and emergency contact
+      setExtractedData((prev) => ({ ...prev, idType: 'driving_license' }));
+      // MoRTH Compliance: Redact license number and specimen signature
       const dlBoxes: RedactionBox[] = [
+        {
+          id: 'dl-number-' + Date.now(),
+          x: 35,
+          y: 25,
+          width: 48,
+          height: 12,
+          label: 'DL NUMBER MASKED (MoRTH)',
+          type: 'custom',
+        },
         {
           id: 'dl-signature-' + Date.now(),
           x: 55,
@@ -242,11 +273,21 @@ export function IdRedactionModal({
       ];
       setBoxes(dlBoxes);
       setComplianceSummary(
-        'MoRTH Compliance: Holder signature block auto-targeted for identity privacy protection.',
+        'MoRTH Compliance: License number strip & specimen signature auto-targeted for identity privacy protection.',
       );
     } else if (isVoter) {
-      // Election Commission of India: Redact voter barcode
+      setExtractedData((prev) => ({ ...prev, idType: 'voter_id' }));
+      // Election Commission of India: Redact voter EPIC number and tracking barcode
       const voterBoxes: RedactionBox[] = [
+        {
+          id: 'voter-epic-' + Date.now(),
+          x: 15,
+          y: 20,
+          width: 45,
+          height: 14,
+          label: 'EPIC MASKED (ECI COMPLIANT)',
+          type: 'custom',
+        },
         {
           id: 'voter-barcode-' + Date.now(),
           x: 60,
@@ -259,7 +300,7 @@ export function IdRedactionModal({
       ];
       setBoxes(voterBoxes);
       setComplianceSummary(
-        'Election Commission Compliance: Tracking barcode and sensitive markers targeted.',
+        'Election Commission Compliance: EPIC serial number & tracking barcode targeted for privacy blackout.',
       );
     } else if (isPan) {
       // Income Tax Rule 114B: Redact middle digits of PAN and signature
@@ -533,6 +574,17 @@ export function IdRedactionModal({
                 <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-400">
                   ₹0 Cost · Client-Side CV
                 </span>
+                {isScanningCv && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300 animate-pulse">
+                    <span className="h-2 w-2 rounded-full bg-cyan-500 animate-ping" />
+                    {cvStatusText || 'Scanning document with Computer Vision...'}
+                  </span>
+                )}
+                {extractedData.idType && !isScanningCv && (
+                  <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 uppercase">
+                    🛡️ {extractedData.idType.replace('_', ' ')}
+                  </span>
+                )}
                 {extractedData.dateOfBirth && (
                   <span className="rounded bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800 dark:bg-purple-950 dark:text-purple-300 flex items-center gap-1">
                     🎂 Extracted DOB: {extractedData.dateOfBirth}
@@ -644,6 +696,18 @@ export function IdRedactionModal({
             )}
           </div>
         </div>
+
+        {/* Informative Guidance When No ID is Detected Automatically */}
+        {boxes.length === 0 && !isScanningCv && !loadingPdf && (
+          <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200 shrink-0">
+            <div className="flex items-center gap-2 text-[11px]">
+              <span>💡</span>
+              <span>
+                No ID document pattern detected automatically in this photo. Click a <strong>Smart Preset</strong> above (Aadhaar, Passport, PAN, DL, Voter ID) or drag with your mouse/touch on the image to draw blackout boxes manually.
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Viewport Canvas */}
         <div
