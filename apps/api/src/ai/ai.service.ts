@@ -145,6 +145,66 @@ export const PMS_KNOWLEDGE_BASE: RagSnippet[] = [
 - Police Beat Register: Daily local police station guest arrival sheet export with photo IDs and vehicle numbers.`,
     keywords: ['police beat', 'form c', 'boi', 'foreign guest', 'immigration', 'compliance', 'statutory'],
   },
+  {
+    id: 'inventory-stock-management',
+    category: 'Stores & Stock',
+    title: 'Stores, Raw Materials & Kitchen Inventory Management',
+    content: `Stores & Inventory manages kitchen raw materials, guest toiletries, linen, and cleaning supplies:
+- Raw Materials & SKUs: Track current stock, minimum alert thresholds, unit costs, and storage locations (Main Store, Kitchen Store).
+- Automatic Recipe Depletion: When an order is dispatched in the kitchen, recipes automatically deduct raw materials (rice, paneer, butter, etc.).
+- Critical Alerts: Items with current stock at or below minimum alert stock are flagged for reorder.
+- Departments: Grocery, Dairy & Perishables, Meat & Poultry, Spices & Condiments, Beverages & Bar, Housekeeping & Toiletries, Linen & Bedding, Cleaning & Sanitizers.`,
+    keywords: ['inventory', 'stock', 'raw material', 'raw materials', 'materials', 'supplies', 'stores', 'reorder', 'low stock', 'out of stock', 'linen', 'toiletries', 'soap', 'grocery', 'skus'],
+  },
+  {
+    id: 'petty-cash-expenses',
+    category: 'Finance & Expenses',
+    title: 'Front Desk Petty Cash & Operational Expenses',
+    content: `Hotels manage day-to-day cash drawer outflows and operational expenditures:
+- Expense Vouchers: Record diesel for generator sets, kitchen perishables, guest laundry, municipal utilities, and property repairs.
+- Payment Modes: Front Desk Cash Drawer, UPI, Bank NEFT/RTGS, Company Card.
+- Reconciliation: Petty cash outflows are cross-verified during daily Night Audit closing.`,
+    keywords: ['expense', 'expenses', 'petty cash', 'spending', 'spent', 'voucher', 'cash drawer', 'diesel', 'repairs', 'utilities', 'payout'],
+  },
+  {
+    id: 'banquet-event-management',
+    category: 'Banquets & Events',
+    title: 'Banquet Halls, Event Lawns & Conference Venues',
+    content: `Banquet and venue booking operations:
+- Venues: Banquet Halls, Open Lawns, Boardrooms, Rooftop Terraces, Conference Centers.
+- Booking Slots: Morning, Evening, or Full Day packages.
+- Packages: Per-pax catering menu packages (Veg/Non-Veg buffets) plus venue hall rentals and advance deposits.`,
+    keywords: ['banquet', 'banquets', 'hall', 'venue', 'lawn', 'wedding', 'conference', 'meeting', 'event', 'events', 'pax', 'catering'],
+  },
+  {
+    id: 'channel-manager-sync',
+    category: 'Channel Manager',
+    title: 'Two-Way OTA Channel Manager Synchronization',
+    content: `Two-way automated channel synchronization for online booking platforms:
+- Supported Channels: MakeMyTrip, Booking.com, Agoda, Expedia, Airbnb.
+- Live Two-Way Sync: Automatically pushes room rates, minimum stay restrictions, and live room availability.
+- Automated Ingestion: New bookings made on OTAs instantly reserve the room on the PMS calendar without double-booking risk.`,
+    keywords: ['channel manager', 'ota', 'otas', 'makemytrip', 'booking.com', 'agoda', 'expedia', 'rates push', 'inventory sync', 'sync'],
+  },
+  {
+    id: 'keycard-management',
+    category: 'Keycards & Access',
+    title: 'Smart Keycards & RFID Door Lock Access',
+    content: `Digital keycard encoding and physical room key custody management:
+- RFID Encoders: Program contactless smart cards for guest stay dates with automatic checkout expiry.
+- Custody Tracking: Logs key issuance to guests, returns to front desk slots, housekeeping master keys, and lost key audits.`,
+    keywords: ['keycard', 'keycards', 'rfid', 'door lock', 'room key', 'physical key', 'keys', 'encoder', 'key custody'],
+  },
+  {
+    id: 'corporate-city-ledger',
+    category: 'Corporate Accounts',
+    title: 'Corporate Accounts & B2B City Ledger Credit',
+    content: `Manage corporate clients and company billing accounts:
+- Credit Limits: Set authorized credit limits and credit periods (e.g. 30 days) for corporate partners.
+- City Ledger Billing: Post room stays and banquets to corporate accounts with B2B GST tax invoices.
+- Aging & Receivables: Track outstanding corporate balances and payment settlements.`,
+    keywords: ['corporate', 'company', 'companies', 'city ledger', 'b2b', 'credit limit', 'credit period', 'receivables', 'corporate account'],
+  },
 ];
 
 @Injectable()
@@ -512,6 +572,51 @@ export class AiService {
       lower.includes('compare') || lower.includes('all hotels') || lower.includes('both hotels') ||
       lower.includes('across hotels') || lower.includes('portfolio') || lower.includes('branches') ||
       (properties.length > 1 && lower.includes('which hotel'));
+
+    const isStockQuery =
+      lower.includes('stock') || lower.includes('inventory') || lower.includes('raw material') ||
+      lower.includes('materials') || lower.includes('supplies') || lower.includes('linen') ||
+      lower.includes('amenities') || lower.includes('toiletries') || lower.includes('soap') ||
+      lower.includes('shampoo') || lower.includes('reorder') || lower.includes('out of stock') ||
+      lower.includes('low stock') || lower.includes('restock') || lower.includes('grocery') ||
+      lower.includes('store') || lower.includes('stores') || lower.includes('sku') || lower.includes('skus');
+
+    const isExpenseQuery =
+      lower.includes('expense') || lower.includes('expenses') || lower.includes('petty cash') ||
+      lower.includes('spending') || lower.includes('spent') || lower.includes('payout') ||
+      lower.includes('voucher') || lower.includes('disbursement') || lower.includes('diesel') ||
+      lower.includes('genset') || lower.includes('cost') || lower.includes('costs');
+
+    const isBanquetQuery =
+      lower.includes('banquet') || lower.includes('banquets') || lower.includes('venue') ||
+      lower.includes('venues') || lower.includes('lawn') || lower.includes('boardroom') ||
+      lower.includes('conference') || lower.includes('wedding') || lower.includes('event') ||
+      lower.includes('events') || lower.includes('pax') || lower.includes('catering');
+
+    const isChannelManagerQuery =
+      lower.includes('channel') || lower.includes('channels') || lower.includes('ota') ||
+      lower.includes('otas') || lower.includes('makemytrip') || lower.includes('mmt') ||
+      lower.includes('booking.com') || lower.includes('agoda') || lower.includes('expedia') ||
+      lower.includes('airbnb') || lower.includes('sync') || lower.includes('rates push');
+
+    const isCorporateQuery =
+      lower.includes('corporate') || lower.includes('company') || lower.includes('companies') ||
+      lower.includes('city ledger') || lower.includes('credit limit') || lower.includes('credit period') ||
+      lower.includes('b2b');
+
+    const isKeycardQuery =
+      lower.includes('keycard') || lower.includes('keycards') || lower.includes('rfid') ||
+      lower.includes('physical key') || lower.includes('room key') || lower.includes('keys') ||
+      lower.includes('key custody') || lower.includes('encoder') || lower.includes('door lock');
+
+    const isInvoiceQuery =
+      lower.includes('invoice') || lower.includes('invoices') || lower.includes('bill') ||
+      lower.includes('bills') || lower.includes('tax invoice') || lower.includes('b2b invoice') ||
+      lower.includes('einvoice') || lower.includes('e-invoice') || lower.includes('irn');
+
+    const isNightAuditQuery =
+      lower.includes('night audit') || lower.includes('daily closing') ||
+      lower.includes('close day') || lower.includes('rollover') || lower.includes('business date');
 
     // Execute deep SQL queries within database tenant context
     return this.db.withTenant(user.tenantId, null, async (c) => {
@@ -977,6 +1082,369 @@ export class AiService {
       }
 
       // =========================================================================
+      // 11. STOCK & STORE INVENTORY (Raw Materials, Groceries, Housekeeping, Linen)
+      // =========================================================================
+      if (isStockQuery) {
+        const stockStatsRes = await c.query(
+          `select
+             count(*) as total_items,
+             count(*) filter (where current_stock <= minimum_alert_stock and current_stock > 0) as low_stock_items,
+             count(*) filter (where current_stock = 0) as out_of_stock_items,
+             coalesce(sum(current_stock * cost_per_unit), 0) as total_valuation
+           from raw_materials
+           where tenant_id = $1 and property_id = $2`,
+          [user.tenantId, targetProp.id],
+        );
+        const sStats = stockStatsRes.rows[0] || {};
+        const totalItems = parseInt(sStats.total_items || '0', 10);
+        const lowStockCount = parseInt(sStats.low_stock_items || '0', 10);
+        const outOfStockCount = parseInt(sStats.out_of_stock_items || '0', 10);
+        const totalValuation = parseFloat(sStats.total_valuation || '0');
+
+        const categoriesRes = await c.query(
+          `select category, count(*) as count, coalesce(sum(current_stock * cost_per_unit), 0) as cat_valuation
+           from raw_materials
+           where tenant_id = $1 and property_id = $2
+           group by category
+           order by count desc`,
+          [user.tenantId, targetProp.id],
+        );
+
+        const criticalItemsRes = await c.query(
+          `select name, category, unit, current_stock, minimum_alert_stock, cost_per_unit
+           from raw_materials
+           where tenant_id = $1 and property_id = $2
+           order by (current_stock <= minimum_alert_stock) desc, current_stock asc
+           limit 10`,
+          [user.tenantId, targetProp.id],
+        );
+
+        let answer = `### 📦 Store & Stock Inventory: **${targetProp.name}**\n\n`;
+        answer += `- **Total Tracked SKUs / Items:** **${totalItems} items**\n`;
+        answer += `- **Total Stock Valuation:** **${cur}${totalValuation.toLocaleString('en-IN', { minimumFractionDigits: 2 })}**\n`;
+        answer += `- **Critical Out of Stock:** **${outOfStockCount} items** ${outOfStockCount > 0 ? '🚨' : '✅'}\n`;
+        answer += `- **Low Stock Warning:** **${lowStockCount} items below reorder threshold** ${lowStockCount > 0 ? '⚠️' : '✅'}\n\n`;
+
+        if (categoriesRes.rows.length > 0) {
+          answer += `**Inventory Categories:**\n`;
+          for (const cat of categoriesRes.rows) {
+            answer += `- **${cat.category}:** ${cat.count} items (${cur}${parseFloat(cat.cat_valuation || '0').toLocaleString('en-IN', { maximumFractionDigits: 0 })})\n`;
+          }
+          answer += '\n';
+        }
+
+        if (criticalItemsRes.rows.length > 0) {
+          answer += `**Live Stock Levels:**\n`;
+          for (const item of criticalItemsRes.rows) {
+            const stockNum = parseFloat(item.current_stock || '0');
+            const alertNum = parseFloat(item.minimum_alert_stock || '0');
+            const isOut = stockNum === 0;
+            const isLow = stockNum <= alertNum;
+            const badge = isOut ? '🚨 **OUT OF STOCK**' : isLow ? '⚠️ **LOW STOCK**' : '✅ In Stock';
+            answer += `- **${item.name}** (${item.category}): **${stockNum} ${item.unit}** (Min: ${alertNum} ${item.unit}) · ${badge}\n`;
+          }
+          answer += '\n';
+        } else {
+          answer += `*No stock items currently recorded in inventory. You can add materials in Stores & Inventory.*\n\n`;
+        }
+
+        answer += `🔗 [Open Stores & Stock Inventory](/inventory) · [View Kitchen & Recipes](/restaurant)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['inventory-stock-management'],
+        };
+      }
+
+      // =========================================================================
+      // 12. EXPENSES & PETTY CASH (Cash Drawer, Utilities, Diesel, Repairs)
+      // =========================================================================
+      if (isExpenseQuery) {
+        const expenseStatsRes = await c.query(
+          `select
+             count(*) as count,
+             coalesce(sum(amount), 0) as total_expenses,
+             coalesce(sum(amount) filter (where payment_mode = 'CASH_DRAWER'), 0) as cash_expenses,
+             coalesce(sum(amount) filter (where payment_mode = 'UPI'), 0) as upi_expenses
+           from hotel_expenses
+           where tenant_id = $1 and property_id = $2
+             and expense_date >= (${tf.startSql})::date and expense_date <= (${tf.endSql})::date`,
+          [user.tenantId, targetProp.id],
+        );
+        const exp = expenseStatsRes.rows[0] || {};
+        const totalExp = parseFloat(exp.total_expenses || '0');
+        const countExp = parseInt(exp.count || '0', 10);
+
+        const catRes = await c.query(
+          `select category, count(*) as count, coalesce(sum(amount), 0) as total
+           from hotel_expenses
+           where tenant_id = $1 and property_id = $2
+             and expense_date >= (${tf.startSql})::date and expense_date <= (${tf.endSql})::date
+           group by category
+           order by total desc`,
+          [user.tenantId, targetProp.id],
+        );
+
+        let answer = `### 💸 Operational Expenses & Petty Cash: **${targetProp.name}**\n`;
+        answer += `**Timeframe:** ${tf.label}\n\n`;
+        answer += `- **Total Recorded Expenses:** **${cur}${totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2 })}** (${countExp} vouchers)\n`;
+        answer += `- **Front Desk Cash Drawer Outflow:** ${cur}${parseFloat(exp.cash_expenses || '0').toLocaleString('en-IN')}\n`;
+        answer += `- **Bank / UPI Outflow:** ${cur}${parseFloat(exp.upi_expenses || '0').toLocaleString('en-IN')}\n\n`;
+
+        if (catRes.rows.length > 0) {
+          answer += `**Expense Categories (${tf.label}):**\n`;
+          for (const c of catRes.rows) {
+            const formattedCat = c.category.replace(/_/g, ' ');
+            answer += `- **${formattedCat}:** ${cur}${parseFloat(c.total || '0').toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${c.count} vouchers)\n`;
+          }
+          answer += '\n';
+        } else {
+          answer += `*No operational expenses recorded for ${tf.label}.*\n\n`;
+        }
+
+        answer += `🔗 [Open Petty Cash & Expenses](/expenses)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['petty-cash-expenses'],
+        };
+      }
+
+      // =========================================================================
+      // 13. BANQUETS & EVENT VENUES (Halls, Lawns, Boardrooms, Weddings)
+      // =========================================================================
+      if (isBanquetQuery) {
+        const venuesRes = await c.query(
+          `select name, type, max_pax, base_rental_rate, is_active
+           from banquet_venues
+           where tenant_id = $1 and property_id = $2
+           order by max_pax desc`,
+          [user.tenantId, targetProp.id],
+        );
+
+        const bookingsRes = await c.query(
+          `select bb.booking_number, bb.event_name, bb.client_name, bb.event_date, bb.slot, bb.pax_count, bb.hall_rental,
+                  bv.name as venue_name
+           from banquet_bookings bb
+           join banquet_venues bv on bv.id = bb.venue_id and bv.tenant_id = bb.tenant_id
+           where bb.tenant_id = $1 and bb.property_id = $2
+             and bb.event_date >= current_date
+           order by bb.event_date asc
+           limit 5`,
+          [user.tenantId, targetProp.id],
+        );
+
+        let answer = `### 🏛️ Banquets & Event Venues: **${targetProp.name}**\n\n`;
+        answer += `- **Total Event Venues:** **${venuesRes.rows.length} venues**\n`;
+        answer += `- **Upcoming Confirmed Events:** ${bookingsRes.rows.length} bookings scheduled\n\n`;
+
+        if (venuesRes.rows.length > 0) {
+          answer += `**Venues & Capacity:**\n`;
+          for (const v of venuesRes.rows) {
+            answer += `- **${v.name}** (${v.type.replace(/_/g, ' ')}): Capacity **${v.max_pax} pax** · Base Rental: ${cur}${parseFloat(v.base_rental_rate || '0').toLocaleString('en-IN')}\n`;
+          }
+          answer += '\n';
+        }
+
+        if (bookingsRes.rows.length > 0) {
+          answer += `**Upcoming Banquet Events:**\n`;
+          for (const b of bookingsRes.rows) {
+            answer += `- **${b.event_name}** (${b.venue_name}): ${b.event_date} (${b.slot}) · ${b.pax_count} pax · Client: **${b.client_name}**\n`;
+          }
+          answer += '\n';
+        }
+
+        answer += `🔗 [Open Banquets & Events](/banquets)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['banquet-event-management'],
+        };
+      }
+
+      // =========================================================================
+      // 14. CHANNEL MANAGER & OTAs (MakeMyTrip, Booking.com, Agoda)
+      // =========================================================================
+      if (isChannelManagerQuery) {
+        const channelsRes = await c.query(
+          `select channel_key, channel_name, is_active, sync_mode, commission_rate, last_sync_status, last_sync_at
+           from ota_channels
+           where tenant_id = $1 and property_id = $2
+           order by channel_name asc`,
+          [user.tenantId, targetProp.id],
+        );
+
+        const otaBookingsRes = await c.query(
+          `select booking_source, count(*) as count, coalesce(sum(total_amount), 0) as total_revenue
+           from reservations
+           where tenant_id = $1 and property_id = $2
+             and booking_source != 'direct'
+           group by booking_source
+           order by total_revenue desc`,
+          [user.tenantId, targetProp.id],
+        );
+
+        let answer = `### 🌐 OTA Channel Manager: **${targetProp.name}**\n\n`;
+        answer += `- **Integrated Channels:** MakeMyTrip, Booking.com, Agoda, Expedia, Airbnb\n`;
+        const activeCount = channelsRes.rows.filter((ch) => ch.is_active).length;
+        answer += `- **Active Connections:** **${activeCount} of 5 channels active**\n\n`;
+
+        if (channelsRes.rows.length > 0) {
+          answer += `**Channel Status & Sync Health:**\n`;
+          for (const ch of channelsRes.rows) {
+            const statusTag = ch.is_active ? (ch.last_sync_status === 'success' ? '🟢 Active & Synced' : '🟡 Active (Sync Idle)') : '⚪ Disabled';
+            answer += `- **${ch.channel_name}:** ${statusTag} (Commission: ${ch.commission_rate}% · Mode: ${ch.sync_mode})\n`;
+          }
+          answer += '\n';
+        }
+
+        if (otaBookingsRes.rows.length > 0) {
+          answer += `**Reservations by Channel:**\n`;
+          for (const ob of otaBookingsRes.rows) {
+            answer += `- **${ob.booking_source.toUpperCase()}:** ${ob.count} bookings (${cur}${parseFloat(ob.total_revenue || '0').toLocaleString('en-IN')})\n`;
+          }
+          answer += '\n';
+        }
+
+        answer += `🔗 [Open Channel Manager](/channel-manager)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['channel-manager-sync'],
+        };
+      }
+
+      // =========================================================================
+      // 15. CORPORATE & CITY LEDGER (B2B Corporate Clients & Credit)
+      // =========================================================================
+      if (isCorporateQuery) {
+        const corpRes = await c.query(
+          `select company_name, gstin, contact_person, contact_phone, credit_limit, current_balance, credit_period_days, is_active
+           from corporate_accounts
+           where tenant_id = $1 and property_id = $2
+           order by current_balance desc
+           limit 8`,
+          [user.tenantId, targetProp.id],
+        );
+
+        const totalBalance = corpRes.rows.reduce((acc, row) => acc + parseFloat(row.current_balance || '0'), 0);
+        const totalCreditLimit = corpRes.rows.reduce((acc, row) => acc + parseFloat(row.credit_limit || '0'), 0);
+
+        let answer = `### 🏢 Corporate & City Ledger: **${targetProp.name}**\n\n`;
+        answer += `- **Registered Corporate Accounts:** **${corpRes.rows.length} companies**\n`;
+        answer += `- **Total City Ledger Outstanding:** **${cur}${totalBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}**\n`;
+        answer += `- **Total Authorized Credit Limit:** ${cur}${totalCreditLimit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\n`;
+
+        if (corpRes.rows.length > 0) {
+          answer += `**Corporate Client Balances:**\n`;
+          for (const c of corpRes.rows) {
+            answer += `- **${c.company_name}** (GSTIN: ${c.gstin || 'N/A'}): Outstanding **${cur}${parseFloat(c.current_balance || '0').toLocaleString('en-IN')}** / Limit ${cur}${parseFloat(c.credit_limit || '0').toLocaleString('en-IN')} (${c.credit_period_days} days credit)\n`;
+          }
+          answer += '\n';
+        }
+
+        answer += `🔗 [Open Corporate & City Ledger](/corporate)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['corporate-city-ledger'],
+        };
+      }
+
+      // =========================================================================
+      // 16. KEYCARDS & ROOM ACCESS (RFID, Encoders, Key Custody)
+      // =========================================================================
+      if (isKeycardQuery) {
+        const keysRes = await c.query(
+          `select
+             count(*) as total_keys,
+             count(*) filter (where status = 'issued_to_guest') as issued_keys,
+             count(*) filter (where status = 'in_slot') as in_slot_keys,
+             count(*) filter (where status = 'with_housekeeping') as housekeeping_keys,
+             count(*) filter (where status = 'lost') as lost_keys
+           from room_keys
+           where tenant_id = $1 and property_id = $2`,
+          [user.tenantId, targetProp.id],
+        );
+        const kStats = keysRes.rows[0] || {};
+
+        let answer = `### 🔑 Room Keys & Keycard Management: **${targetProp.name}**\n\n`;
+        answer += `- **Total Tracked Keys / Cards:** **${kStats.total_keys || 0} keys**\n`;
+        answer += `- **Issued to In-House Guests:** **${kStats.issued_keys || 0} keys** 🟢\n`;
+        answer += `- **Available in Front Desk Key Slots:** **${kStats.in_slot_keys || 0} keys** ✅\n`;
+        answer += `- **With Housekeeping Staff:** ${kStats.housekeeping_keys || 0} keys\n`;
+        answer += `- **Reported Lost / Missing:** ${kStats.lost_keys || 0} keys ${parseInt(kStats.lost_keys || '0', 10) > 0 ? '⚠️' : ''}\n\n`;
+        answer += `🔗 [Open Keycard & Door Access](/keycards)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['keycard-management'],
+        };
+      }
+
+      // =========================================================================
+      // 17. INVOICES, BILLING & STATUTORY INVOICES
+      // =========================================================================
+      if (isInvoiceQuery) {
+        const invoiceStatsRes = await c.query(
+          `select
+             count(*) as total_invoices,
+             coalesce(sum(grand_total), 0) as total_invoiced_amount,
+             count(*) filter (where gstin is not null and gstin != '') as b2b_invoices,
+             count(*) filter (where gstin is null or gstin = '') as b2c_invoices
+           from invoices
+           where tenant_id = $1 and property_id = $2
+             and created_at >= ${tf.startSql} and created_at < ${tf.endSql}`,
+          [user.tenantId, targetProp.id],
+        );
+        const inv = invoiceStatsRes.rows[0] || {};
+
+        let answer = `### 📑 Invoices & Cashiering: **${targetProp.name}**\n`;
+        answer += `**Timeframe:** ${tf.label}\n\n`;
+        answer += `- **Total Invoices Issued (${tf.label}):** **${inv.total_invoices || 0} invoices**\n`;
+        answer += `- **Total Invoiced Amount:** **${cur}${parseFloat(inv.total_invoiced_amount || '0').toLocaleString('en-IN', { minimumFractionDigits: 2 })}**\n`;
+        answer += `- **B2B Tax Invoices (with GSTIN):** ${inv.b2b_invoices || 0} invoices\n`;
+        answer += `- **B2C Consumer Invoices:** ${inv.b2c_invoices || 0} invoices\n`;
+        answer += `- **Unsettled Pending Folios:** **${cur}${targetProp.unsettledFolioBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}**\n\n`;
+        answer += `🔗 [Open Bills & Cashiering](/billing)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['gst-compliance-56th'],
+        };
+      }
+
+      // =========================================================================
+      // 18. NIGHT AUDIT & DAILY CLOSING
+      // =========================================================================
+      if (isNightAuditQuery) {
+        let answer = `### 🌙 Daily Closing & Night Audit: **${targetProp.name}**\n\n`;
+        answer += `- **Current Property Timezone:** ${targetProp.timezone}\n`;
+        answer += `- **Today's Collections Recorded:** ${cur}${targetProp.todayIncome.toLocaleString('en-IN')}\n`;
+        answer += `- **Unsettled Balances Pending:** ${cur}${targetProp.unsettledFolioBalance.toLocaleString('en-IN')}\n`;
+        answer += `- **Occupancy Today:** ${targetProp.occupancyPercent}% (${targetProp.occupiedRooms}/${targetProp.totalRooms} rooms)\n\n`;
+        answer += `**Night Audit Execution Steps:**\n`;
+        answer += `1. Post all pending restaurant KOTs and laundry charges to guest folios.\n`;
+        answer += `2. Reconcile front desk cash register and EDC machine settlements.\n`;
+        answer += `3. Navigate to **Daily Closing (Night Audit)** and click *"Run Night Audit"*.\n`;
+        answer += `4. System posts room room tariffs, GST taxes, locks financial ledgers, and advances business date.\n\n`;
+        answer += `🔗 [Open Daily Closing (Night Audit)](/night-audit)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['night-audit-closing'],
+        };
+      }
+
+      // =========================================================================
       // 11. RAG PROCEDURAL & STATUTORY GUIDANCE
       // =========================================================================
       if (ragSnippets.length > 0) {
@@ -1001,26 +1469,75 @@ export class AiService {
       }
 
       // =========================================================================
-      // 12. DEFAULT ASSISTANT OVERVIEW
+      // 20. DYNAMIC 360-DEGREE HOTEL OPERATIONAL INTELLIGENCE PULSE
       // =========================================================================
-      let answer = `Hello! I am your **Antigravity PMS AI Assistant** 🏨✨.\n\n`;
-      answer += `I have live access to all operational data for **${targetProp.name}**:\n`;
-      answer += `- **Today's Collections:** ${cur}${targetProp.todayIncome.toLocaleString('en-IN')}\n`;
-      answer += `- **Current Occupancy:** **${targetProp.occupancyPercent}%** (${targetProp.occupiedRooms}/${targetProp.totalRooms} rooms)\n`;
-      answer += `- **Arrivals Scheduled Today:** ${targetProp.todayArrivals} guests\n`;
-      answer += `- **Ready Rooms:** ${targetProp.roomBreakdown.ready} | **Dirty / Cleaning:** ${targetProp.roomBreakdown.dirty}\n\n`;
+      // Live store inventory pulse
+      const stockSummaryRes = await c.query(
+        `select
+           count(*) as total_items,
+           count(*) filter (where current_stock <= minimum_alert_stock and current_stock > 0) as low_stock,
+           count(*) filter (where current_stock = 0) as out_of_stock
+         from raw_materials
+         where tenant_id = $1 and property_id = $2`,
+        [user.tenantId, targetProp.id],
+      );
+      const stockSummary = stockSummaryRes.rows[0] || {};
+      const totalStockItems = parseInt(stockSummary.total_items || '0', 10);
+      const lowStockCount = parseInt(stockSummary.low_stock || '0', 10);
+      const outOfStockCount = parseInt(stockSummary.out_of_stock || '0', 10);
 
-      if (properties.length > 1) {
-        answer += `You own **${properties.length} hotel properties** (${properties.map((p) => p.name).join(', ')}). You can ask me to compare income, occupancy, or check folios across any timeframe!\n\n`;
+      // Live kitchen orders pulse
+      const kotSummaryRes = await c.query(
+        `select count(*) as open_kots
+         from kot_orders
+         where tenant_id = $1 and property_id = $2 and status = 'open'`,
+        [user.tenantId, targetProp.id],
+      );
+      const openKots = parseInt(kotSummaryRes.rows[0]?.open_kots || '0', 10);
+
+      // Upcoming birthdays in next 7 days
+      const bdaysRes = await c.query(
+        `select full_name
+         from guests
+         where tenant_id = $1 and date_of_birth is not null
+           and to_char(date_of_birth, 'MM-DD') between to_char(current_date, 'MM-DD') and to_char(current_date + interval '7 days', 'MM-DD')
+         limit 3`,
+        [user.tenantId],
+      );
+
+      let answer = `### 🏨 Live Operational Snapshot: **${targetProp.name}**\n\n`;
+      answer += `**Financial & Cashiering:**\n`;
+      answer += `- **Today's Captured Collections:** **${cur}${targetProp.todayIncome.toLocaleString('en-IN', { minimumFractionDigits: 2 })}**\n`;
+      answer += `- **Month-to-Date Revenue:** ${cur}${targetProp.monthIncome.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n`;
+      answer += `- **Pending Unsettled Folios:** ${cur}${targetProp.unsettledFolioBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\n`;
+
+      answer += `**Rooms & Front Desk Operations:**\n`;
+      answer += `- **Current Occupancy:** **${targetProp.occupancyPercent}%** (${targetProp.occupiedRooms}/${targetProp.totalRooms} rooms occupied)\n`;
+      answer += `- **Ready / Inspected Rooms:** ${targetProp.roomBreakdown.ready} rooms ✅\n`;
+      answer += `- **Cleaning / Dirty Queue:** ${targetProp.roomBreakdown.dirty} rooms ${targetProp.roomBreakdown.dirty > 0 ? '⚠️' : ''}\n`;
+      answer += `- **Arrivals Scheduled Today:** ${targetProp.todayArrivals} guests · **Departures:** ${targetProp.todayDepartures} guests\n\n`;
+
+      answer += `**Stores, Inventory & Dining:**\n`;
+      const stockBadge =
+        outOfStockCount > 0 ? `🚨 **${outOfStockCount} items OUT OF STOCK**` :
+        lowStockCount > 0 ? `⚠️ **${lowStockCount} items below minimum alert level**` :
+        `✅ All ${totalStockItems} items adequately stocked`;
+      answer += `- **Store Inventory:** ${stockBadge}\n`;
+      answer += `- **Aura Dine Kitchen:** ${openKots > 0 ? `🍳 **${openKots} active orders currently in kitchen**` : '✅ All KOT orders fulfilled'}\n\n`;
+
+      if (bdaysRes.rows.length > 0) {
+        answer += `🎂 **Upcoming Guest Birthdays:** ${bdaysRes.rows.map((b) => b.full_name).join(', ')} (Next 7 days)\n\n`;
       }
 
-      answer += `**Try asking me anything about the hotel:**\n`;
-      answer += `1. *"How much revenue did we make yesterday?"* 💰\n`;
-      answer += `2. *"Who is arriving tomorrow?"* 🧳\n`;
-      answer += `3. *"What is the status of room 101?"* 🚪\n`;
-      answer += `4. *"Compare revenue across my hotels for this week"* 📊\n`;
-      answer += `5. *"Any guest birthdays in the next 7 days?"* 🎂\n`;
-      answer += `6. *"What are the 56th GST Council tax slabs?"* 📑\n`;
+      if (properties.length > 1) {
+        answer += `🏢 **Multi-Hotel Intelligence:** You own **${properties.length} properties** (${properties.map((p) => p.name).join(', ')}). Ask me anytime to compare income or operations across your portfolio!\n\n`;
+      }
+
+      answer += `🔗 **Direct Module Shortcuts:**\n`;
+      answer += `- [Room Calendar & Tape Chart](/room-calendar) · [Bills & Folios](/billing) · [Store & Stock Inventory](/inventory)\n`;
+      answer += `- [Restaurant POS & Kitchen](/restaurant) · [Housekeeping Board](/housekeeping) · [Petty Cash Expenses](/expenses)\n`;
+      answer += `- [Banquets & Venues](/banquets) · [OTA Channel Manager](/channel-manager) · [Corporate Accounts](/corporate)\n\n`;
+      answer += `💡 *Ask me any operational question (e.g. "what is current stock", "yesterday revenue", "who is arriving tomorrow", "status of room 101", "low stock items").*`;
 
       return {
         answer,

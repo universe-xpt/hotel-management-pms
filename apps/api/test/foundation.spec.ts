@@ -1469,6 +1469,29 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
             // Room active stay
             return { rows: [] };
           }
+
+          // Stock and Inventory queries
+          if (s.includes('from raw_materials') && s.includes('total_items')) {
+            return {
+              rows: [{ total_items: '12', low_stock_items: '2', out_of_stock_items: '1', total_valuation: '48500' }],
+            };
+          }
+          if (s.includes('from raw_materials') && s.includes('group by category')) {
+            return {
+              rows: [
+                { category: 'Dairy & Perishables', count: '4', cat_valuation: '12000' },
+                { category: 'Dry Groceries & Staples', count: '8', cat_valuation: '36500' },
+              ],
+            };
+          }
+          if (s.includes('from raw_materials') && s.includes('order by (current_stock <=')) {
+            return {
+              rows: [
+                { name: 'Fresh Paneer', category: 'Dairy & Perishables', unit: 'kg', current_stock: '0', minimum_alert_stock: '5', cost_per_unit: '350' },
+                { name: 'Basmati Rice', category: 'Dry Groceries & Staples', unit: 'kg', current_stock: '4', minimum_alert_stock: '10', cost_per_unit: '95' },
+              ],
+            };
+          }
           if (s.includes('from folio_payments') && s.includes('group by method')) {
             // Payments for revenue queries
             return {
@@ -1521,6 +1544,29 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
           if (s.includes('from reservations res') && s.includes('res.room_id = $2')) {
             // Room active stay
             return { rows: [] };
+          }
+
+          // Stock and Inventory queries
+          if (s.includes('from raw_materials') && s.includes('total_items')) {
+            return {
+              rows: [{ total_items: '12', low_stock_items: '2', out_of_stock_items: '1', total_valuation: '48500' }],
+            };
+          }
+          if (s.includes('from raw_materials') && s.includes('group by category')) {
+            return {
+              rows: [
+                { category: 'Dairy & Perishables', count: '4', cat_valuation: '12000' },
+                { category: 'Dry Groceries & Staples', count: '8', cat_valuation: '36500' },
+              ],
+            };
+          }
+          if (s.includes('from raw_materials') && s.includes('order by (current_stock <=')) {
+            return {
+              rows: [
+                { name: 'Fresh Paneer', category: 'Dairy & Perishables', unit: 'kg', current_stock: '0', minimum_alert_stock: '5', cost_per_unit: '350' },
+                { name: 'Basmati Rice', category: 'Dry Groceries & Staples', unit: 'kg', current_stock: '4', minimum_alert_stock: '10', cost_per_unit: '95' },
+              ],
+            };
           }
 
           return { rows: [] };
@@ -1606,6 +1652,16 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
   assert.match(resMulti.answer, /Royal Orchid Resort/);
   assert.match(resMulti.answer, /Grand Azure Palace/);
   assert.match(resMulti.answer, /Total Combined Revenue/);
+
+  // Test 6: "what is current stock" (Stores & Inventory)
+  const resStock = await aiService.processQuery(user, 'what is current stock');
+  assert.match(resStock.answer, /Store & Stock Inventory: \*\*Royal Orchid Manish Test\*\*/);
+  assert.match(resStock.answer, /12 items/);
+  assert.match(resStock.answer, /Fresh Paneer/);
+  assert.match(resStock.answer, /OUT OF STOCK/);
+  assert.match(resStock.answer, /Basmati Rice/);
+  assert.match(resStock.answer, /LOW STOCK/);
+  assert.match(resStock.answer, /₹48,500\.00/);
 });
 
 
