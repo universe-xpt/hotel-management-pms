@@ -74,7 +74,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
               </button>
             )}
           </div>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-xs font-medium text-muted-foreground">
             {filtered.length} of {guests.length} profiles · zero-desktop download protected with forensic watermark
           </p>
         </div>
@@ -114,7 +114,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                       </span>
                     )}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-muted">
+                  <span className="mt-1 block truncate text-xs font-medium text-muted-foreground">
                     {[guest.phone, guest.email].filter(Boolean).join(' · ') || 'No contact details'}
                   </span>
                 </span>
@@ -137,24 +137,24 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                       View ID 👁️
                     </button>
                   )}
-                  <span className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-semibold text-muted group-open:text-ink">
+                  <span className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:bg-muted/40 transition">
                     Profile <span aria-hidden className="ml-1 inline-block transition-transform group-open:rotate-180">⌄</span>
                   </span>
                 </div>
               </summary>
 
               <div className="space-y-4 border-t border-line bg-ground/25 p-4">
-                <div className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
-                  <p><span className="text-muted">Phone</span><span className="mt-0.5 block font-medium text-ink">{guest.phone || 'Not provided'}</span></p>
-                  <p><span className="text-muted">Email</span><span className="mt-0.5 block break-all font-medium text-ink">{guest.email || 'Not provided'}</span></p>
-                  <p><span className="text-muted">Nationality</span><span className="mt-0.5 block font-medium text-ink">{guest.nationality || 'Not provided'}</span></p>
-                  <p><span className="text-muted">ID Document Type</span><span className="mt-0.5 block font-medium text-ink uppercase">{guest.idType ? guest.idType.replaceAll('_', ' ') : 'Not recorded'}</span></p>
-                  <p><span className="text-muted">Identity documents</span><span className="mt-0.5 block font-medium text-ink">{guest.documents?.length ?? 0} files</span></p>
+                <div className="grid gap-x-4 gap-y-2.5 text-xs sm:grid-cols-2">
+                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Phone</span><span className="mt-0.5 block font-semibold text-foreground">{guest.phone || 'Not provided'}</span></p>
+                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Email</span><span className="mt-0.5 block break-all font-semibold text-foreground">{guest.email || 'Not provided'}</span></p>
+                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Nationality</span><span className="mt-0.5 block font-semibold text-foreground">{guest.nationality || 'Not provided'}</span></p>
+                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">ID Document Type</span><span className="mt-0.5 block font-semibold text-foreground uppercase">{guest.idType ? guest.idType.replaceAll('_', ' ') : 'Not recorded'}</span></p>
+                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Identity documents</span><span className="mt-0.5 block font-semibold text-foreground">{guest.documents?.length ?? 0} files</span></p>
                 </div>
 
                 {guest.notes && (
-                  <p className="rounded-lg border border-line bg-surface p-3 text-xs leading-5 text-muted">
-                    <span className="font-semibold text-ink">Notes: </span>{guest.notes}
+                  <p className="rounded-lg border border-line bg-surface p-3 text-xs leading-5 text-muted-foreground">
+                    <span className="font-semibold text-foreground">Notes: </span>{guest.notes}
                   </p>
                 )}
 
@@ -163,8 +163,8 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                   <div className="rounded-lg border border-line bg-surface p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                       <div>
-                        <p className="text-xs font-bold text-ink">Protected Identity Documents ({guest.documents.length})</p>
-                        <p className="text-[10px] text-muted">Encrypted with AES-256-GCM · Click Preview to view inline</p>
+                        <p className="text-xs font-bold text-foreground">Protected Identity Documents ({guest.documents.length})</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">Encrypted with AES-256-GCM · Click Preview to view inline</p>
                       </div>
                       <span className="text-[10px] font-semibold text-lagoon-dark">
                         Zero-desktop download protected
@@ -201,7 +201,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                                     >
                                       📄 {docDisplayName}
                                     </button>
-                                    <span className="rounded bg-line/60 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">
+                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] font-bold uppercase text-muted-foreground border border-border">
                                       {document.documentType.replaceAll('_', ' ')}
                                     </span>
                                     {document.legalHold && (
@@ -210,7 +210,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                                       </span>
                                     )}
                                   </div>
-                                  <p className="mt-0.5 text-[10px] text-muted">
+                                  <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">
                                     {document.byteLength ? `${Math.round(document.byteLength / 1024)} KB · ` : ''}
                                     {document.consentMethod ? `Consent: ${document.consentMethod}` : 'Consent verified'}
                                     {document.retentionUntil ? ` · Retained to ${formatDeterministicDate(document.retentionUntil)}` : ' · 180 days standard'}
@@ -353,13 +353,13 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
 
                     <form action={updateGuest} className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
                       <input type="hidden" name="id" value={guest.id} />
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="text-xs font-semibold text-foreground">
                         Full name <span className="text-danger">*</span>
                         <input name="fullName" defaultValue={guest.fullName} required maxLength={120} className={`${inputCls} mt-1.5`} />
                       </label>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        <label className="block text-xs font-semibold text-foreground mb-1.5">
                           Phone number <span className="text-danger">*</span>
                         </label>
                         <PhoneCountryInput
@@ -369,7 +369,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                         />
                       </div>
 
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="text-xs font-semibold text-foreground">
                         Email address
                         <input
                           name="email"
@@ -382,8 +382,8 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                       </label>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                          Nationality <span className="font-normal text-muted">(Search country or +code)</span>
+                        <label className="block text-xs font-semibold text-foreground mb-1.5">
+                          Nationality <span className="font-normal text-muted-foreground text-[11px]">(Search country or +code)</span>
                         </label>
                         <NationalityCombobox
                           name="nationality"
@@ -401,7 +401,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                       <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2 cursor-pointer">
                         <input name="vip" type="checkbox" defaultChecked={guest.vip} className="h-4 w-4 accent-[hsl(var(--accent))]" /> VIP guest
                       </label>
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 sm:col-span-2">
+                      <label className="text-xs font-semibold text-foreground sm:col-span-2">
                         Guest notes<textarea name="notes" defaultValue={guest.notes ?? ''} maxLength={1000} rows={2} className={`${inputCls} mt-1.5`} />
                       </label>
                       <div className="sm:col-span-2">

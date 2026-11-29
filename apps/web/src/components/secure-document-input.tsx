@@ -408,11 +408,11 @@ export function SecureDocumentInput({
       {/* Header labels */}
       {label && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor={id} className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <label htmlFor={id} className="block text-xs font-semibold text-foreground">
             {label} {required && <span className="text-danger font-bold">*</span>}
           </label>
           {sublabel && (
-            <span className="text-[11px] text-muted">
+            <span className="text-[11px] font-medium text-muted-foreground">
               {sublabel}
             </span>
           )}
@@ -473,7 +473,7 @@ export function SecureDocumentInput({
           <span>Laptop Webcam</span>
         </button>
 
-        <span className="text-[11px] text-muted hidden lg:inline">
+        <span className="text-[11px] font-medium text-muted-foreground hidden lg:inline">
           Max 15 MB raw · Auto-compressed to &lt; 500 KB · PDF up to 5 MB
         </span>
       </div>
@@ -523,10 +523,10 @@ export function SecureDocumentInput({
                     <p className="truncate font-semibold text-ink" title={item.file.name}>
                       {item.file.name}
                     </p>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground font-medium">
                       {item.isCompressed ? (
                         <>
-                          <span className="line-through text-slate-400">{formatBytes(item.originalSize)}</span>
+                          <span className="line-through text-muted-foreground/60">{formatBytes(item.originalSize)}</span>
                           <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                             → {formatBytes(item.compressedSize)}
                           </span>
@@ -534,7 +534,7 @@ export function SecureDocumentInput({
                             -{item.savingsPercent}%
                           </span>
                           {item.width && item.height && (
-                            <span className="text-slate-400">({item.width}×{item.height})</span>
+                            <span className="text-muted-foreground/80">({item.width}×{item.height})</span>
                           )}
                         </>
                       ) : (
@@ -588,7 +588,7 @@ export function SecureDocumentInput({
                 <span className="text-xl">📷</span>
                 <div>
                   <h3 className="text-sm font-bold text-ink">Laptop Webcam Capture</h3>
-                  <p className="text-[11px] text-muted">Hold ID card flat facing the camera</p>
+                  <p className="text-[11px] text-muted-foreground font-medium">Hold ID card flat facing the camera</p>
                 </div>
               </div>
               <button
@@ -666,7 +666,7 @@ export function SecureDocumentInput({
                 <span className="text-xl">📱</span>
                 <div>
                   <h3 className="text-sm font-bold text-ink">Snap ID with Phone</h3>
-                  <p className="text-[11px] text-muted">No WhatsApp · 0 files in phone gallery</p>
+                  <p className="text-[11px] text-muted-foreground font-medium">No WhatsApp · 0 files in phone gallery</p>
                 </div>
               </div>
               <button
@@ -691,7 +691,7 @@ export function SecureDocumentInput({
               </div>
 
               {/* Status and Countdown */}
-              <div className="mt-2.5 flex items-center gap-2 text-xs text-muted">
+              <div className="mt-2.5 flex items-center gap-2 text-xs text-muted-foreground font-medium">
                 <span className="h-2 w-2 rounded-full bg-cyan-500 animate-pulse" />
                 <span>Waiting for photo from phone...</span>
                 <span className="font-mono font-semibold text-ink">({formatCountdown(bridgeSecondsLeft)})</span>
@@ -747,7 +747,7 @@ export function SecureDocumentInput({
                 </p>
               )}
 
-              <p className="text-[10px] text-muted">
+              <p className="text-[10px] text-muted-foreground font-medium">
                 If Wi-Fi fails due to router isolation, tap <strong>Cloud Tunnel</strong> above to connect instantly!
               </p>
             </div>
@@ -763,7 +763,7 @@ export function SecureDocumentInput({
                 <span>🧪</span>
                 <span>Open Mobile Scanner in New Tab (Test on this PC)</span>
               </a>
-              <p className="text-[10px] text-muted leading-tight">
+              <p className="text-[10px] text-muted-foreground leading-tight">
                 💡 If testing from phone, ensure Windows Firewall allows incoming connections on port 3000.
               </p>
             </div>

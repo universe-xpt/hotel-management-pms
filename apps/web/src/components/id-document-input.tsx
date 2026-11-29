@@ -85,7 +85,7 @@ export function IdDocumentInput({
     <div className={`grid gap-3 sm:grid-cols-2 ${className}`}>
       {/* Required ID Document Type */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label className="block text-xs font-semibold text-foreground mb-1.5">
           ID document type <span className="text-rose-500 font-bold">*</span>
         </label>
         <CustomDropdown
@@ -104,7 +104,7 @@ export function IdDocumentInput({
 
       {/* Required Identity Number */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label className="block text-xs font-semibold text-foreground mb-1.5">
           Identity number <span className="text-rose-500 font-bold">*</span>
           {isAadhaar && (
             <span className="text-[10px] font-normal text-amber-600 dark:text-amber-400 ml-1.5">
