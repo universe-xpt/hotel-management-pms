@@ -13,6 +13,8 @@ import { DEFAULT_COUNTRY, type CountryInfo } from '@/lib/countries';
 
 export function RegisterGuestForm() {
   const [selectedCountry, setSelectedCountry] = useState<CountryInfo>(DEFAULT_COUNTRY);
+  const [fullName, setFullName] = useState<string>('');
+  const [dateOfBirth, setDateOfBirth] = useState<string>('');
   const [nationality, setNationality] = useState<string>('India');
   const [idType, setIdType] = useState<string>('aadhaar');
   const [idNumber, setIdNumber] = useState<string>('');
@@ -50,7 +52,21 @@ export function RegisterGuestForm() {
               name="fullName"
               required
               maxLength={120}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               placeholder="Guest full name"
+              className={`${inputCls} mt-1.5`}
+            />
+          </label>
+
+          {/* Date of Birth (Auto-extracted from ID) */}
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Date of birth (DOB) <span className="font-normal text-muted">(Auto-extracted from ID scan)</span>
+            <input
+              name="dateOfBirth"
+              type="date"
+              value={dateOfBirth}
+              onChange={(e) => setDateOfBirth(e.target.value)}
               className={`${inputCls} mt-1.5`}
             />
           </label>
@@ -155,6 +171,12 @@ export function RegisterGuestForm() {
               maxFiles={8}
               label="Identity documents"
               sublabel="(PDF, JPEG, PNG, WebP · Auto-compressed · up to 8 files)"
+              onExtractedData={(data) => {
+                if (data.dateOfBirth) setDateOfBirth(data.dateOfBirth);
+                if (data.fullName && !fullName) setFullName(data.fullName);
+                if (data.idType) setIdType(data.idType);
+                if (data.idNumber) setIdNumber(data.idNumber);
+              }}
             />
             <p className="mt-2 text-[11px] text-muted">
               📍 <span className="font-semibold text-ink">Where to view after upload:</span> Once saved, view your encrypted document anytime in the <strong className="text-ink font-medium">Guest directory</strong> below by clicking <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink">View ID 👁️</span>.

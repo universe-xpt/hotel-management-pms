@@ -22,8 +22,58 @@ export interface GuestProfile {
   vip: boolean;
   nationality: string | null;
   idType?: string | null;
+  dateOfBirth?: string | null;
   notes: string | null;
   documents?: SecureDocument[] | null;
+}
+
+export function getBirthdayInfo(dobStr?: string | null) {
+  if (!dobStr) return null;
+  const parts = dobStr.split('-');
+  if (parts.length !== 3) return null;
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10) - 1; // 0-based
+  const day = parseInt(parts[2], 10);
+
+  const now = new Date();
+  let age = now.getFullYear() - year;
+  const thisYearBday = new Date(now.getFullYear(), month, day);
+
+  if (now < thisYearBday) {
+    age--;
+  }
+
+  // Calculate days until next birthday
+  let nextBday = new Date(now.getFullYear(), month, day);
+  // Reset time portions for accurate day comparison
+  const todayReset = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (nextBday < todayReset) {
+    nextBday = new Date(now.getFullYear() + 1, month, day);
+  }
+
+  const diffTime = nextBday.getTime() - todayReset.getTime();
+  const daysUntil = Math.round(diffTime / (1000 * 60 * 60 * 24));
+  const isToday = daysUntil === 0;
+
+  const dateObj = new Date(year, month, day);
+  const formattedDob = isNaN(dateObj.getTime())
+    ? dobStr
+    : dateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  return {
+    age,
+    formattedDob,
+    isToday,
+    daysUntil,
+  };
+}
+
+export function createWhatsAppBirthdayUrl(phone: string, guestName: string) {
+  const clean = phone.replace(/\D/g, '');
+  const text = encodeURIComponent(
+    `Dear ${guestName}, warm birthday wishes from all of us at Grand Azure Hotel! 🎂 We wish you a wonderful year ahead filled with happiness and success. Enjoy a special complimentary surprise on your next stay with us! 🎉🥂`
+  );
+  return `https://wa.me/${clean}?text=${text}`;
 }
 
 interface GuestDirectoryProps {
@@ -97,60 +147,91 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
         />
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
-          {filtered.map((guest) => (
-            <details key={guest.id} className="group min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
-              <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-lagoon-dark" aria-hidden>
-                  {guest.fullName.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-ink">{guest.fullName}</span>
-                    {guest.vip && <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning">VIP</span>}
-                    {Boolean(guest.documents?.length) && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                        🛡️ {guest.documents!.length} {guest.documents!.length === 1 ? 'doc' : 'docs'}
-                        {guest.documents!.some((d) => d.mimeType === 'application/pdf') ? ' (PDF)' : ''}
-                      </span>
+          {filtered.map((guest) => {
+            const bday = getBirthdayInfo(guest.dateOfBirth);
+            return (
+              <details key={guest.id} className="group min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-lagoon-dark" aria-hidden>
+                    {guest.fullName.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-ink">{guest.fullName}</span>
+                      {guest.vip && <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning">VIP</span>}
+                      {Boolean(guest.documents?.length) && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                          🛡️ {guest.documents!.length} {guest.documents!.length === 1 ? 'doc' : 'docs'}
+                          {guest.documents!.some((d) => d.mimeType === 'application/pdf') ? ' (PDF)' : ''}
+                        </span>
+                      )}
+                      {bday?.isToday && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/15 text-pink-700 dark:text-pink-300 border border-pink-500/30 px-2 py-0.5 text-[10px] font-bold animate-pulse">
+                          🎂 Birthday Today!
+                        </span>
+                      )}
+                      {bday && !bday.isToday && bday.daysUntil <= 7 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 px-2 py-0.5 text-[10px] font-bold">
+                          🎉 Birthday in {bday.daysUntil} {bday.daysUntil === 1 ? 'day' : 'days'}!
+                        </span>
+                      )}
+                      {bday && !bday.isToday && bday.daysUntil > 7 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                          🎂 {bday.formattedDob} ({bday.age}y)
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1 block truncate text-xs font-medium text-muted-foreground">
+                      {[guest.phone, guest.email].filter(Boolean).join(' · ') || 'No contact details'}
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {guest.phone && (
+                      <a
+                        href={createWhatsAppBirthdayUrl(guest.phone, guest.fullName)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition flex items-center gap-1.5 cursor-pointer"
+                        title="Send WhatsApp Birthday Greeting"
+                      >
+                        <span>📲</span>
+                        <span className="hidden sm:inline">WhatsApp Greeting</span>
+                      </a>
                     )}
-                  </span>
-                  <span className="mt-1 block truncate text-xs font-medium text-muted-foreground">
-                    {[guest.phone, guest.email].filter(Boolean).join(' · ') || 'No contact details'}
-                  </span>
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {Boolean(guest.documents?.length) && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        setViewingDoc({
-                          guestId: guest.id,
-                          guestName: guest.fullName,
-                          document: guest.documents![0],
-                        });
-                      }}
-                      className="rounded-lg border border-lagoon/40 bg-lagoon/10 hover:bg-lagoon/20 px-2.5 py-1.5 text-[11px] font-semibold text-lagoon-dark transition cursor-pointer"
-                      title="View primary identity document in secure viewer"
-                    >
-                      View ID 👁️
-                    </button>
-                  )}
-                  <span className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:bg-muted/40 transition">
-                    Profile <span aria-hidden className="ml-1 inline-block transition-transform group-open:rotate-180">⌄</span>
-                  </span>
-                </div>
-              </summary>
+                    {Boolean(guest.documents?.length) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          setViewingDoc({
+                            guestId: guest.id,
+                            guestName: guest.fullName,
+                            document: guest.documents![0],
+                          });
+                        }}
+                        className="rounded-lg border border-lagoon/40 bg-lagoon/10 hover:bg-lagoon/20 px-2.5 py-1.5 text-[11px] font-semibold text-lagoon-dark transition cursor-pointer"
+                        title="View primary identity document in secure viewer"
+                      >
+                        View ID 👁️
+                      </button>
+                    )}
+                    <span className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:bg-muted/40 transition">
+                      Profile <span aria-hidden className="ml-1 inline-block transition-transform group-open:rotate-180">⌄</span>
+                    </span>
+                  </div>
+                </summary>
 
-              <div className="space-y-4 border-t border-line bg-ground/25 p-4">
-                <div className="grid gap-x-4 gap-y-2.5 text-xs sm:grid-cols-2">
-                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Phone</span><span className="mt-0.5 block font-semibold text-foreground">{guest.phone || 'Not provided'}</span></p>
-                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Email</span><span className="mt-0.5 block break-all font-semibold text-foreground">{guest.email || 'Not provided'}</span></p>
-                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Nationality</span><span className="mt-0.5 block font-semibold text-foreground">{guest.nationality || 'Not provided'}</span></p>
-                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">ID Document Type</span><span className="mt-0.5 block font-semibold text-foreground uppercase">{guest.idType ? guest.idType.replaceAll('_', ' ') : 'Not recorded'}</span></p>
-                  <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Identity documents</span><span className="mt-0.5 block font-semibold text-foreground">{guest.documents?.length ?? 0} files</span></p>
-                </div>
+                <div className="space-y-4 border-t border-line bg-ground/25 p-4">
+                  <div className="grid gap-x-4 gap-y-2.5 text-xs sm:grid-cols-2">
+                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Phone</span><span className="mt-0.5 block font-semibold text-foreground">{guest.phone || 'Not provided'}</span></p>
+                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Email</span><span className="mt-0.5 block break-all font-semibold text-foreground">{guest.email || 'Not provided'}</span></p>
+                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Nationality</span><span className="mt-0.5 block font-semibold text-foreground">{guest.nationality || 'Not provided'}</span></p>
+                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Date of Birth (DOB)</span><span className="mt-0.5 block font-semibold text-foreground">{bday ? `${bday.formattedDob} (${bday.age} years old)` : 'Not recorded'}</span></p>
+                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">ID Document Type</span><span className="mt-0.5 block font-semibold text-foreground uppercase">{guest.idType ? guest.idType.replaceAll('_', ' ') : 'Not recorded'}</span></p>
+                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Identity documents</span><span className="mt-0.5 block font-semibold text-foreground">{guest.documents?.length ?? 0} files</span></p>
+                  </div>
 
                 {guest.notes && (
                   <p className="rounded-lg border border-line bg-surface p-3 text-xs leading-5 text-muted-foreground">
@@ -391,6 +472,16 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                         />
                       </div>
 
+                      <label className="text-xs font-semibold text-foreground">
+                        Date of birth (DOB)
+                        <input
+                          name="dateOfBirth"
+                          type="date"
+                          defaultValue={guest.dateOfBirth ?? ''}
+                          className={`${inputCls} mt-1.5`}
+                        />
+                      </label>
+
                       <div className="sm:col-span-2">
                         <IdDocumentInput
                           defaultIdType={guest.idType || 'aadhaar'}
@@ -414,7 +505,8 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                 )}
               </div>
             </details>
-          ))}
+          );
+        })}
         </div>
       )}
 

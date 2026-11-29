@@ -123,6 +123,7 @@ const guestProfileSchema = z.object({
   nationality: z.string().trim().max(60).optional().or(z.literal('').transform(() => undefined)),
   idType: z.string().trim().min(1, 'ID document type is required').max(40),
   idNumber: z.string().trim().min(1, 'Identity number is required').max(60),
+  dateOfBirth: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date of birth (YYYY-MM-DD)').optional().nullable().or(z.literal('').transform(() => undefined)),
   vip: z.boolean().default(false),
   notes: z.string().max(1000).optional(),
   customFields: z.record(z.unknown()).default({}),

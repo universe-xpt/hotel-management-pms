@@ -2,23 +2,20 @@
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { btnCls, btnGhostCls } from './ui';
+import {
+  analyzeDocumentWithVision,
+  type ExtractedIdData,
+  type SuggestedRedactionBox,
+} from '@/lib/id-vision';
 
-export interface RedactionBox {
-  id: string;
-  x: number; // percentage (0-100)
-  y: number; // percentage (0-100)
-  width: number; // percentage (0-100)
-  height: number; // percentage (0-100)
-  label: string;
-  type?: 'aadhaar_digits' | 'aadhaar_qr' | 'mrz' | 'signature' | 'barcode' | 'custom';
-}
+export type RedactionBox = SuggestedRedactionBox;
 
 interface IdRedactionModalProps {
   isOpen: boolean;
   file: File | null;
   documentType?: 'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'pan' | 'other';
   onClose: () => void;
-  onSave: (redactedFile: File) => void;
+  onSave: (redactedFile: File, extractedData?: ExtractedIdData) => void;
 }
 
 declare global {
@@ -62,12 +59,14 @@ export function IdRedactionModal({
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
   const [complianceSummary, setComplianceSummary] = useState<string>('');
+  const [extractedData, setExtractedData] = useState<ExtractedIdData>({});
 
   // 1. Load File into Image or Canvas (supports JPEG, PNG, WebP, and PDF)
   useEffect(() => {
     if (!file || !isOpen) {
       setImageBitmapSource(null);
       setBoxes([]);
+      setExtractedData({});
       setPdfLoadError(null);
       return;
     }
@@ -116,7 +115,12 @@ export function IdRedactionModal({
 
           setImageBitmapSource(offscreenCanvas);
           setLoadingPdf(false);
-          applySmartPreset(documentType, offscreenCanvas.width, offscreenCanvas.height);
+
+          // Computer Vision analysis
+          const analysis = await analyzeDocumentWithVision(offscreenCanvas, file.name, documentType);
+          setBoxes(analysis.suggestedBoxes);
+          setComplianceSummary(analysis.summary);
+          setExtractedData(analysis.extractedData);
         } catch (err: unknown) {
           console.warn('PDF rendering error:', err);
           setLoadingPdf(false);
@@ -142,9 +146,13 @@ export function IdRedactionModal({
       const objectUrl = URL.createObjectURL(file);
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = () => {
+      img.onload = async () => {
         setImageBitmapSource(img);
-        applySmartPreset(documentType, img.width, img.height);
+        // Computer Vision analysis
+        const analysis = await analyzeDocumentWithVision(img, file.name, documentType);
+        setBoxes(analysis.suggestedBoxes);
+        setComplianceSummary(analysis.summary);
+        setExtractedData(analysis.extractedData);
       };
       img.onerror = () => {
         setPdfLoadError('Failed to load image.');
@@ -167,6 +175,7 @@ export function IdRedactionModal({
     const isPan = type === 'pan' || fileName.includes('pan');
 
     if (isAadhaar) {
+      setExtractedData((prev) => ({ ...prev, idType: 'aadhaar' }));
       // UIDAI Rule 2022 / Section 29: Mask first 8 digits & the unencrypted 2D QR Code
       const aadhaarBoxes: RedactionBox[] = [
         {
@@ -493,7 +502,7 @@ export function IdRedactionModal({
           });
 
           setIsProcessing(false);
-          onSave(maskedFile);
+          onSave(maskedFile, extractedData);
           onClose();
         },
         'image/jpeg',
@@ -517,13 +526,23 @@ export function IdRedactionModal({
               🛡️
             </span>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   UIDAI Section 29 &amp; DPDP Act ID Masking
                 </h2>
                 <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-400">
-                  ₹0 Cost · Client-Side
+                  ₹0 Cost · Client-Side CV
                 </span>
+                {extractedData.dateOfBirth && (
+                  <span className="rounded bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800 dark:bg-purple-950 dark:text-purple-300 flex items-center gap-1">
+                    🎂 Extracted DOB: {extractedData.dateOfBirth}
+                  </span>
+                )}
+                {extractedData.fullName && (
+                  <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                    👤 {extractedData.fullName}
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {complianceSummary}

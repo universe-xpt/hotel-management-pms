@@ -59,6 +59,7 @@ export class GuestsController {
            EXISTS (SELECT 1 FROM guest_documents gd WHERE gd.guest_id = g.id) AS "hasIdentityDocument",
            g.nationality,
            g.id_type AS "idType",
+           g.date_of_birth AS "dateOfBirth",
            g.notes,
            p.custom_fields AS "customFields",
            (
@@ -286,6 +287,10 @@ export class GuestsController {
              WHEN $4::boolean THEN $7
              ELSE id_number_auth_tag
            END,
+           date_of_birth = CASE
+             WHEN $10::boolean THEN $11
+             ELSE date_of_birth
+           END,
            vip = COALESCE($8, vip),
            notes = COALESCE($9, notes)
          WHERE id = $1`,
@@ -299,6 +304,8 @@ export class GuestsController {
           identity?.authTag ?? null,
           b.vip ?? null,
           b.notes ?? null,
+          b.dateOfBirth !== undefined,
+          b.dateOfBirth || null,
         ],
       );
 
@@ -416,9 +423,10 @@ export class GuestsController {
              id_number_iv,
              id_number_auth_tag,
              vip,
-             notes
+             notes,
+             date_of_birth
            )
-           VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9)
+           VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9, $10)
            RETURNING id`,
           [
             user.tenantId,
@@ -430,6 +438,7 @@ export class GuestsController {
             identity.authTag,
             b.vip,
             b.notes ?? null,
+            b.dateOfBirth ?? null,
           ],
         )
       ).rows[0];

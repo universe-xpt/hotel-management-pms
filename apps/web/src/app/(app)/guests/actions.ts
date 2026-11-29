@@ -12,6 +12,7 @@ export async function saveGuest(fd: FormData) {
     const phone = String(fd.get('phone') ?? '').trim();
     const email = String(fd.get('email') ?? '').trim() || undefined;
     const nationality = String(fd.get('nationality') ?? '').trim() || undefined;
+    const dateOfBirth = String(fd.get('dateOfBirth') ?? '').trim() || undefined;
     const idType = String(fd.get('idType') ?? '').trim();
     const idNumber = String(fd.get('idNumber') ?? '').trim();
 
@@ -39,6 +40,7 @@ export async function saveGuest(fd: FormData) {
       phone,
       email,
       nationality,
+      dateOfBirth,
       idType,
       idNumber,
       notes: fd.get('notes') || undefined,
@@ -61,6 +63,7 @@ export async function updateGuest(fd: FormData) {
   let error: string | null = null;
   const id = String(fd.get('id'));
   try {
+    const dateOfBirth = String(fd.get('dateOfBirth') ?? '').trim() || undefined;
     const idType = String(fd.get('idType') ?? '').trim() || undefined;
     const idNumber = String(fd.get('idNumber') ?? '').trim() || undefined;
     if (idType?.toLowerCase() === 'aadhaar' && idNumber && !/^\d{4}$/.test(idNumber)) {
@@ -72,6 +75,7 @@ export async function updateGuest(fd: FormData) {
       phone: String(fd.get('phone') ?? '').trim() || undefined,
       email: String(fd.get('email') ?? '').trim() || '',
       nationality: String(fd.get('nationality') ?? '').trim() || undefined,
+      dateOfBirth,
       idType,
       idNumber,
       notes: fd.get('notes') || undefined,

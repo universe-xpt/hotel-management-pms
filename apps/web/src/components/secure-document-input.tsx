@@ -12,6 +12,7 @@ import {
   type CompressionResult,
 } from '@/lib/image-compression';
 import { IdRedactionModal } from './id-redaction-modal';
+import type { ExtractedIdData } from '@/lib/id-vision';
 
 export interface SecureDocumentInputProps {
   id?: string;
@@ -24,6 +25,7 @@ export interface SecureDocumentInputProps {
   sublabel?: string;
   ariaLabel?: string;
   onFilesChanged?: (files: File[]) => void;
+  onExtractedData?: (data: ExtractedIdData) => void;
 }
 
 export function SecureDocumentInput({
@@ -37,6 +39,7 @@ export function SecureDocumentInput({
   sublabel,
   ariaLabel = 'Upload identity documents',
   onFilesChanged,
+  onExtractedData,
 }: SecureDocumentInputProps) {
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const fallbackFileInputRef = useRef<HTMLInputElement>(null);
@@ -777,9 +780,12 @@ export function SecureDocumentInput({
           isOpen={true}
           file={items[redactingIndex].file}
           onClose={() => setRedactingIndex(null)}
-          onSave={async (redactedFile) => {
+          onSave={async (redactedFile, extractedData) => {
             const idx = redactingIndex;
             setRedactingIndex(null);
+            if (extractedData && onExtractedData) {
+              onExtractedData(extractedData);
+            }
             try {
               const updated = await compressImageFile(redactedFile, {
                 maxDimension: 1920,
