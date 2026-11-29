@@ -52,7 +52,10 @@ Built on **Next.js 15 App Router**, **NestJS 10 Modular Core**, and **PostgreSQL
 - Live floor-by-floor turnover board (`Available`, `Occupied`, `Cleaning`, `Maintenance`).
 
 ### 7. 💳 Cashiering, Folios & Statutory Indian GST Billing (`/billing`)
-- Dual-slab Indian GST calculation (12% for tariff &le; ₹7,500; 18% for tariff &gt; ₹7,500) under SAC Code `996311`.
+- **Versioned 56th GST Council Compliant Accommodation Slabs (SAC 996311)**:
+  - Declared daily room tariff $\le$ ₹7,500 taxed at **5% GST** without Input Tax Credit (ITC).
+  - Declared daily room tariff > ₹7,500 taxed at **18% GST** with ITC.
+  - Slabs calculated on the daily per-room tariff (never the multi-night total) with integer paise precision and odd-paisa balancing (`CGST + SGST == Total Tax`).
 - **Hardware POS Machine & EDC Terminal Integration**: Full compatibility with physical card swipe/tap terminals (Pine Labs Plutus, Paytm Smart POS, Razorpay POS/EzeTap, Innoviti uniPAY, Ingenico Lane IP, and direct USB Web Serial). Dispatches charges to physical pinpads, records Bank RRN, Auth Codes, EMV chip verification, and formats/prints thermal charge slips.
 - **Dynamic NPCI Scan-to-Pay UPI QR Generator**: Generates real-time, tamper-proof QR codes with embedded property VPA, amount, transaction reference, and a 10-minute security countdown timer for instant settlement via PhonePe, GPay, Paytm, CRED, or BHIM.
 - **1-Click WhatsApp GST Invoice Dispatch**: Instantly compiles and launches pre-filled WhatsApp tax invoice messages to guest mobile numbers with PDF download links and breakdown details.
@@ -140,6 +143,26 @@ Built on **Next.js 15 App Router**, **NestJS 10 Modular Core**, and **PostgreSQL
 - Replaced brittle Server Action form submissions with a permanent, resilient REST endpoint (`POST /api/auth/login`).
 - Eliminates Next.js internal `UnrecognizedActionError` hash mismatches during hot-reloads or rolling updates.
 - Real-time inline error messaging without page reloads or cleared input fields.
+
+### 18. 🤖 Antigravity AI Assistant & Multi-Hotel Cross-Property Intelligence
+- **Zero-Cost & Offline-First Core**: Built-in deterministic NLP & metric compilation engine operating without mandatory third-party AI tokens, with zero-drift statutory PMS reasoning.
+- **Cross-Property Ownership Intelligence**: Hotel owners with multiple properties under their tenant account can inspect live performance metrics for **all** hotels they own from within any property:
+  - *"Compare revenue across all my hotels"* 📊
+  - *"How much income did we make today?"* 💰
+  - *"What is the occupancy of my other hotel?"* 🏨
+- **Embedded RAG Knowledge Base**: Instant procedural guidance for 56th GST Council slabs (5% vs 18%), Cash Limits (Section 269ST ₹2L & Rule 114B PAN), Night Audit closing, UIDAI KYC masking, and Tape Chart operations.
+- **Floating AI Assistant Widget (`ai-assistant-widget.tsx`)**: Mounted globally in `AppShell` with a floating sparkle button (`✨ Ask AI`), quick suggestion chips, live property pulse cards, and clickable internal navigation links.
+
+### 19. ⏳ Subscription Expiry Popups & Broadcast Notices Engine
+- **Approaching Expiry Modal (`subscription-reminder-popup.tsx`)**: Prominently alerts hotel owners when their subscription is approaching expiration ($\le 7$ days, 3 days, 1 day, or expired read-only state).
+- **Countdown Badges & Direct Renewal**: Dynamic urgency badges (`EXPIRING SOON` / `EXPIRED`) with remaining days counter and a 1-click **"Renew / Upgrade Plan →"** CTA.
+- **Snooze Support**: Users can snooze non-urgent reminders for 24 hours via `localStorage` (*"Remind Me Tomorrow"*).
+- **System Broadcast Notifications (`announcements`)**: Supports targeted broadcast of platform announcements, maintenance windows, and feature releases across hotel staff roles.
+
+### 20. 📱 Cross-Device Responsive Hardening & WCAG AAA Contrast
+- **Room Calendar Tape Chart**: Expanded sticky room column (`w-48 min-w-[195px]`) so room type tags (`[🌿 Standard]`, `[🏠 Delux]`, `[✨ Executive]`) never truncate to `Stan...` or overlap status indicators on portrait mobile screens.
+- **Floating Booking Selection Dock**: Re-architected with responsive multi-tier flex formatting (`flex flex-col md:flex-row md:items-center`), human-friendly date formatting (`28 Nov → 30 Nov · 2 Nights`), and an upgraded tactile Deselect button.
+- **WCAG AAA Contrast Engine (`globals.css`)**: Enhanced `--muted-foreground` to crisp deep charcoal in light mode and radiant silver-white in dark mode, ensuring 100% legibility on all mobile screens, iPads, and desktop displays.
 
 ### 18. 📋 Front Desk Emergency Contingency Engine (`FrontDeskContingencyModal`)
 - Instant printable/downloadable offline guest ledger for power or internet outages.

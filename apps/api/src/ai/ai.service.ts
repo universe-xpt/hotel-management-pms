@@ -103,7 +103,7 @@ export const PMS_KNOWLEDGE_BASE: RagSnippet[] = [
 - Switch properties instantly using the top property dropdown switcher.
 - Access cross-property analytics, comparing occupancy, revenue, and daily collections across branches.
 - Maintain separate room inventories, bank receiver VPAs, staff rosters, and tax numbers per property under one enterprise billing account.`,
-    keywords: ['multi-property', 'hotels', 'branches', 'switch property', 'owner', 'chain'],
+    keywords: ['multi-property', 'multi-hotel', 'hotel', 'hotels', 'branch', 'branches', 'switch property', 'owner', 'chain'],
   },
 ];
 
@@ -117,16 +117,27 @@ export class AiService {
    * Retrieves live operational metrics for all properties owned by this user under their tenant account.
    */
   async getOwnerPropertiesSummary(user: AuthUser): Promise<PropertyLiveSummary[]> {
-    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      // Find all active properties this user has owner or manager access to
-      const propertiesRes = await c.query(
-        `select p.id, p.name, p.timezone, p.currency, p.is_default
+    return this.db.withTenant(user.tenantId, null, async (c) => {
+      // Find all active properties this user owns or manages under their tenant
+      let propertiesRes = await c.query(
+        `select distinct p.id, p.name, p.timezone, p.currency, p.is_default
          from properties p
-         join property_users pu on pu.property_id = p.id and pu.tenant_id = p.tenant_id
-         where pu.user_id = $1 and p.tenant_id = $2 and p.status = 'active'
+         left join property_users pu on pu.property_id = p.id and pu.tenant_id = p.tenant_id and pu.user_id = $1
+         where p.tenant_id = $2 and p.status = 'active'
+           and ($3 in ('owner', 'platform_admin', 'super_admin') or pu.role in ('owner', 'manager'))
          order by p.is_default desc, p.name`,
-        [user.id, user.tenantId],
+        [user.id, user.tenantId, user.role],
       );
+
+      // Fallback: If no explicit match but user has a current propertyId
+      if (propertiesRes.rows.length === 0 && user.propertyId) {
+        propertiesRes = await c.query(
+          `select p.id, p.name, p.timezone, p.currency, p.is_default
+           from properties p
+           where p.id = $1 and p.tenant_id = $2 and p.status = 'active'`,
+          [user.propertyId, user.tenantId],
+        );
+      }
 
       const summaries: PropertyLiveSummary[] = [];
 

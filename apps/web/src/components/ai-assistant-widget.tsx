@@ -44,6 +44,79 @@ const QUICK_PROMPTS = [
   '🛡️ How to mask Aadhaar and Passport ID?',
 ];
 
+function renderFormattedMessage(text: string, onLinkClick: () => void) {
+  const lines = text.split('\n');
+
+  return lines.map((line, lineIdx) => {
+    if (!line.trim()) {
+      return <div key={lineIdx} className="h-1.5" />;
+    }
+
+    // Process markdown elements: links [title](url), bold **text**, and code `code`
+    const parts: React.ReactNode[] = [];
+    const regex = /(\[.*?\]\(.*?\)|\*\*.*?\*\*|`.*?`)/g;
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = regex.exec(line)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push(line.substring(lastIndex, match.index));
+      }
+
+      const matchStr = match[0];
+      if (matchStr.startsWith('[') && matchStr.includes('](')) {
+        const title = matchStr.substring(1, matchStr.indexOf(']('));
+        const url = matchStr.substring(matchStr.indexOf('](') + 2, matchStr.length - 1);
+        parts.push(
+          <Link
+            key={`${lineIdx}-${match.index}`}
+            href={url}
+            onClick={onLinkClick}
+            className="text-primary hover:underline font-bold inline-flex items-center gap-0.5"
+          >
+            <span>{title}</span>
+            <span aria-hidden className="text-[10px]">↗</span>
+          </Link>
+        );
+      } else if (matchStr.startsWith('**') && matchStr.endsWith('**')) {
+        parts.push(
+          <strong key={`${lineIdx}-${match.index}`} className="font-extrabold text-foreground">
+            {matchStr.slice(2, -2)}
+          </strong>
+        );
+      } else if (matchStr.startsWith('`') && matchStr.endsWith('`')) {
+        parts.push(
+          <code key={`${lineIdx}-${match.index}`} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground border border-border">
+            {matchStr.slice(1, -1)}
+          </code>
+        );
+      }
+
+      lastIndex = regex.lastIndex;
+    }
+
+    if (lastIndex < line.length) {
+      parts.push(line.substring(lastIndex));
+    }
+
+    // Bullet line formatting
+    if (line.trim().startsWith('- ') || line.trim().startsWith('* ')) {
+      return (
+        <div key={lineIdx} className="flex items-start gap-1.5 pl-1.5">
+          <span className="text-primary mt-1 text-[8px]">•</span>
+          <div className="flex-1">{parts}</div>
+        </div>
+      );
+    }
+
+    return (
+      <p key={lineIdx} className="leading-relaxed">
+        {parts}
+      </p>
+    );
+  });
+}
+
 export function AiAssistantWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -246,7 +319,9 @@ export function AiAssistantWidget() {
                       : 'bg-muted/70 dark:bg-muted/40 border border-border text-foreground rounded-bl-xs'
                   }`}
                 >
-                  <p className="whitespace-pre-line leading-relaxed font-sans">{msg.content}</p>
+                  <div className="leading-relaxed font-sans space-y-1.5">
+                    {renderFormattedMessage(msg.content, () => setIsOpen(false))}
+                  </div>
 
                   {/* Render Property Metrics Cards if attached */}
                   {msg.relatedProperties && msg.relatedProperties.length > 0 && (

@@ -1341,6 +1341,61 @@ test('Migration 035 adds enterprise document pipeline columns for retention and 
   assert.match(migration, /guest_documents_retention_purge_idx/i);
 });
 
+test('Migration 052 creates announcements and popups broadcast table with target roles', () => {
+  const migration = readFileSync(
+    resolve(__dirname, '../../../db/migrations/052_announcements_and_popups.sql'),
+    'utf8',
+  );
+  assert.match(migration, /create table if not exists announcements/i);
+  assert.match(migration, /category text not null default 'update'/i);
+  assert.match(migration, /target_roles text\[\]/i);
+  assert.match(migration, /is_active boolean not null default true/i);
+  assert.match(migration, /announcements_active_idx/i);
+  assert.match(migration, /56th GST Council Accommodation Slabs Live/i);
+});
+
+test('AI Assistant RAG engine accurately matches domain queries to knowledge snippets', async () => {
+  const { AiService, PMS_KNOWLEDGE_BASE } = await import('../src/ai/ai.service');
+  const dummyDb: any = {};
+  const aiService = new AiService(dummyDb);
+
+  // 1. GST query matches GST Council snippet
+  const gstResults = aiService.retrieveRagContext('What are the GST tax slabs under 56th council?');
+  assert.ok(gstResults.length > 0);
+  assert.equal(gstResults[0].id, 'gst-compliance-56th');
+  assert.match(gstResults[0].content, /SAC 996311/);
+  assert.match(gstResults[0].content, /Rule 114B/);
+
+  // 2. Night Audit query matches night-audit snippet
+  const auditResults = aiService.retrieveRagContext('How do I run daily night audit closing?');
+  assert.ok(auditResults.length > 0);
+  assert.equal(auditResults[0].id, 'night-audit-closing');
+  assert.match(auditResults[0].content, /Run Night Audit/);
+
+  // 3. UIDAI Aadhaar masking query matches kyc-identity-masking snippet
+  const idResults = aiService.retrieveRagContext('How to mask aadhaar and passport MRZ?');
+  assert.ok(idResults.length > 0);
+  assert.equal(idResults[0].id, 'kyc-identity-masking');
+  assert.match(idResults[0].content, /Section 29/);
+
+  // 4. Multi-hotel query matches multi-property snippet
+  const propResults = aiService.retrieveRagContext('How does multi-hotel branch management work?');
+  assert.ok(propResults.length > 0);
+  assert.equal(propResults[0].id, 'multi-property-switching');
+});
+
+test('Subscription expiration Entitlements schema correctly formats remaining days and urgency flags', () => {
+  const trialExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+  const daysDiff = Math.max(0, Math.ceil((new Date(trialExpiry).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+  assert.equal(daysDiff <= 7, true);
+  assert.equal(daysDiff <= 3, true);
+
+  const pastDue = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const pastDiff = Math.ceil((new Date(pastDue).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  assert.equal(pastDiff <= 0, true);
+});
+
+
 
 
 

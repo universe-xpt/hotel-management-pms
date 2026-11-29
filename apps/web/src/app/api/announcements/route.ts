@@ -13,7 +13,8 @@ export async function GET() {
     });
 
     const data = await upstream.json().catch(() => null);
-    return NextResponse.json(data || { announcements: [] }, { status: upstream.status });
+    const list = data?.items || data?.announcements || [];
+    return NextResponse.json({ items: list, announcements: list }, { status: upstream.status });
   } catch (err: any) {
     return NextResponse.json({ announcements: [], error: err?.message }, { status: 200 });
   }

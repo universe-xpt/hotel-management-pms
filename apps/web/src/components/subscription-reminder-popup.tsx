@@ -30,7 +30,7 @@ export function SubscriptionReminderPopup() {
         const res = await fetch('/api/announcements', { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        const items: AnnouncementItem[] = data?.announcements || [];
+        const items: AnnouncementItem[] = data?.items || data?.announcements || [];
 
         // Filter out snoozed items unless they are marked 'urgent'
         const now = Date.now();

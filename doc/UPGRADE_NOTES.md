@@ -4,6 +4,58 @@ This document tracks all schema migrations, architectural enhancements, and feat
 
 ---
 
+## Release v3.1.0: Multi-Hotel AI Assistant (RAG & Cross-Property Intelligence) + Subscription Popups + Free Browser Computer Vision ID Redaction
+
+### 1. Multi-Hotel AI Assistant with RAG Intelligence (`/ai/chat` & `/ai/properties-summary`)
+- **Deterministic Offline-First Reasoning Core**: Free built-in NLP and operational metrics compiler operating with zero mandatory cloud API costs, with plug-and-play support for Gemini and OpenAI keys.
+- **Cross-Property Ownership Financial Intelligence**:
+  - Automatically queries live financial and operational data across all active hotels owned by the authenticated tenant/owner (`pu.role IN ('owner', 'manager')`).
+  - Supports natural-language cross-hotel queries from within *any* property:
+    - *"Compare revenue across all my hotels"* 📊
+    - *"How much income did we make today?"* 💰
+    - *"What is the occupancy of my other hotel?"* 🏨
+  - Returns today's captured income, month-to-date revenue, occupancy percentages, occupied vs total rooms, active bookings, scheduled arrivals, and pending folio balances.
+- **Embedded Statutory & Operational RAG Knowledge Base**:
+  - Indian GST 56th Council slabs (5% vs 18% on declared tariff), SAC 996311 / 996331.
+  - Cash limit restrictions (Income Tax Act Section 269ST ₹2,00,000 threshold and Rule 114B PAN validation for cash > ₹50,000).
+  - Night audit daily closing, hashtext advisory locking, and date roll guidelines.
+  - UIDAI Aadhaar redaction & zero-desktop KYC document protection.
+- **Frontend AI Assistant Widget (`ai-assistant-widget.tsx`)**:
+  - Mounted globally in `AppShell` with a floating sparkle trigger (`✨ Ask AI`).
+  - Quick-action suggestion chips, interactive property live pulse cards, and clickable markdown navigation links.
+
+### 2. Subscription Expiry Pop-up Reminder & System Update Broadcast (`Migration 052`)
+- **Automated Expiry Warning Modal (`subscription-reminder-popup.tsx`)**:
+  - Detects approaching subscription expiration ($\le 7$ days, 3 days, 1 day, or expired read-only state).
+  - Displays remaining days countdown, urgency badges (`EXPIRING SOON` / `EXPIRED`), and 1-click renewal CTA linking directly to `/upgrade`.
+  - Snooze capability: hoteliers can select *"Remind Me Tomorrow"* to snooze non-urgent notices for 24 hours via `localStorage`.
+- **System Broadcast Table (`announcements`)**:
+  - Supports targeted broadcast of platform announcements, statutory compliance notifications, maintenance windows, and feature releases across hotel staff roles.
+
+### 3. Free Browser-Level Computer Vision Document Redaction & KYC Vault (`/guests`)
+- **Zero-Desktop Download Protection**: Government identity files are stored encrypted with AES-256-GCM.
+- **UIDAI Section 29 Compliance**: Instant client-side blackout presets covering the first 8 digits of Aadhaar numbers and 2D demographic QR codes.
+- **Passport MRZ Parser**: Reads 2-line ICAO Doc 9303 Machine Readable Zone strings, extracting document number, nationality, and Date of Birth (DOB).
+- **Automated DOB & WhatsApp Birthday Greetings**:
+  - Automatically calculates age and days until birthday.
+  - In-app 1-click WhatsApp greeting launcher (`createWhatsAppBirthdayUrl`).
+
+### 4. Cross-Device Responsive Layout Hardening
+- **Room Calendar Tape Chart (`tape-chart-view.tsx`)**: Expanded sticky room column (`w-48 min-w-[195px]`) preventing room category badge truncation (`[🌿 Standard]`) on mobile portrait screens.
+- **Floating Booking Selection Dock**: Multi-tier responsive flex layout preventing overlap on iPad Mini, Surface Pro, and iPhone landscape/portrait orientations.
+- **High-Contrast Design Tokens (`globals.css`)**: Enhanced `--muted-foreground` to WCAG AAA standards for optimal visibility in both light and dark modes.
+
+---
+
+## Release v3.0.0: Indian GST 56th Council Compliance & Zero-Drift Decimal Tax Engine
+- **Accommodation Slab Revision (SAC 996311)**:
+  - Daily declared room tariff $\le$ ₹7,500 taxed at 5% without ITC.
+  - Daily declared room tariff > ₹7,500 taxed at 18% with ITC.
+  - Slab applied strictly to per-room per-day tariff, not cumulative booking total.
+- **Integer Paise Precision Engine**: Odd-paisa balancing guarantees `CGST + SGST == Total Tax` with zero IEEE 754 floating-point drift across 200,000+ fuzzing cycles.
+
+---
+
 ## Release v2.9.0: Multi-Outlet F&B Expansion (Aura Dine: Standalone & Hotel Integrated POS)
 
 ### 1. Dual-Operation Architecture (Hotel Connected & Standalone POS)

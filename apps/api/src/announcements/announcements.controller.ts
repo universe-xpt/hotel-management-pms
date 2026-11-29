@@ -53,7 +53,7 @@ export class AnnouncementsController implements OnModuleInit {
   @Get()
   async getActive(
     @CurrentUser() user: AuthUser,
-  ): Promise<{ items: AnnouncementItem[] }> {
+  ): Promise<{ items: AnnouncementItem[]; announcements: AnnouncementItem[] }> {
     const items: AnnouncementItem[] = [];
 
     // 1. Subscription Expiration / Renewal Check
@@ -120,6 +120,6 @@ export class AnnouncementsController implements OnModuleInit {
       this.logger.warn('Error querying announcements table:', err);
     }
 
-    return { items };
+    return { items, announcements: items };
   }
 }
