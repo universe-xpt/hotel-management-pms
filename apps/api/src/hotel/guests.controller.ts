@@ -4,7 +4,9 @@ import {
   ConflictException,
   Controller,
   Get,
+  Logger,
   NotFoundException,
+  OnModuleInit,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -31,12 +33,23 @@ import { RequireFeature } from '../entitlements/require-feature';
 
 @Controller('hotel/guests')
 @RequireFeature(FEATURES.HOTEL_RESERVATIONS)
-export class GuestsController {
+export class GuestsController implements OnModuleInit {
+  private readonly logger = new Logger('GuestsController');
+
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly customFields: CustomFieldsService,
   ) {}
+
+  async onModuleInit() {
+    try {
+      await this.db.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS date_of_birth DATE;`);
+      await this.db.query(`CREATE INDEX IF NOT EXISTS guests_tenant_dob_idx ON guests(tenant_id, date_of_birth);`);
+    } catch (e: any) {
+      this.logger.warn(`Auto-migration check for guests.date_of_birth: ${e?.message}`);
+    }
+  }
 
   @Get()
   @RequirePermission(PERMISSIONS.GUEST_READ)
@@ -59,7 +72,7 @@ export class GuestsController {
            EXISTS (SELECT 1 FROM guest_documents gd WHERE gd.guest_id = g.id) AS "hasIdentityDocument",
            g.nationality,
            g.id_type AS "idType",
-           g.date_of_birth AS "dateOfBirth",
+           to_jsonb(g)->>'date_of_birth' AS "dateOfBirth",
            g.notes,
            p.custom_fields AS "customFields",
            (

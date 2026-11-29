@@ -7,12 +7,19 @@ import { GuestDirectory, type GuestProfile } from './guest-directory';
 import { RegisterGuestForm } from './register-guest-form';
 
 export default async function GuestsPage({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
-  const [me, { error, ok }, ent, guests] = await Promise.all([
+  const [me, resolvedParams, ent, rawGuests] = await Promise.all([
     getMe(),
-    searchParams,
+    searchParams.catch(() => ({ error: undefined, ok: undefined })),
     requireFeature(FEATURES.HOTEL_RESERVATIONS),
-    api<GuestProfile[]>('/hotel/guests'),
+    api<GuestProfile[]>('/hotel/guests').catch((err) => {
+      console.warn('[GuestsPage] Failed to fetch guests from API:', err?.message || err);
+      return [] as GuestProfile[];
+    }),
   ]);
+
+  const error = resolvedParams?.error;
+  const ok = resolvedParams?.ok;
+  const guests = Array.isArray(rawGuests) ? rawGuests : [];
 
   if (me.role === 'housekeeping') {
     redirect(

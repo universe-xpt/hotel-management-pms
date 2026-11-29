@@ -29,11 +29,13 @@ export interface GuestProfile {
 
 export function getBirthdayInfo(dobStr?: string | null) {
   if (!dobStr) return null;
-  const parts = dobStr.split('-');
-  if (parts.length !== 3) return null;
+  const str = String(dobStr).trim();
+  const parts = str.split('-');
+  if (parts.length < 3) return null;
   const year = parseInt(parts[0], 10);
   const month = parseInt(parts[1], 10) - 1; // 0-based
-  const day = parseInt(parts[2], 10);
+  const day = parseInt(parts[2].slice(0, 2), 10);
+  if (isNaN(year) || isNaN(month) || isNaN(day) || month < 0 || month > 11) return null;
 
   const now = new Date();
   let age = now.getFullYear() - year;
@@ -55,10 +57,8 @@ export function getBirthdayInfo(dobStr?: string | null) {
   const daysUntil = Math.round(diffTime / (1000 * 60 * 60 * 24));
   const isToday = daysUntil === 0;
 
-  const dateObj = new Date(year, month, day);
-  const formattedDob = isNaN(dateObj.getTime())
-    ? dobStr
-    : dateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const formattedDob = `${day} ${MONTHS[month] || ''} ${year}`;
 
   return {
     age,
@@ -68,10 +68,12 @@ export function getBirthdayInfo(dobStr?: string | null) {
   };
 }
 
-export function createWhatsAppBirthdayUrl(phone: string, guestName: string) {
-  const clean = phone.replace(/\D/g, '');
+export function createWhatsAppBirthdayUrl(phone?: string | null, guestName?: string | null) {
+  if (!phone) return '#';
+  const clean = String(phone).replace(/\D/g, '');
+  const name = guestName || 'Guest';
   const text = encodeURIComponent(
-    `Dear ${guestName}, warm birthday wishes from all of us at Grand Azure Hotel! 🎂 We wish you a wonderful year ahead filled with happiness and success. Enjoy a special complimentary surprise on your next stay with us! 🎉🥂`
+    `Dear ${name}, warm birthday wishes from all of us at Grand Azure Hotel! 🎂 We wish you a wonderful year ahead filled with happiness and success. Enjoy a special complimentary surprise on your next stay with us! 🎉🥂`
   );
   return `https://wa.me/${clean}?text=${text}`;
 }
@@ -101,7 +103,8 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
 
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
-    return guests.filter((guest) => !term || [guest.fullName, guest.phone ?? '', guest.email ?? '']
+    const list = Array.isArray(guests) ? guests : [];
+    return list.filter((guest) => !term || [(guest?.fullName || ''), (guest?.phone ?? ''), (guest?.email ?? '')]
       .some((value) => value.toLocaleLowerCase().includes(term)));
   }, [guests, query]);
 
@@ -125,7 +128,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
             )}
           </div>
           <p className="mt-1 text-xs font-medium text-muted-foreground">
-            {filtered.length} of {guests.length} profiles · zero-desktop download protected with forensic watermark
+            {filtered.length} of {Array.isArray(guests) ? guests.length : 0} profiles · zero-desktop download protected with forensic watermark
           </p>
         </div>
         <label className="w-full sm:w-80">
@@ -142,22 +145,29 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
 
       {filtered.length === 0 ? (
         <EmptyState
-          title={guests.length ? 'No matching guest profiles' : 'No guest profiles yet'}
-          description={guests.length ? 'Try another name, phone number or email.' : 'Register a guest profile above or add one while creating a reservation.'}
+          title={Array.isArray(guests) && guests.length ? 'No matching guest profiles' : 'No guest profiles yet'}
+          description={Array.isArray(guests) && guests.length ? 'Try another name, phone number or email.' : 'Register a guest profile above or add one while creating a reservation.'}
         />
       ) : (
         <div className="grid gap-3 xl:grid-cols-2">
           {filtered.map((guest) => {
             const bday = getBirthdayInfo(guest.dateOfBirth);
+            const initials = (guest.fullName || 'Guest')
+              .split(/\s+/)
+              .map((word) => word[0] || '')
+              .slice(0, 2)
+              .join('')
+              .toUpperCase() || 'G';
+
             return (
               <details key={guest.id} className="group min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
                 <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-lagoon-dark" aria-hidden>
-                    {guest.fullName.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase()}
+                    {initials}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-ink">{guest.fullName}</span>
+                      <span className="truncate text-sm font-semibold text-ink">{guest.fullName || 'Unnamed Guest'}</span>
                       {guest.vip && <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning">VIP</span>}
                       {Boolean(guest.documents?.length) && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
