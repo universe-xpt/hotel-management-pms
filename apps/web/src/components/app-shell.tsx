@@ -313,7 +313,7 @@ export function AppShell({
       >
         {/* Sticky Top Header */}
         <header className="sticky top-0 z-40 flex min-h-[56px] sm:min-h-[60px] items-center justify-between gap-2 sm:gap-4 border-b border-border bg-card/95 px-3 sm:px-6 lg:px-8 backdrop-blur-md shadow-2xs text-card-foreground">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               aria-label="Open navigation"
@@ -335,11 +335,11 @@ export function AppShell({
             </button>
 
             {/* Breadcrumb Navigation - Responsive: Compact on mobile, full on tablet/desktop */}
-            <nav aria-label="Breadcrumb" className="min-w-0">
+            <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
               <ol className="flex items-center gap-1.5 sm:gap-2 text-xs font-medium list-none p-0 m-0">
                 <li className="hidden sm:inline text-muted-foreground truncate max-w-[120px] lg:max-w-none">{property.name}</li>
                 <li className="hidden sm:inline text-border shrink-0" aria-hidden="true">/</li>
-                <li className="font-semibold text-foreground truncate max-w-[120px] sm:max-w-[180px] lg:max-w-none" aria-current="page">
+                <li className="font-semibold text-foreground truncate max-w-[110px] sm:max-w-[200px] lg:max-w-none" aria-current="page">
                   {pageNames[pathname] ?? 'Hotel Operations'}
                 </li>
               </ol>
@@ -347,12 +347,12 @@ export function AppShell({
           </div>
 
           {/* Header Right Actions */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* Universal Search (Ctrl + K) Button */}
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center justify-center h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full border border-border bg-card text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              className="inline-flex items-center justify-center h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full border border-border bg-card text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
               title="Click or press Ctrl+K to search any page, room, or action"
             >
               <span className="text-sm">🔍</span>
@@ -362,10 +362,10 @@ export function AppShell({
               </kbd>
             </button>
 
-            {/* Quick ERP Guide & Journeys Pill - Desktop only */}
+            {/* Quick ERP Guide & Journeys Pill - Large Desktop only */}
             <Link
               href="/guide"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="hidden 2xl:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
               title="Click to view SOP, Page Directory & Step-by-Step Journeys"
             >
               <span>📖 Journeys</span>
@@ -374,7 +374,7 @@ export function AppShell({
             {/* Live Indian Time & Date Capsule */}
             <span
               suppressHydrationWarning
-              className="hidden 2xl:inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1 text-xs font-medium text-foreground shadow-2xs"
+              className="hidden 2xl:inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1 text-xs font-medium text-foreground shadow-2xs shrink-0"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
               {new Intl.DateTimeFormat('en-IN', {
@@ -385,10 +385,10 @@ export function AppShell({
               }).format(new Date())}
             </span>
 
-            {/* Tier / Edition Link Capsule - Tablet/Desktop only */}
+            {/* Tier / Edition Link Capsule - Desktop only to preserve tablet/mobile header space */}
             <Link
               href="/upgrade"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
             >
               <span>{plan === 'enterprise' ? '👑 Enterprise' : plan === 'growth' || plan === 'plus' ? '⚡ Growth' : '🌱 Starter'}</span>
             </Link>
@@ -401,7 +401,7 @@ export function AppShell({
                 switchAction={switchRolePreview}
               />
             ) : (
-              <span className="hidden sm:inline-flex rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium capitalize text-foreground shadow-2xs">
+              <span className="hidden sm:inline-flex rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium capitalize text-foreground shadow-2xs shrink-0">
                 {role.replaceAll('_', ' ')}
               </span>
             )}

@@ -98,9 +98,9 @@ export function RolePersonaSwitcher({
         title="Role-Based Access Control: Click to preview different staff roles"
       >
         <span>{currentMeta.icon}</span>
-        <span className="hidden sm:inline capitalize">{currentMeta.title}</span>
+        <span className="hidden md:inline capitalize max-w-[120px] truncate">{currentMeta.title}</span>
         {isPreview && (
-          <span className="hidden md:inline rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+          <span className="hidden lg:inline rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
             Preview
           </span>
         )}
