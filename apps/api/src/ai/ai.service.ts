@@ -620,10 +620,10 @@ export class AiService {
 
     // Execute deep SQL queries within database tenant context
     return this.db.withTenant(user.tenantId, null, async (c) => {
-
-      // =========================================================================
-      // 1. MULTI-HOTEL CROSS-PROPERTY COMPARISON WITH TIMEFRAME AWARENESS
-      // =========================================================================
+      try {
+        // =========================================================================
+        // 1. MULTI-HOTEL CROSS-PROPERTY COMPARISON WITH TIMEFRAME AWARENESS
+        // =========================================================================
       if ((isCompareQuery || (isRevenueQuery && properties.length > 1 && !mentionedProp)) && properties.length > 1) {
         let answer = `### 📊 Cross-Property Portfolio Performance (${tf.label})\n\n`;
         answer += `Consolidated report across your **${properties.length} hotel properties** for **${tf.label}**:\n\n`;
@@ -787,7 +787,8 @@ export class AiService {
       if (isReservationQuery) {
         // Query arrivals in timeframe
         const arrivalsRes = await c.query(
-          `select res.id, res.check_in, res.check_out, res.total_amount, res.status, res.source,
+          `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
+                  coalesce(res.booking_source, 'direct') as source,
                   g.full_name as guest_name, g.phone as guest_phone, g.vip,
                   r.number as room_number, rt.name as room_type
            from reservations res
@@ -795,7 +796,7 @@ export class AiService {
            left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
            left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
            where res.tenant_id = $1 and res.property_id = $2
-             and res.check_in >= ${tf.startSql} and res.check_in < ${tf.endSql}
+             and res.check_in >= (${tf.startSql})::date and res.check_in < (${tf.endSql})::date
            order by res.check_in asc, r.number asc
            limit 10`,
           [user.tenantId, targetProp.id],
@@ -809,7 +810,7 @@ export class AiService {
            join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
            left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
            where res.tenant_id = $1 and res.property_id = $2
-             and res.check_out >= ${tf.startSql} and res.check_out < ${tf.endSql}
+             and res.check_out >= (${tf.startSql})::date and res.check_out < (${tf.endSql})::date
            order by res.check_out asc
            limit 10`,
           [user.tenantId, targetProp.id],
@@ -825,7 +826,7 @@ export class AiService {
           for (const a of arrivalsRes.rows) {
             const vipTag = a.vip ? ' 🌟 **VIP**' : '';
             const roomTag = a.room_number ? `Room ${a.room_number}` : 'Unassigned';
-            const sourceTag = a.source ? `[${a.source.toUpperCase()}]` : '';
+            const sourceTag = a.source ? `[${String(a.source).toUpperCase()}]` : '';
             answer += `- **${a.guest_name}**${vipTag} · ${roomTag} (${a.room_type || 'Standard'}) · Checkout ${a.check_out} · ${cur}${parseFloat(a.total_amount || '0').toLocaleString('en-IN')} ${sourceTag}\n`;
           }
           answer += '\n';
@@ -1544,6 +1545,22 @@ export class AiService {
         relatedProperties: properties,
         ragArticles: [],
       };
-    });
+    } catch (err: any) {
+      this.logger.error(`Error processing AI query "${message}":`, err?.stack || err);
+      return {
+        answer: `### 🏨 Live Operational Snapshot: **${targetProp.name}**\n\n` +
+          `I have live access to your property operations:\n` +
+          `- **Today's Collections:** ${cur}${targetProp.todayIncome.toLocaleString('en-IN')}\n` +
+          `- **Current Occupancy:** **${targetProp.occupancyPercent}%** (${targetProp.occupiedRooms}/${targetProp.totalRooms} rooms)\n` +
+          `- **Arrivals Scheduled Today:** ${targetProp.todayArrivals} guests · **Departures:** ${targetProp.todayDepartures} guests\n\n` +
+          `🔗 **Module Shortcuts:**\n` +
+          `- [Room Calendar](/room-calendar) · [Bills & Folios](/billing) · [Store & Stock Inventory](/inventory)\n` +
+          `- [Reservations & Stays](/reservations) · [Housekeeping](/housekeeping) · [Restaurant POS](/restaurant)\n\n` +
+          `*Tip: Try rephrasing your inquiry (e.g. "who is arriving tomorrow", "what is current stock", "yesterday revenue").*`,
+        relatedProperties: [targetProp],
+        ragArticles: ragSnippets.map((r) => r.title),
+      };
+    }
+  });
   }
 }

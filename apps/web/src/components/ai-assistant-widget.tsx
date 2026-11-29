@@ -213,11 +213,11 @@ export function AiAssistantWidget() {
         body: JSON.stringify({ message: query }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       const botMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: data?.answer || 'No response from AI assistant. Please try again.',
+        content: data?.answer || data?.message || 'I am processing your query. Please ask again.',
         relatedProperties: data?.relatedProperties,
         ragArticles: data?.ragArticles,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
