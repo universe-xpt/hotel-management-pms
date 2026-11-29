@@ -36,6 +36,7 @@ interface ChatMessage {
 }
 
 const QUICK_PROMPTS = [
+  '📦 What is our current stock?',
   '💰 Revenue made yesterday?',
   '📊 Compare revenue across my hotels this week',
   '🧳 Expected arrivals tomorrow?',
@@ -43,6 +44,10 @@ const QUICK_PROMPTS = [
   '🎂 Upcoming guest birthdays in next 7 days?',
   '🧹 Rooms needing cleaning right now?',
   '🍽️ Restaurant sales this month?',
+  '💸 Expenses recorded today?',
+  '🏛️ Upcoming banquet events?',
+  '🌐 OTA Channel sync status?',
+  '🏢 Corporate client balances?',
   '📑 56th GST tax slab rules?',
   '🌙 Steps to run night audit',
   '🛡️ How to mask Aadhaar & Passport ID?',
