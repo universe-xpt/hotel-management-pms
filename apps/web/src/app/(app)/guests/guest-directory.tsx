@@ -127,7 +127,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
               </button>
             )}
           </div>
-          <p className="mt-1 text-xs font-medium text-muted-foreground">
+          <p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
             {filtered.length} of {Array.isArray(guests) ? guests.length : 0} profiles · zero-desktop download protected with forensic watermark
           </p>
         </div>
@@ -191,7 +191,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                         </span>
                       )}
                     </span>
-                    <span className="mt-1 block truncate text-xs font-medium text-muted-foreground">
+                    <span className="mt-1 block truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
                       {[guest.phone, guest.email].filter(Boolean).join(' · ') || 'No contact details'}
                     </span>
                   </span>
@@ -227,7 +227,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                         View ID 👁️
                       </button>
                     )}
-                    <span className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:bg-muted/40 transition">
+                    <span className="rounded-lg border border-slate-300 dark:border-white/20 bg-slate-100 dark:bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/20 transition">
                       Profile <span aria-hidden className="ml-1 inline-block transition-transform group-open:rotate-180">⌄</span>
                     </span>
                   </div>
@@ -235,12 +235,12 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
 
                 <div className="space-y-4 border-t border-line bg-ground/25 p-4">
                   <div className="grid gap-x-4 gap-y-2.5 text-xs sm:grid-cols-2">
-                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Phone</span><span className="mt-0.5 block font-semibold text-foreground">{guest.phone || 'Not provided'}</span></p>
-                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Email</span><span className="mt-0.5 block break-all font-semibold text-foreground">{guest.email || 'Not provided'}</span></p>
-                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Nationality</span><span className="mt-0.5 block font-semibold text-foreground">{guest.nationality || 'Not provided'}</span></p>
-                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Date of Birth (DOB)</span><span className="mt-0.5 block font-semibold text-foreground">{bday ? `${bday.formattedDob} (${bday.age} years old)` : 'Not recorded'}</span></p>
-                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">ID Document Type</span><span className="mt-0.5 block font-semibold text-foreground uppercase">{guest.idType ? guest.idType.replaceAll('_', ' ') : 'Not recorded'}</span></p>
-                    <p><span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Identity documents</span><span className="mt-0.5 block font-semibold text-foreground">{guest.documents?.length ?? 0} files</span></p>
+                    <p><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">Phone</span><span className="mt-0.5 block font-bold text-slate-950 dark:text-white">{guest.phone || 'Not provided'}</span></p>
+                    <p><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">Email</span><span className="mt-0.5 block break-all font-bold text-slate-950 dark:text-white">{guest.email || 'Not provided'}</span></p>
+                    <p><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">Nationality</span><span className="mt-0.5 block font-bold text-slate-950 dark:text-white">{guest.nationality || 'Not provided'}</span></p>
+                    <p><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">Date of Birth (DOB)</span><span className="mt-0.5 block font-bold text-slate-950 dark:text-white">{bday ? `${bday.formattedDob} (${bday.age} years old)` : 'Not recorded'}</span></p>
+                    <p><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">ID Document Type</span><span className="mt-0.5 block font-bold text-slate-950 dark:text-white uppercase">{guest.idType ? guest.idType.replaceAll('_', ' ') : 'Not recorded'}</span></p>
+                    <p><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">Identity documents</span><span className="mt-0.5 block font-bold text-slate-950 dark:text-white">{guest.documents?.length ?? 0} files</span></p>
                   </div>
 
                 {guest.notes && (

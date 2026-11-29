@@ -10,6 +10,8 @@ import { RolePersonaSwitcher } from './role-persona-switcher';
 import { CommandSearchModal } from './command-search-modal';
 import { ThemeToggle } from './theme-toggle';
 import { PaletteSelector } from './palette-selector';
+import { SubscriptionReminderPopup } from './subscription-reminder-popup';
+import { AiAssistantWidget } from './ai-assistant-widget';
 
 type PropertyOption = { id: string; name: string };
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -468,6 +470,12 @@ export function AppShell({
 
       {/* Global Command Search Modal */}
       <CommandSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+
+      {/* Subscription Expiry & System Updates Popup */}
+      <SubscriptionReminderPopup />
+
+      {/* Multi-Hotel AI Assistant Widget */}
+      <AiAssistantWidget />
     </div>
   );
 }

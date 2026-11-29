@@ -258,6 +258,10 @@ export interface EntitlementsDto {
   /** true when the account may read but not change data (past due / expired trial) */
   readOnly: boolean;
   features: Partial<Record<FeatureKey, { limit: number | null }>>;
+  trialEndsAt?: string | null;
+  currentPeriodEnd?: string | null;
+  daysRemaining?: number | null;
+  isExpiringSoon?: boolean;
 }
 
 export interface MeDto {

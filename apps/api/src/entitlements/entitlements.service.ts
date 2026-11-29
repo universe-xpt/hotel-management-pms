@@ -45,7 +45,28 @@ export class EntitlementsService {
       const trialExpired = sub.status === 'trialing' && sub.trial_ends_at && new Date(sub.trial_ends_at) <= now;
       const periodExpired = sub.current_period_end && new Date(sub.current_period_end) <= now;
       const readOnly = sub.status === 'past_due' || !!trialExpired || !!periodExpired;
-      return { plan: sub.plan_key, status: sub.status, readOnly, features } as EntitlementsDto;
+
+      const expirationTarget = sub.status === 'trialing' && sub.trial_ends_at ? sub.trial_ends_at : sub.current_period_end;
+      let daysRemaining: number | null = null;
+      let isExpiringSoon = false;
+
+      if (expirationTarget) {
+        const expDate = new Date(expirationTarget);
+        const diffMs = expDate.getTime() - now.getTime();
+        daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+        isExpiringSoon = daysRemaining <= 7;
+      }
+
+      return {
+        plan: sub.plan_key,
+        status: sub.status,
+        readOnly,
+        features,
+        trialEndsAt: sub.trial_ends_at ? new Date(sub.trial_ends_at).toISOString() : null,
+        currentPeriodEnd: sub.current_period_end ? new Date(sub.current_period_end).toISOString() : null,
+        daysRemaining,
+        isExpiringSoon,
+      } as EntitlementsDto;
     });
 
     this.cache.set(propertyId, { at: Date.now(), value });

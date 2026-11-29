@@ -19,7 +19,7 @@
   --secondary: 240 5% 94%; /* Clean neutral gray #f0f0f2 */
   --secondary-foreground: 240 10% 8%;
   --muted: 240 5% 94%;
-  --muted-foreground: 240 5% 36%; /* High-contrast crisp slate gray for WCAG AA 7:1 readability */
+  --muted-foreground: 240 6% 22%; /* High-contrast crisp charcoal/slate gray for WCAG AAA readability */
   --border: 240 6% 90%; /* Crisp subtle neutral border #e4e4e7 */
   --input: 240 6% 90%;
   --ring: 348 83% 47%;
@@ -49,7 +49,7 @@ html.dark {
   --secondary: 240 4% 16%; /* #27272a */
   --secondary-foreground: 0 0% 98%;
   --muted: 240 4% 16%;
-  --muted-foreground: 240 5% 76%; /* High-contrast radiant silver text for WCAG AA 8.5:1 readability */
+  --muted-foreground: 240 6% 88%; /* High-contrast radiant silver text for WCAG AAA readability */
   --border: 240 4% 18%; /* Crisp neutral dark border #27272a */
   --input: 240 4% 18%;
   --ring: 348 86% 56%;

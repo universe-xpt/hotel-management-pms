@@ -16,6 +16,8 @@ import { UsersModule } from './users/users.module';
 import { PropertiesModule } from './properties/properties.module';
 import { SuperAdminModule } from './super-admin/super-admin.module';
 import { PlatformModule } from './platform/platform.module';
+import { AnnouncementsModule } from './announcements/announcements.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -29,6 +31,8 @@ import { PlatformModule } from './platform/platform.module';
     SuperAdminModule,
     PlatformModule,
     HotelModule,
+    AnnouncementsModule,
+    AiModule,
   ],
   providers: [
     // Order matters: rate limit -> who are you -> is it in your plan -> is your role allowed.

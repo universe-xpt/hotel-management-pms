@@ -861,7 +861,7 @@ export function TapeChartView({
           <thead>
             <tr className="border-b border-border">
               {/* Sticky Room Column Header */}
-              <th className="sticky left-0 z-30 w-44 min-w-[170px] sm:w-64 sm:min-w-[250px] lg:w-72 lg:min-w-[280px] border-r border-border bg-card/95 backdrop-blur-sm px-3 sm:px-5 lg:px-6 py-3.5 sm:py-4 text-[11px] sm:text-xs font-black uppercase text-foreground tracking-wider shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
+              <th className="sticky left-0 z-30 w-48 min-w-[195px] sm:w-64 sm:min-w-[250px] lg:w-72 lg:min-w-[280px] border-r border-border bg-card/95 backdrop-blur-sm px-3 sm:px-5 lg:px-6 py-3.5 sm:py-4 text-[11px] sm:text-xs font-black uppercase text-foreground tracking-wider shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
                 Room &amp; Category
               </th>
 
@@ -953,7 +953,7 @@ export function TapeChartView({
                         className="hover:bg-slate-50/40 dark:hover:bg-white/[0.02] transition-colors h-20 sm:h-24"
                       >
                         {/* Sticky Left Room Identification Cell with Signature Accent Dash & Colors */}
-                        <td className="sticky left-0 z-20 w-44 min-w-[170px] sm:w-64 sm:min-w-[250px] lg:w-72 lg:min-w-[280px] border-r border-border bg-card px-2.5 sm:px-4 lg:px-6 py-2 sm:py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
+                        <td className="sticky left-0 z-20 w-48 min-w-[195px] sm:w-64 sm:min-w-[250px] lg:w-72 lg:min-w-[280px] border-r border-border bg-card px-2.5 sm:px-4 lg:px-6 py-2 sm:py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
                           <div className="flex items-center justify-between gap-1.5 sm:gap-3">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3.5 min-w-0 flex-1">
                               <div className="relative shrink-0">
@@ -1334,25 +1334,26 @@ export function TapeChartView({
       {selection && (
         <div
           data-floating-dock="true"
-          className="fixed bottom-3 inset-x-3 sm:bottom-5 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 w-auto max-w-[calc(100vw-1.5rem)] rounded-2xl bg-slate-950/95 dark:bg-[#0c1322]/95 backdrop-blur-xl border border-slate-700/90 dark:border-white/20 px-3.5 py-2.5 sm:px-5 sm:py-3 text-white shadow-[0_20px_50px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.08)] animate-in fade-in slide-in-from-bottom-5"
+          className="fixed bottom-3 inset-x-3 sm:bottom-5 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 w-auto max-w-[calc(100vw-1.5rem)] rounded-2xl bg-slate-950/95 dark:bg-[#0c1322]/95 backdrop-blur-xl border border-slate-700/90 dark:border-white/20 px-4 py-3 sm:px-6 sm:py-3.5 text-white shadow-[0_20px_50px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.08)] animate-in fade-in slide-in-from-bottom-5"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-6">
             {/* Left Info: Room Badge + Stay Dates */}
-            <div className="flex items-center justify-between sm:justify-start gap-3 shrink-0">
+            <div className="flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                 <span className="grid h-8 w-11 place-items-center rounded-lg bg-white/10 font-mono text-xs font-black text-white shrink-0 border border-white/15 shadow-inner">
                   {selection.roomNumber}
                 </span>
-                <div className="flex flex-col gap-0.5 whitespace-nowrap">
+                <div className="flex flex-col gap-0.5">
                   <div className="flex items-center gap-1.5 text-xs text-slate-300">
                     <span className="font-bold text-white whitespace-nowrap">Room {selection.roomNumber}</span>
                     <span className="text-slate-500">·</span>
                     <span className="font-semibold text-emerald-400 whitespace-nowrap">{selection.roomType}</span>
                   </div>
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-white whitespace-nowrap">
-                    <span className="font-mono text-slate-200 whitespace-nowrap inline-block">{selection.startDate}</span>
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-extrabold text-white">
+                    <span className="font-medium text-slate-200 whitespace-nowrap">{formatShortDate(selection.startDate)}</span>
                     <span className="text-emerald-400 font-bold shrink-0">→</span>
-                    <span className="font-mono text-slate-200 whitespace-nowrap inline-block">{selection.endDate}</span>
+                    <span className="font-medium text-slate-200 whitespace-nowrap">{formatShortDate(selection.endDate)}</span>
+                    <span className="hidden sm:inline-block text-[11px] text-slate-400 font-normal">({selection.startDate})</span>
                   </div>
                 </div>
               </div>
@@ -1363,10 +1364,10 @@ export function TapeChartView({
             </div>
 
             {/* Right Actions: Book Now + Deselect */}
-            <div className="flex items-center gap-2.5 shrink-0 border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0">
+            <div className="flex items-center gap-2.5 shrink-0 border-t border-white/10 pt-2.5 md:border-t-0 md:pt-0">
               <Link
                 href={`/reservations?roomId=${selection.roomId}&checkIn=${selection.startDate}&checkOut=${selection.endDate}#new-reservation`}
-                className="flex-1 sm:flex-none justify-center rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black px-4 py-2 sm:py-2 text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5 whitespace-nowrap min-h-[38px]"
+                className="flex-1 md:flex-none justify-center rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black px-5 py-2.5 text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/25 flex items-center gap-2 whitespace-nowrap min-h-[40px]"
               >
                 <span>+ Book Stay Now</span>
                 <span aria-hidden>→</span>
@@ -1378,10 +1379,10 @@ export function TapeChartView({
                   setDragAnchor(null);
                   setIsDragging(false);
                 }}
-                className="rounded-xl border border-white/20 bg-white/10 hover:bg-rose-500/20 hover:border-rose-400/50 hover:text-rose-200 active:scale-95 text-slate-200 px-3.5 py-2 text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap min-h-[38px] shrink-0"
+                className="rounded-xl border border-white/20 bg-white/10 hover:bg-rose-500/25 hover:border-rose-400/50 hover:text-white active:scale-95 text-slate-200 px-3.5 py-2 text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap min-h-[40px] shrink-0"
                 title="Deselect stay range (or press Esc)"
               >
-                <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <svg className="h-4 w-4 shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
                 <span>Deselect</span>
