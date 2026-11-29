@@ -451,6 +451,15 @@ export class AiService {
     const tf = this.parseTimeFrame(message);
     const lower = message.toLowerCase();
 
+    // Guard: If tenant has zero properties configured
+    if (!properties || properties.length === 0) {
+      return {
+        answer: `Hello! I am your **Antigravity PMS AI Assistant** 🏨✨.\n\nNo active hotel properties were found for your account. Please configure or join a hotel property in **Settings** to start querying live operational and financial intelligence.`,
+        relatedProperties: [],
+        ragArticles: [],
+      };
+    }
+
     // Determine target property: check if query specifies a hotel by name
     const mentionedProp = properties.find((p) => lower.includes(p.name.toLowerCase()));
     const targetProp = mentionedProp || properties.find((p) => p.isCurrent) || properties[0];
@@ -459,13 +468,19 @@ export class AiService {
     // Intent Classifiers
     const isRevenueQuery =
       lower.includes('income') || lower.includes('revenue') || lower.includes('money') ||
-      lower.includes('sales') || lower.includes('collection') || lower.includes('payment') ||
+      lower.includes('sales') || lower.includes('collection') || lower.includes('collections') ||
+      lower.includes('payment') || lower.includes('payments') || lower.includes('earn') || lower.includes('earned') ||
+      lower.includes('turnover') || lower.includes('billing') ||
       lower.includes('upi') || lower.includes('cash') || lower.includes('card') || lower.includes('adr') || lower.includes('revpar');
 
     const isReservationQuery =
-      lower.includes('reservation') || lower.includes('booking') || lower.includes('arrival') ||
-      lower.includes('departure') || lower.includes('check-in') || lower.includes('checkin') ||
-      lower.includes('check-out') || lower.includes('checkout') || lower.includes('stay') || lower.includes('ota');
+      lower.includes('reservation') || lower.includes('reservations') ||
+      lower.includes('booking') || lower.includes('bookings') ||
+      lower.includes('arrival') || lower.includes('arrivals') ||
+      lower.includes('departure') || lower.includes('departures') ||
+      lower.includes('check-in') || lower.includes('checkin') || lower.includes('check in') ||
+      lower.includes('check-out') || lower.includes('checkout') || lower.includes('check out') ||
+      lower.includes('stay') || lower.includes('stays') || lower.includes('ota');
 
     const isRoomQuery =
       lower.includes('room') || lower.includes('occupancy') || lower.includes('vacant') ||
@@ -578,7 +593,7 @@ export class AiService {
           let answer = `### 🚪 Room **${rm.number}** (${targetProp.name})\n\n`;
           answer += `- **Category:** **${rm.room_type || 'Standard'}**\n`;
           answer += `- **Floor:** Floor ${rm.floor}\n`;
-          answer += `- **Current Status:** **${rm.status.toUpperCase()}** ${rm.status === 'ready' ? '✅' : rm.status === 'occupied' ? '🟢' : '⚠️'}\n`;
+          answer += `- **Current Status:** **${(rm.status || 'ready').toUpperCase()}** ${rm.status === 'ready' ? '✅' : rm.status === 'occupied' ? '🟢' : '⚠️'}\n`;
           answer += `- **Base Tariff:** ${cur}${parseFloat(rm.base_rate || '0').toLocaleString('en-IN')}/night (Capacity: ${rm.max_occupancy || 2} guests)\n\n`;
 
           if (activeRes.rows.length > 0) {
@@ -587,7 +602,7 @@ export class AiService {
             answer += `- **Guest Name:** **${res.guest_name}** (${res.guest_phone || 'No phone'})\n`;
             answer += `- **Stay Dates:** ${res.check_in} → ${res.check_out}\n`;
             answer += `- **Folio Total:** ${cur}${parseFloat(res.total_amount || '0').toLocaleString('en-IN')}\n`;
-            answer += `- **Reservation Status:** ${res.status.toUpperCase()}\n`;
+            answer += `- **Reservation Status:** ${(res.status || 'reserved').toUpperCase()}\n`;
           } else {
             answer += `*No active in-house stay on this room today. Room is available for new bookings.*\n`;
           }
@@ -639,13 +654,15 @@ export class AiService {
               row.method === 'pos_machine' ? '💳 Hardware EDC POS Machine' :
               row.method === 'credit_card' ? '💳 Credit / Debit Card' :
               row.method === 'bank_transfer' ? '🏦 Bank NEFT/RTGS' :
-              row.method.toUpperCase();
+              String(row.method || 'OTHER').toUpperCase();
 
             const rowTotal = parseFloat(row.total || '0');
             const pct = totalRevenue > 0 ? Math.round((rowTotal / totalRevenue) * 100) : 0;
             answer += `- **${methodLabel}:** ${cur}${rowTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${pct}% · ${row.count} txns)\n`;
           }
           answer += '\n';
+        } else {
+          answer += `ℹ️ *No captured payment collections were recorded for ${tf.label}.*\n\n`;
         }
 
         answer += `**Folio Receivables:**\n`;
@@ -805,7 +822,7 @@ export class AiService {
         if (dirtyRoomsRes.rows.length > 0) {
           answer += `**Attention Required on Rooms:**\n`;
           for (const rm of dirtyRoomsRes.rows) {
-            answer += `- **Room ${rm.number}** (Floor ${rm.floor} · ${rm.room_type || 'Standard'}): **${rm.status.toUpperCase()}**\n`;
+            answer += `- **Room ${rm.number}** (Floor ${rm.floor} · ${rm.room_type || 'Standard'}): **${(rm.status || 'dirty').toUpperCase()}**\n`;
           }
           answer += '\n';
         } else {

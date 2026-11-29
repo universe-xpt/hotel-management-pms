@@ -1436,6 +1436,179 @@ test('AI Assistant TimeFrame Parser accurately detects natural language temporal
   assert.equal(td.label, 'Today');
 });
 
+test('AI Assistant processQuery accurately responds to timeframes and hotel domain queries', async () => {
+  const { AiService } = await import('../src/ai/ai.service');
+  const mockDb: any = {
+    withTenant: async (_tenantId: string, _propertyId: string | null, fn: (c: any) => Promise<any>) => {
+      const mockClient = {
+        query: async (sql: string, _params?: any[]) => {
+          const s = sql.toLowerCase();
+          // Property summary queries
+          if (s.includes('from properties p')) {
+            return {
+              rows: [
+                { id: 'prop-1', name: 'Royal Orchid Manish Test', timezone: 'Asia/Kolkata', currency: 'INR', is_default: true },
+              ],
+            };
+          }
+          if (s.includes('from rooms') && s.includes('count(*) as total')) {
+            return { rows: [{ total: '3', ready: '3', dirty: '0', maintenance: '0', out_of_order: '0' }] };
+          }
+          if (s.includes('from reservations') && s.includes('count(*) filter (where status = \'checked_in\')')) {
+            return { rows: [{ occupied: '0', active: '0', arrivals_today: '0', departures_today: '0' }] };
+          }
+          if (s.includes('from folio_payments') && s.includes('today_income')) {
+            return { rows: [{ today_income: '0', month_income: '0' }] };
+          }
+          if (s.includes('from folio_items i')) {
+            return { rows: [{ pending_balance: '0' }] };
+          }
+
+          // Specific Domain Queries
+          if (s.includes('from reservations res') && s.includes('res.room_id = $2')) {
+            // Room active stay
+            return { rows: [] };
+          }
+          if (s.includes('from folio_payments') && s.includes('group by method')) {
+            // Payments for revenue queries
+            return {
+              rows: [
+                { method: 'upi_qr', count: '5', total: '25000' },
+                { method: 'cash', count: '2', total: '5000' },
+              ],
+            };
+          }
+          if (s.includes('from reservations res') && s.includes('res.check_in >=')) {
+            // Arrivals query
+            return {
+              rows: [
+                {
+                  id: 'res-1',
+                  check_in: '2026-11-30',
+                  check_out: '2026-12-02',
+                  total_amount: '12500',
+                  status: 'reserved',
+                  source: 'direct',
+                  guest_name: 'Rohit Sharma',
+                  guest_phone: '+91 9876543210',
+                  vip: true,
+                  room_number: '101',
+                  room_type: 'Deluxe Suite',
+                },
+              ],
+            };
+          }
+          if (s.includes('from reservations res') && s.includes('res.check_out >=')) {
+            // Departures query
+            return { rows: [] };
+          }
+          if (s.includes('from rooms r') && s.includes('r.number = $3')) {
+            // Room 101 query
+            return {
+              rows: [
+                {
+                  id: 'rm-101',
+                  number: '101',
+                  floor: 1,
+                  status: 'ready',
+                  room_type: 'Deluxe Suite',
+                  base_rate: '4500',
+                  max_occupancy: 2,
+                },
+              ],
+            };
+          }
+          if (s.includes('from reservations res') && s.includes('res.room_id = $2')) {
+            // Room active stay
+            return { rows: [] };
+          }
+
+          return { rows: [] };
+        },
+      };
+      return fn(mockClient);
+    },
+  };
+
+  const aiService = new AiService(mockDb);
+  const user: any = {
+    id: 'user-1',
+    tenantId: 'tenant-1',
+    propertyId: 'prop-1',
+    role: 'owner',
+  };
+
+  // Test 1: "last Month income"
+  const resLastMonth = await aiService.processQuery(user, 'last Month income');
+  assert.match(resLastMonth.answer, /Revenue & Financial Summary: \*\*Royal Orchid Manish Test\*\*/);
+  assert.match(resLastMonth.answer, /\*\*Timeframe:\*\* Last Month/);
+  assert.match(resLastMonth.answer, /₹30,000\.00/);
+  assert.match(resLastMonth.answer, /Dynamic UPI QR/);
+  assert.doesNotMatch(resLastMonth.answer, /Hello! I am your/);
+
+  // Test 2: "How much revenue did we make yesterday?"
+  const resYesterday = await aiService.processQuery(user, 'How much revenue did we make yesterday?');
+  assert.match(resYesterday.answer, /\*\*Timeframe:\*\* Yesterday/);
+  assert.match(resYesterday.answer, /Revenue & Financial Summary/);
+
+  // Test 3: "Who is checking in tomorrow?"
+  const resTomorrow = await aiService.processQuery(user, 'Who is checking in tomorrow?');
+  assert.match(resTomorrow.answer, /Reservations & Stays: \*\*Royal Orchid Manish Test\*\*/);
+  assert.match(resTomorrow.answer, /\*\*Timeframe:\*\* Tomorrow/);
+  assert.match(resTomorrow.answer, /Rohit Sharma/);
+  assert.match(resTomorrow.answer, /Deluxe Suite/);
+
+  // Test 4: "What is status of room 101?"
+  const resRoom = await aiService.processQuery(user, 'What is the status of room 101?');
+  assert.match(resRoom.answer, /Room \*\*101\*\*/);
+  assert.match(resRoom.answer, /READY/);
+  assert.match(resRoom.answer, /Deluxe Suite/);
+
+  // Test 5: Multi-Property Owner asking "last Month income"
+  const multiPropMockDb: any = {
+    withTenant: async (_tenantId: string, _propertyId: string | null, fn: (c: any) => Promise<any>) => {
+      const mockClient = {
+        query: async (sql: string, _params?: any[]) => {
+          const s = sql.toLowerCase();
+          if (s.includes('from properties p')) {
+            return {
+              rows: [
+                { id: 'prop-1', name: 'Royal Orchid Resort', timezone: 'Asia/Kolkata', currency: 'INR', is_default: true },
+                { id: 'prop-2', name: 'Grand Azure Palace', timezone: 'Asia/Kolkata', currency: 'INR', is_default: false },
+              ],
+            };
+          }
+          if (s.includes('from rooms') && s.includes('count(*) as total')) {
+            return { rows: [{ total: '10', ready: '8', dirty: '2', maintenance: '0', out_of_order: '0' }] };
+          }
+          if (s.includes('from reservations') && s.includes('count(*) filter (where status = \'checked_in\')')) {
+            return { rows: [{ occupied: '6', active: '6', arrivals_today: '2', departures_today: '1' }] };
+          }
+          if (s.includes('from folio_payments') && s.includes('today_income')) {
+            return { rows: [{ today_income: '15000', month_income: '250000' }] };
+          }
+          if (s.includes('from folio_items i')) {
+            return { rows: [{ pending_balance: '5000' }] };
+          }
+          if (s.includes('from folio_payments') && s.includes('count_payments')) {
+            return { rows: [{ total_rev: '180000', count_payments: '24' }] };
+          }
+          return { rows: [] };
+        },
+      };
+      return fn(mockClient);
+    },
+  };
+  const multiPropAiService = new AiService(multiPropMockDb);
+  const multiUser: any = { id: 'user-2', tenantId: 'tenant-2', role: 'owner' };
+  const resMulti = await multiPropAiService.processQuery(multiUser, 'last Month income');
+  assert.match(resMulti.answer, /Cross-Property Portfolio Performance \(Last Month\)/);
+  assert.match(resMulti.answer, /Royal Orchid Resort/);
+  assert.match(resMulti.answer, /Grand Azure Palace/);
+  assert.match(resMulti.answer, /Total Combined Revenue/);
+});
+
+
 
 
 
