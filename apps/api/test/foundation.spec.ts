@@ -1395,6 +1395,48 @@ test('Subscription expiration Entitlements schema correctly formats remaining da
   assert.equal(pastDiff <= 0, true);
 });
 
+test('AI Assistant TimeFrame Parser accurately detects natural language temporal expressions', async () => {
+  const { AiService } = await import('../src/ai/ai.service');
+  const dummyDb: any = {};
+  const aiService = new AiService(dummyDb);
+
+  // 1. Yesterday
+  const yest = aiService.parseTimeFrame('How much revenue did we make yesterday?');
+  assert.equal(yest.key, 'yesterday');
+  assert.equal(yest.label, 'Yesterday');
+  assert.equal(yest.isPast, true);
+  assert.match(yest.startSql, /interval '1 day'/i);
+
+  // 2. Tomorrow
+  const tom = aiService.parseTimeFrame('Who is checking in tomorrow?');
+  assert.equal(tom.key, 'tomorrow');
+  assert.equal(tom.label, 'Tomorrow');
+  assert.equal(tom.isFuture, true);
+
+  // 3. Last Week
+  const lw = aiService.parseTimeFrame('Show me bookings for last week');
+  assert.equal(lw.key, 'last_week');
+  assert.equal(lw.label, 'Last Week');
+  assert.equal(lw.isPast, true);
+
+  // 4. This Month / MTD
+  const tm = aiService.parseTimeFrame('What is our total income this month?');
+  assert.equal(tm.key, 'this_month');
+  assert.equal(tm.label, 'This Month');
+
+  // 5. Last 7 Days
+  const l7 = aiService.parseTimeFrame('How many arrivals in the last 7 days?');
+  assert.equal(l7.key, 'last_7_days');
+  assert.equal(l7.label, 'Last 7 Days');
+  assert.equal(l7.isPast, true);
+
+  // 6. Default to Today
+  const td = aiService.parseTimeFrame('What is the current occupancy?');
+  assert.equal(td.key, 'today');
+  assert.equal(td.label, 'Today');
+});
+
+
 
 
 

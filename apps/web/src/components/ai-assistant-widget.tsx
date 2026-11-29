@@ -36,12 +36,16 @@ interface ChatMessage {
 }
 
 const QUICK_PROMPTS = [
-  '📊 Compare revenue across my hotels',
-  '💰 How much income did we make today?',
-  '🏨 Current occupancy across properties',
-  '📑 What are the 56th GST tax slab rules?',
-  '🌙 Steps to run daily night audit',
-  '🛡️ How to mask Aadhaar and Passport ID?',
+  '💰 Revenue made yesterday?',
+  '📊 Compare revenue across my hotels this week',
+  '🧳 Expected arrivals tomorrow?',
+  '🚪 What is the status of room 101?',
+  '🎂 Upcoming guest birthdays in next 7 days?',
+  '🧹 Rooms needing cleaning right now?',
+  '🍽️ Restaurant sales this month?',
+  '📑 56th GST tax slab rules?',
+  '🌙 Steps to run night audit',
+  '🛡️ How to mask Aadhaar & Passport ID?',
 ];
 
 function renderFormattedMessage(text: string, onLinkClick: () => void) {
@@ -438,8 +442,8 @@ export function AiAssistantWidget() {
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 properties.length > 1
-                  ? 'Ask about this or other hotels you own...'
-                  : 'Ask about rooms, GST, folios, check-ins...'
+                  ? 'Ask anything (e.g. yesterday revenue, tomorrow arrivals, compare hotels)...'
+                  : 'Ask anything (e.g. yesterday income, room 101 status, arrivals tomorrow, GST)...'
               }
               disabled={isLoading}
               className="flex-1 rounded-xl border border-input bg-background px-3 py-2 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
