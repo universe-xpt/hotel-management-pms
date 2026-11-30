@@ -382,12 +382,13 @@ export class AiService {
       for (const prop of propertiesRes.rows) {
         const propId = prop.id;
 
-        // Query rooms breakdown
+        // Query rooms breakdown (matching shared ROOM_STATUSES: available, cleaning, occupied, maintenance)
         const roomsRes = await c.query(
           `select
              count(*) as total,
-             count(*) filter (where status = 'ready') as ready,
-             count(*) filter (where status = 'dirty') as dirty,
+             count(*) filter (where status in ('available', 'ready')) as ready,
+             count(*) filter (where status in ('cleaning', 'dirty')) as dirty,
+             count(*) filter (where status = 'occupied') as occupied,
              count(*) filter (where status = 'maintenance') as maintenance,
              count(*) filter (where status = 'out_of_order') as out_of_order
            from rooms
@@ -400,20 +401,22 @@ export class AiService {
         const dirtyRooms = parseInt(roomCounts.dirty || '0', 10);
         const maintenanceRooms = parseInt(roomCounts.maintenance || '0', 10);
         const outOfOrderRooms = parseInt(roomCounts.out_of_order || '0', 10);
+        const roomsOccupied = parseInt(roomCounts.occupied || '0', 10);
 
-        // Query active reservations & occupancy
+        // Query active reservations & occupancy in property's timezone
+        const tz = prop.timezone || 'Asia/Kolkata';
         const resStatsRes = await c.query(
           `select
              count(*) filter (where status = 'checked_in') as occupied,
              count(*) filter (where status in ('reserved', 'checked_in')) as active,
-             count(*) filter (where check_in = current_date) as arrivals_today,
-             count(*) filter (where check_out = current_date) as departures_today
+             count(*) filter (where check_in = (now() at time zone $3)::date) as arrivals_today,
+             count(*) filter (where check_out = (now() at time zone $3)::date) as departures_today
            from reservations
            where tenant_id = $1 and property_id = $2`,
-          [user.tenantId, propId],
+          [user.tenantId, propId, tz],
         );
         const resStats = resStatsRes.rows[0] || {};
-        const occupiedRooms = parseInt(resStats.occupied || '0', 10);
+        const occupiedRooms = Math.max(roomsOccupied, parseInt(resStats.occupied || '0', 10));
         const activeBookings = parseInt(resStats.active || '0', 10);
         const todayArrivals = parseInt(resStats.arrivals_today || '0', 10);
         const todayDepartures = parseInt(resStats.departures_today || '0', 10);
@@ -618,6 +621,13 @@ export class AiService {
       lower.includes('night audit') || lower.includes('daily closing') ||
       lower.includes('close day') || lower.includes('rollover') || lower.includes('business date');
 
+    const isDashboardQuery =
+      lower.includes('dashboard') || lower.includes('front desk') || lower.includes('frontdesk') ||
+      lower.includes('live board') || lower.includes('room board') || lower.includes('live room') ||
+      lower.includes('floor') || lower.includes('floors') || lower.includes('overview') ||
+      lower.includes('ready to sell') || lower.includes('due out') || lower.includes('full info') ||
+      lower.includes('overall') || lower.includes('summary of hotel') || lower.includes('all data');
+
     // Execute deep SQL queries within database tenant context
     return this.db.withTenant(user.tenantId, null, async (c) => {
       try {
@@ -668,7 +678,150 @@ export class AiService {
       }
 
       // =========================================================================
-      // 2. SPECIFIC ROOM INQUIRY (e.g. "What is status of room 101?")
+      // 2. FULL DASHBOARD & FRONT DESK LIVE OPERATIONS
+      // =========================================================================
+      if (isDashboardQuery) {
+        const tz = targetProp.timezone || 'Asia/Kolkata';
+        const roomBoardRes = await c.query(
+          `select r.id, r.number, r.floor, r.status, rt.name as room_type, rt.base_rate,
+                  res.id as active_res_id, g.full_name as guest_name
+           from rooms r
+           left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
+           left join reservations res on res.room_id = r.id and res.tenant_id = r.tenant_id
+             and res.status = 'checked_in'
+             and res.check_in <= (now() at time zone $3)::date
+             and res.check_out > (now() at time zone $3)::date
+           left join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           where r.tenant_id = $1 and r.property_id = $2
+           order by r.floor asc, r.number asc`,
+          [user.tenantId, targetProp.id, tz],
+        );
+
+        const floorsMap = new Map<number, any[]>();
+        for (const rm of roomBoardRes.rows) {
+          const fl = rm.floor ?? 1;
+          if (!floorsMap.has(fl)) floorsMap.set(fl, []);
+          floorsMap.get(fl)!.push(rm);
+        }
+
+        const arrivalsRes = await c.query(
+          `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
+                  coalesce(res.booking_source, 'direct') as source,
+                  g.full_name as guest_name, g.phone as guest_phone, g.vip,
+                  r.number as room_number, rt.name as room_type
+           from reservations res
+           join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+           left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
+           where res.tenant_id = $1 and res.property_id = $2
+             and res.check_in = (now() at time zone $3)::date and res.status in ('reserved', 'checked_in')
+           order by r.number asc
+           limit 8`,
+          [user.tenantId, targetProp.id, tz],
+        );
+
+        const departuresRes = await c.query(
+          `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
+                  g.full_name as guest_name, r.number as room_number
+           from reservations res
+           join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+           where res.tenant_id = $1 and res.property_id = $2
+             and res.check_out = (now() at time zone $3)::date and res.status = 'checked_in'
+           order by r.number asc
+           limit 8`,
+          [user.tenantId, targetProp.id, tz],
+        );
+
+        const stockPulseRes = await c.query(
+          `select
+             count(*) as total_items,
+             count(*) filter (where current_stock <= minimum_alert_stock and current_stock > 0) as low_stock,
+             count(*) filter (where current_stock = 0) as out_of_stock
+           from raw_materials
+           where tenant_id = $1 and property_id = $2`,
+          [user.tenantId, targetProp.id],
+        );
+        const sp = stockPulseRes.rows[0] || {};
+        const lowStock = parseInt(sp.low_stock || '0', 10);
+        const outOfStock = parseInt(sp.out_of_stock || '0', 10);
+
+        const todayStr = new Intl.DateTimeFormat('en-IN', {
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: tz,
+        }).format(new Date());
+
+        let answer = `### 📊 Live Front Desk Dashboard: **${targetProp.name}**\n`;
+        answer += `**Date:** ${todayStr} · ${tz}\n\n`;
+
+        answer += `#### 🏨 Key Operational Metrics:\n`;
+        answer += `- **Live Occupancy:** **${targetProp.occupancyPercent}% Full** (${targetProp.occupiedRooms} / ${targetProp.totalRooms} Rooms occupied)\n`;
+        answer += `- **Expected Arrivals Today:** **${targetProp.todayArrivals} guests** (${arrivalsRes.rows.length} scheduled check-ins)\n`;
+        answer += `- **Expected Departures Today:** **${targetProp.todayDepartures} guests** (Due-outs to settle & inspect)\n`;
+        answer += `- **Ready to Sell:** **${targetProp.roomBreakdown.ready} rooms** (${targetProp.roomBreakdown.dirty} in cleaning · ${targetProp.roomBreakdown.maintenance + targetProp.roomBreakdown.outOfOrder} maintenance)\n\n`;
+
+        if (arrivalsRes.rows.length > 0) {
+          answer += `**Scheduled Arrivals Today:**\n`;
+          for (const a of arrivalsRes.rows) {
+            const vipTag = a.vip ? ' 🌟 **VIP**' : '';
+            const roomTag = a.room_number ? `Room ${a.room_number}` : 'Unassigned';
+            answer += `- **${a.guest_name}**${vipTag} · ${roomTag} (${a.room_type || 'Standard'}) · Checkout ${a.check_out} · ${cur}${parseFloat(a.total_amount || '0').toLocaleString('en-IN')}\n`;
+          }
+          answer += '\n';
+        }
+
+        if (departuresRes.rows.length > 0) {
+          answer += `**Expected Departures Today:**\n`;
+          for (const d of departuresRes.rows) {
+            answer += `- **${d.guest_name}** · Room ${d.room_number || 'N/A'}\n`;
+          }
+          answer += '\n';
+        }
+
+        if (floorsMap.size > 0) {
+          answer += `#### 🚪 Floor-by-Floor Live Room Board:\n`;
+          const sortedFloors = Array.from(floorsMap.keys()).sort((a, b) => a - b);
+          for (const fl of sortedFloors) {
+            const rms = floorsMap.get(fl)!;
+            const fReady = rms.filter((r) => r.status === 'available' || r.status === 'ready').length;
+            const fOcc = rms.filter((r) => r.status === 'occupied').length;
+            const fClean = rms.filter((r) => r.status === 'cleaning' || r.status === 'dirty').length;
+            answer += `**Floor ${fl} (${rms.length} Rooms Total · ${fReady} Ready · ${fOcc} Occupied · ${fClean} Cleaning):**\n`;
+            for (const r of rms) {
+              const st = (r.status || 'available').toLowerCase();
+              const badge =
+                st === 'occupied' ? `🟢 OCCUPIED (${r.guest_name || 'Guest'})` :
+                st === 'cleaning' || st === 'dirty' ? '🧹 CLEANING' :
+                st === 'maintenance' || st === 'out_of_order' ? '🛠️ MAINTENANCE' :
+                '✅ READY';
+              answer += `- Room **${r.number}** (${r.room_type || 'Standard'}): ${badge} · ${cur}${parseFloat(r.base_rate || '0').toLocaleString('en-IN')}/night\n`;
+            }
+            answer += '\n';
+          }
+        }
+
+        answer += `#### 💰 Financial & Stores Pulse:\n`;
+        answer += `- **Today's Collections:** ${cur}${targetProp.todayIncome.toLocaleString('en-IN')}\n`;
+        answer += `- **Unsettled Folio Balance:** ${cur}${targetProp.unsettledFolioBalance.toLocaleString('en-IN')}\n`;
+        const stockTag = outOfStock > 0 ? `🚨 ${outOfStock} items OUT OF STOCK` : lowStock > 0 ? `⚠️ ${lowStock} items low` : `✅ Adequate`;
+        answer += `- **Store Inventory:** ${stockTag}\n\n`;
+
+        answer += `🔗 **Quick Actions:**\n`;
+        answer += `- [Open Live Dashboard](/dashboard) · [Room Calendar & Tape Chart](/room-calendar)\n`;
+        answer += `- [New Reservation](/reservations#new-reservation) · [Bills & Cashiering](/billing) · [Contingency Sheet (PDF)](/api/hotel/contingency-sheet)`;
+
+        return {
+          answer,
+          relatedProperties: [targetProp],
+          ragArticles: ['room-calendar-booking'],
+        };
+      }
+
+      // =========================================================================
+      // 3. SPECIFIC ROOM INQUIRY (e.g. "What is status of room 101?")
       // =========================================================================
       const roomNumMatch = message.match(/(?:room\s*#?\s*|#\s*)(\d{3,4})\b/i);
       if (roomNumMatch && isRoomQuery) {

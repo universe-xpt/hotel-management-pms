@@ -1465,6 +1465,16 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
           }
 
           // Specific Domain Queries
+          if (s.includes('from rooms r') && s.includes('order by r.floor asc')) {
+            // Room board query for dashboard
+            return {
+              rows: [
+                { id: 'rm-101', number: '101', floor: 1, status: 'available', room_type: 'Standard', base_rate: '2500' },
+                { id: 'rm-102', number: '102', floor: 1, status: 'available', room_type: 'Standard', base_rate: '2500' },
+                { id: 'rm-103', number: '103', floor: 1, status: 'available', room_type: 'Standard', base_rate: '2500' },
+              ],
+            };
+          }
           if (s.includes('from reservations res') && s.includes('res.room_id = $2')) {
             // Room active stay
             return { rows: [] };
@@ -1538,6 +1548,16 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
                   base_rate: '4500',
                   max_occupancy: 2,
                 },
+              ],
+            };
+          }
+          if (s.includes('from rooms r') && s.includes('order by r.floor asc')) {
+            // Room board query for dashboard
+            return {
+              rows: [
+                { id: 'rm-101', number: '101', floor: 1, status: 'available', room_type: 'Standard', base_rate: '2500' },
+                { id: 'rm-102', number: '102', floor: 1, status: 'available', room_type: 'Standard', base_rate: '2500' },
+                { id: 'rm-103', number: '103', floor: 1, status: 'available', room_type: 'Standard', base_rate: '2500' },
               ],
             };
           }
@@ -1662,6 +1682,15 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
   assert.match(resStock.answer, /Basmati Rice/);
   assert.match(resStock.answer, /LOW STOCK/);
   assert.match(resStock.answer, /₹48,500\.00/);
+
+  // Test 7: "Show me the dashboard overview" (Full Dashboard & Room Board)
+  const resDash = await aiService.processQuery(user, 'Show me the dashboard overview');
+  assert.match(resDash.answer, /Live Front Desk Dashboard: \*\*Royal Orchid Manish Test\*\*/);
+  assert.match(resDash.answer, /Live Occupancy/);
+  assert.match(resDash.answer, /Expected Arrivals Today/);
+  assert.match(resDash.answer, /Ready to Sell/);
+  assert.match(resDash.answer, /Floor-by-Floor Live Room Board/);
+  assert.match(resDash.answer, /Room \*\*101\*\*/);
 });
 
 
