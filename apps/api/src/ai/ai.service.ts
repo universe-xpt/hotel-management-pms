@@ -791,6 +791,98 @@ export class AiService {
           );
         }
 
+        const [tablesRes, menuRes, kotRes, banquetsRes, corpRes] = await Promise.all([
+          c.query(
+            `select t.table_number, t.capacity, t.status, o.name as outlet_name
+             from restaurant_tables t
+             join restaurant_outlets o on o.id = t.outlet_id
+             where t.tenant_id = $1 and t.property_id = $2
+             order by t.table_number asc`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select m.name, m.price, m.food_type, m.is_available, mc.name as category
+             from menu_items m
+             join menu_categories mc on mc.id = m.category_id
+             where m.tenant_id = $1 and m.property_id = $2
+             order by mc.sort_order asc, m.name asc`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select k.kot_number, k.order_type, k.status, k.total_amount, k.guest_name,
+                    rt.table_number, r.number as room_number
+             from kot_orders k
+             left join restaurant_tables rt on rt.id = k.table_id
+             left join rooms r on r.id = k.room_id
+             where k.tenant_id = $1 and k.property_id = $2
+             order by k.created_at desc
+             limit 20`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select b.event_name, b.client_name, b.event_date, b.slot, b.pax_count, v.name as venue_name
+             from banquet_bookings b
+             join banquet_venues v on v.id = b.venue_id
+             where b.tenant_id = $1 and b.property_id = $2
+             order by b.event_date asc
+             limit 10`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select company_name, credit_limit, current_balance
+             from corporate_accounts
+             where tenant_id = $1 and property_id = $2 and is_active = true
+             limit 15`,
+            [user.tenantId, targetProp.id],
+          ),
+        ]);
+
+        if (tablesRes.rows.length > 0) {
+          sections.push(
+            `Restaurant Tables (${tablesRes.rows.length}): ` +
+              tablesRes.rows.map((t) => `${t.table_number} (${t.capacity} seats, ${t.status}, ${t.outlet_name})`).join(', '),
+          );
+        }
+
+        if (menuRes.rows.length > 0) {
+          sections.push(
+            `Kitchen Menu & Dish Prices (${menuRes.rows.length} dishes):\n` +
+              menuRes.rows
+                .map((m) => `- ${m.name} (${m.category}, ${m.food_type}): ${cur}${parseFloat(m.price || '0')}${m.is_available ? '' : ' [Unavailable]'}`)
+                .join('\n'),
+          );
+        }
+
+        if (kotRes.rows.length > 0) {
+          sections.push(
+            `Kitchen KOT Orders (${kotRes.rows.length}):\n` +
+              kotRes.rows
+                .map(
+                  (k) =>
+                    `- ${k.kot_number} (${k.order_type}, ${k.status}): ${cur}${parseFloat(k.total_amount || '0')}${k.table_number ? ` · Table ${k.table_number}` : ''}${k.room_number ? ` · Room ${k.room_number}` : ''}${k.guest_name ? ` · ${k.guest_name}` : ''}`,
+                )
+                .join('\n'),
+          );
+        }
+
+        if (banquetsRes.rows.length > 0) {
+          sections.push(
+            `Banquet Bookings (${banquetsRes.rows.length}): ` +
+              banquetsRes.rows
+                .map((b) => `${b.event_name} at ${b.venue_name} (${String(b.event_date).slice(0, 10)}, ${b.slot}, ${b.pax_count} pax, client: ${b.client_name})`)
+                .join('; '),
+          );
+        }
+
+        if (corpRes.rows.length > 0) {
+          sections.push(
+            `Corporate Accounts: ` +
+              corpRes.rows
+                .map((ca) => `${ca.company_name} (Limit: ${cur}${parseFloat(ca.credit_limit || '0')}, Balance: ${cur}${parseFloat(ca.current_balance || '0')})`)
+                .join(', '),
+          );
+        }
+
         return sections.join('\n\n');
       } catch (err: any) {
         this.logger.warn(`fetchFullDatabaseContext partial fallback: ${err?.message || err}`);
