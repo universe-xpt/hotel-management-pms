@@ -557,70 +557,70 @@ export function TapeChartView({
   }, [reservations, rooms]);
 
   return (
-    <div className="space-y-6">
-      {/* 1. Signature Accent KPI Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden min-w-0">
-          <span className="h-1.5 w-6 rounded-full bg-emerald-500 block mb-3" />
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+    <div className="space-y-4 sm:space-y-6">
+      {/* 1. Signature Accent KPI Bar (2 cards per row on mobile, 4 on xl) */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs relative overflow-hidden min-w-0">
+          <span className="h-1 sm:h-1.5 w-5 sm:w-6 rounded-full bg-emerald-500 block mb-2 sm:mb-3" />
+          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight truncate">
             Total Inventory
           </p>
-          <div className="mt-1 flex items-baseline gap-2 truncate">
-            <span className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight tabular-nums">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-lg sm:text-3xl font-extrabold text-foreground tracking-tight tabular-nums">
               {rooms.length} Keys
             </span>
-            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+            <span className="text-[10px] sm:text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
               Across 3 Floors
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden min-w-0">
-          <span className="h-1.5 w-6 rounded-full bg-sky-500 block mb-3" />
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs relative overflow-hidden min-w-0">
+          <span className="h-1 sm:h-1.5 w-5 sm:w-6 rounded-full bg-sky-500 block mb-2 sm:mb-3" />
+          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight truncate">
             Current Occupancy
           </p>
-          <div className="mt-1 flex items-baseline gap-2 truncate">
-            <span className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight tabular-nums">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-lg sm:text-3xl font-extrabold text-foreground tracking-tight tabular-nums">
               {metrics.inHouse} Active
             </span>
-            <span className="rounded-full bg-sky-500/10 border border-sky-500/30 px-2 py-0.5 text-xs font-black text-sky-600 dark:text-sky-300 shrink-0">
+            <span className="rounded-full bg-sky-500/10 border border-sky-500/30 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black text-sky-600 dark:text-sky-300 shrink-0">
               {metrics.occPct}%
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden min-w-0">
-          <span className="h-1.5 w-6 rounded-full bg-purple-500 block mb-3" />
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs relative overflow-hidden min-w-0">
+          <span className="h-1 sm:h-1.5 w-5 sm:w-6 rounded-full bg-purple-500 block mb-2 sm:mb-3" />
+          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight truncate">
             Upcoming Bookings
           </p>
-          <div className="mt-1 flex items-baseline gap-2 truncate">
-            <span className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight tabular-nums">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-lg sm:text-3xl font-extrabold text-foreground tracking-tight tabular-nums">
               {metrics.upcoming}
             </span>
-            <span className="text-xs font-semibold text-muted-foreground shrink-0">
+            <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground shrink-0">
               Confirmed Stays
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden min-w-0">
-          <span className="h-1.5 w-6 rounded-full bg-primary block mb-3" />
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs relative overflow-hidden min-w-0">
+          <span className="h-1 sm:h-1.5 w-5 sm:w-6 rounded-full bg-primary block mb-2 sm:mb-3" />
+          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight truncate">
             Distribution Channels
           </p>
-          <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-            <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground shadow-2xs">
+          <div className="mt-1.5 sm:mt-2.5 flex items-center gap-1 sm:gap-2 flex-wrap">
+            <span className="rounded-md sm:rounded-lg border border-border bg-muted/60 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold text-foreground shadow-2xs">
               MMT
             </span>
-            <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground shadow-2xs">
+            <span className="rounded-md sm:rounded-lg border border-border bg-muted/60 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold text-foreground shadow-2xs">
               Booking.com
             </span>
-            <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground shadow-2xs">
+            <span className="rounded-md sm:rounded-lg border border-border bg-muted/60 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold text-foreground shadow-2xs">
               Agoda
             </span>
-            <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground shadow-2xs">
+            <span className="rounded-md sm:rounded-lg border border-border bg-muted/60 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold text-foreground shadow-2xs">
               Corporate
             </span>
           </div>

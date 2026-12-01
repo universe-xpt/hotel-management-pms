@@ -51,19 +51,27 @@ export default async function RoomCalendarPage({
         eyebrow="Daily Room Availability"
         description="Visual calendar to view room availability across dates, see active guest stays, and allocate rooms easily."
       >
-        <Link
-          href="/reservations#new-reservation"
-          className={btnCls}
-        >
-          <span aria-hidden className="text-sm font-bold">+</span>
-          New Booking
-        </Link>
-        <Link href="/billing" className={btnGhostCls}>
-          💳 Bills &amp; Payments
-        </Link>
-        <Link href="/dashboard" className={btnGhostCls}>
-          📋 Front Desk Today
-        </Link>
+        <div className="grid w-full grid-cols-2 gap-2 sm:contents">
+          <Link
+            href="/reservations#new-reservation"
+            className={`${btnCls} min-h-[38px] sm:min-h-[44px] px-3 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm`}
+          >
+            <span aria-hidden className="text-sm font-bold">+</span>
+            <span className="truncate">New Booking</span>
+          </Link>
+          <Link
+            href="/billing"
+            className={`${btnGhostCls} min-h-[38px] sm:min-h-[44px] px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm`}
+          >
+            <span className="truncate">💳 Bills &amp; Payments</span>
+          </Link>
+          <Link
+            href="/dashboard"
+            className={`${btnGhostCls} col-span-2 min-h-[38px] sm:min-h-[44px] px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm`}
+          >
+            <span className="truncate">📋 Front Desk Today</span>
+          </Link>
+        </div>
       </PageHeader>
       <Banner error={error} ok={ok} />
 

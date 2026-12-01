@@ -31,24 +31,24 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-slate-200/80 dark:border-white/10 pb-6">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 pb-4 sm:mb-8 sm:gap-5 sm:pb-6">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 shadow-2xs">
+          <p className="mb-1.5 sm:mb-2.5 inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-2.5 py-0.5 sm:px-3 sm:py-1 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 shadow-2xs">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" />
             {eyebrow}
           </p>
         )}
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h1 className="font-display text-xl sm:text-3xl font-extrabold tracking-tight text-slate-950 dark:text-white">
           {title}
         </h1>
         {description && (
-          <p className="mt-1.5 max-w-3xl text-sm sm:text-base leading-relaxed text-slate-500 dark:text-slate-400 font-normal">
+          <p className="mt-1 sm:mt-1.5 max-w-3xl text-xs sm:text-base leading-relaxed text-slate-500 dark:text-slate-400 font-normal">
             {description}
           </p>
         )}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+      {children && <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-3">{children}</div>}
     </div>
   );
 }
@@ -65,7 +65,7 @@ export function StatusBadge({
   const pulseColor = STATUS_PULSE[status];
   return (
     <span
-      className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-bold ${color}`}
+      className={`inline-flex min-h-5 sm:min-h-7 shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full border px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-xs font-bold ${color}`}
     >
       <span aria-hidden className={`h-1.5 w-1.5 rounded-full shrink-0 ${pulseColor}`} />
       <span>{content}</span>
@@ -134,25 +134,25 @@ export function RoomTile({
   const roomTheme = getRoomTypeTheme(type);
 
   return (
-    <article className={`group relative min-w-0 rounded-2xl border border-slate-200/90 ${roomTheme.lightBg} p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-slate-300`}>
+    <article className={`group relative min-w-0 rounded-2xl border border-slate-200/90 ${roomTheme.lightBg} p-3 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-slate-300`}>
       {/* Bundled Notes Signature Horizontal Accent Dash */}
       <span
         aria-hidden
-        className={`mb-3 h-1.5 w-6 rounded-full ${roomTheme.dash} block shadow-2xs`}
+        className={`mb-2 sm:mb-3 h-1 sm:h-1.5 w-5 sm:w-6 rounded-full ${roomTheme.dash} block shadow-2xs`}
       />
 
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-2.5 sm:gap-4">
         {/* Left vertical status pillar */}
         <span
           aria-hidden
-          className={`mt-1 h-12 w-2 shrink-0 rounded-full ${meta.bar} shadow-xs transition-transform duration-200 group-hover:scale-y-110`}
+          className={`mt-0.5 sm:mt-1 h-9 sm:h-12 w-1.5 sm:w-2 shrink-0 rounded-full ${meta.bar} shadow-xs transition-transform duration-200 group-hover:scale-y-110`}
         />
 
         <div className="min-w-0 flex-1">
           {/* Header: Room Name & Status Badge */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
             <h3
-              className="font-display text-xl sm:text-2xl font-black font-mono tracking-tight text-slate-950 dark:text-white truncate select-all"
+              className="font-display text-base sm:text-2xl font-black font-mono tracking-tight text-slate-950 dark:text-white truncate select-all"
               title={`Room ${number}`}
             >
               Room {number}
@@ -161,20 +161,20 @@ export function RoomTile({
           </div>
 
           {/* Subtitle: Bundled Notes Material 3 Room Type Pill & Floor */}
-          <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border ${roomTheme.badge}`}>
+          <div className="mt-1 sm:mt-1.5 flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-xs font-bold border ${roomTheme.badge}`}>
               <span>{roomTheme.icon}</span>
               <span className="truncate">{type}</span>
             </span>
             {floor !== undefined && (
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
                 · Floor {floor}
               </span>
             )}
           </div>
 
           {/* Bottom Context Pill */}
-          <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 dark:border-white/10 pt-3 text-xs font-bold">
+          <div className="mt-2.5 sm:mt-4 flex items-center justify-between border-t border-slate-200/60 dark:border-white/10 pt-2 sm:pt-3 text-[10px] sm:text-xs font-bold leading-snug">
             <span
               className={`inline-flex items-center gap-1.5 ${
                 isReady
@@ -187,7 +187,7 @@ export function RoomTile({
               }`}
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                   isReady
                     ? 'bg-emerald-500'
                     : isOccupied
@@ -198,12 +198,12 @@ export function RoomTile({
                 }`}
               />
               {isReady
-                ? 'Ready for Guest Check-In'
+                ? 'Ready for Check-In'
                 : isOccupied
-                ? 'Active In-House Guest'
+                ? 'In-House Guest'
                 : isCleaning
-                ? 'Housekeeping In Progress'
-                : 'Out of Order / Maintenance'}
+                ? 'Cleaning in Progress'
+                : 'Maintenance'}
             </span>
           </div>
 
@@ -226,21 +226,21 @@ export function StatCard({
   icon?: ReactNode;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm min-w-0 text-card-foreground">
-      <div className="flex items-center justify-between gap-3 min-w-0">
-        <p className="text-xs sm:text-[13px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-3 sm:p-5 lg:p-6 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm min-w-0 text-card-foreground">
+      <div className="flex items-start justify-between gap-2 sm:gap-3 min-w-0">
+        <p className="text-[10px] sm:text-[13px] font-extrabold uppercase tracking-wider leading-tight text-slate-600 dark:text-slate-300 line-clamp-2 sm:truncate">
           {label}
         </p>
         {icon && (
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-muted/60 text-slate-800 dark:text-slate-200 border border-border">
+          <span className="grid h-7 w-7 sm:h-9 sm:w-9 shrink-0 place-items-center rounded-lg sm:rounded-xl bg-muted/60 text-slate-800 dark:text-slate-200 border border-border [&>svg]:h-3.5 [&>svg]:w-3.5 sm:[&>svg]:h-5 sm:[&>svg]:w-5">
             {icon}
           </span>
         )}
       </div>
-      <div className="mt-3 font-display text-2xl sm:text-3xl lg:text-3xl 2xl:text-4xl font-black tracking-tight text-slate-950 dark:text-white tabular-nums break-words min-w-0 truncate">
+      <div className="mt-1.5 sm:mt-3 font-display text-xl sm:text-3xl 2xl:text-4xl font-black tracking-tight text-slate-950 dark:text-white tabular-nums break-words min-w-0 truncate">
         {value}
       </div>
-      {detail && <p className="mt-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400 truncate">{detail}</p>}
+      {detail && <p className="mt-1 sm:mt-1.5 text-[11px] sm:text-sm font-semibold text-slate-600 dark:text-slate-400 truncate">{detail}</p>}
     </div>
   );
 }

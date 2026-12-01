@@ -127,10 +127,10 @@ export function ReservationsView({
             id="new-reservation"
             ref={formRef}
             action={createReservation}
-            className="scroll-mt-20 overflow-hidden rounded-3xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#141417] shadow-[0_1px_3px_rgba(0,0,0,0.03)] animate-in fade-in-50 slide-in-from-top-3 duration-200"
+            className="scroll-mt-20 overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#141417] shadow-[0_1px_3px_rgba(0,0,0,0.03)] animate-in fade-in-50 slide-in-from-top-3 duration-200"
           >
             {/* Card Header */}
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 px-6 py-5 bg-slate-50/60 dark:bg-white/[0.02]">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 px-4 py-4 sm:px-6 sm:py-5 bg-slate-50/60 dark:bg-white/[0.02]">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="h-1.5 w-6 rounded-full bg-slate-900 dark:bg-amber-400" />
@@ -163,11 +163,11 @@ export function ReservationsView({
             </div>
 
             {/* Form Fields: Two Columns */}
-            <div className="grid gap-6 p-6 sm:p-7 xl:grid-cols-[1.05fr_.95fr]">
+            <div className="grid gap-4 p-3.5 sm:gap-6 sm:p-5 lg:p-6 xl:grid-cols-[1.4fr_0.85fr]">
               {/* Section 1: Guests */}
               <section
                 aria-labelledby="reservation-guests-title"
-                className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] p-5 sm:p-6 shadow-2xs"
+                className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] p-3.5 sm:p-5 shadow-2xs"
               >
                 <div className="mb-4 flex items-center gap-3">
                   <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white shadow-2xs">
@@ -191,7 +191,7 @@ export function ReservationsView({
               {/* Section 2: Stay & Pricing */}
               <section
                 aria-labelledby="reservation-stay-title"
-                className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] p-5 sm:p-6 shadow-2xs"
+                className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] p-3.5 sm:p-5 shadow-2xs"
               >
                 <div className="mb-4 flex items-center gap-3">
                   <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white shadow-2xs">

@@ -57,18 +57,24 @@ function IdentityUploadFields({
   const [selectedDocType, setSelectedDocType] = useState<string>(defaultDocumentType || '');
 
   return (
-    <div className="mt-3 space-y-2.5 rounded-2xl border border-dashed border-slate-300 dark:border-white/20 bg-slate-50/70 dark:bg-white/[0.02] p-4 sm:col-span-2">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-          <span>📄</span> Identity document {required ? <span className="text-rose-500 font-semibold">(required)</span> : <span className="text-slate-400 font-normal">(optional)</span>}
+    <div className="mt-2 space-y-2.5 rounded-xl sm:rounded-2xl border border-dashed border-slate-300 dark:border-white/20 bg-slate-50/70 dark:bg-white/[0.02] p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p className="text-xs font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span>📄</span>
+          <span>Identity document</span>
+          {required ? (
+            <span className="text-rose-500 font-semibold">(required)</span>
+          ) : (
+            <span className="text-slate-400 font-normal">(optional)</span>
+          )}
         </p>
-        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
+        <span className="shrink-0 text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
           Statutory KYC
         </span>
       </div>
 
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <div>
+        <div className="min-w-0">
           <label htmlFor={`${prefix}-document-type`} className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Uploaded document type {required && <span className="text-rose-500" aria-hidden="true">*</span>}
           </label>
@@ -88,7 +94,7 @@ function IdentityUploadFields({
           />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor={`${prefix}-consent-method`} className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Consent method {required && <span className="text-rose-500" aria-hidden="true">*</span>}
           </label>
@@ -206,10 +212,10 @@ function CompanionCard({
       : '';
 
   return (
-    <div className="space-y-3.5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 sm:p-5 shadow-2xs">
+    <div className="space-y-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3 sm:p-4 shadow-2xs">
       {/* Header with Companion Index & Remove Button */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-white/5 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 dark:border-white/5 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white dark:bg-amber-400 dark:text-slate-950">
             {index + 1}
           </span>
@@ -233,7 +239,7 @@ function CompanionCard({
 
       {/* Companion Personal & ID Details */}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
+        <div className="min-w-0">
           <label htmlFor={nameId} className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Full Name <span className="text-rose-500" aria-hidden="true">*</span>
           </label>
@@ -250,7 +256,7 @@ function CompanionCard({
           />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor={phoneId} className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Phone Number <span className="text-rose-500" aria-hidden="true">*</span>
           </label>
@@ -263,7 +269,7 @@ function CompanionCard({
           />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor={emailId} className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Email Address <span className="text-slate-400 font-normal">(optional)</span>
           </label>
@@ -281,7 +287,7 @@ function CompanionCard({
           />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor={nationalityId} className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Nationality <span className="text-slate-400 font-normal">(Search country or +code)</span>
           </label>
@@ -302,7 +308,7 @@ function CompanionCard({
           />
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="min-w-0 sm:col-span-2">
           <IdDocumentInput
             nameIdType={`companion_${guest.clientKey}_idType`}
             nameIdNumber={`companion_${guest.clientKey}_idNumber`}
@@ -316,7 +322,7 @@ function CompanionCard({
         </div>
 
         {/* Identity Document Section - Identical to Main Guest KYC */}
-        <div className="sm:col-span-2">
+        <div className="min-w-0 sm:col-span-2">
           <IdentityUploadFields
             prefix={`companion_${guest.clientKey}`}
             required
@@ -334,12 +340,14 @@ function CompanionCard({
 
 function GuestSearch({
   label,
+  labelHint,
   placeholder,
   onSelect,
   excludeIds = [],
   inputId: externalInputId,
 }: {
   label: string;
+  labelHint?: string;
   placeholder: string;
   onSelect: (guest: Guest) => void;
   excludeIds?: string[];
@@ -428,9 +436,12 @@ function GuestSearch({
 
   return (
     <div className="relative space-y-1">
-      <label htmlFor={inputId} className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-        {label}
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={inputId} className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          {label}
+        </label>
+        {labelHint && <span className="text-[11px] text-muted">{labelHint}</span>}
+      </div>
 
       <input
         id={inputId}
@@ -567,23 +578,17 @@ export function GuestPicker() {
   return (
     <>
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">1. Guests</h3>
-          <span className="text-[10px] text-muted">
-            Search by phone first
-          </span>
-        </div>
-
         <GuestSearch
           inputId="reservation-guest-search-input"
           label="Find returning guest"
+          labelHint="Search by phone first"
           placeholder="Enter phone number, name or email…"
           onSelect={setLead}
           excludeIds={companions.map((guest) => guest.id)}
         />
 
         {lead ? (
-          <div className="space-y-3 rounded-2xl border border-lagoon/30 bg-lagoon-tint p-4">
+          <div className="space-y-3 rounded-xl sm:rounded-2xl border border-lagoon/30 bg-lagoon-tint p-3 sm:p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-bold text-slate-900 dark:text-white">{lead.fullName}</p>
@@ -604,7 +609,7 @@ export function GuestPicker() {
             {!lead.hasIdentityDocument && <IdentityUploadFields prefix={`existing_${lead.id}`} required />}
           </div>
         ) : (
-          <div className="space-y-3.5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 sm:p-5 shadow-2xs">
+          <div className="space-y-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3 sm:p-4 shadow-2xs">
             <div>
               <p className="text-xs font-bold text-slate-900 dark:text-white">
                 New guest details{' '}
@@ -615,7 +620,7 @@ export function GuestPicker() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <label htmlFor="new-guest-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Full Name <span className="text-rose-500" aria-hidden="true">*</span>
                 </label>
@@ -630,7 +635,7 @@ export function GuestPicker() {
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Phone Number <span className="text-rose-500" aria-hidden="true">*</span>
                   <span className="text-[10px] font-normal text-muted ml-1.5">
@@ -645,7 +650,7 @@ export function GuestPicker() {
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label htmlFor="new-guest-email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Email Address <span className="text-slate-400 font-normal">(optional)</span>
                 </label>
@@ -661,7 +666,7 @@ export function GuestPicker() {
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Nationality <span className="text-slate-400 font-normal">(Search country or +code)</span>
                 </label>
@@ -682,7 +687,7 @@ export function GuestPicker() {
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="min-w-0 sm:col-span-2">
                 <IdDocumentInput
                   nameIdType="guestIdType"
                   nameIdNumber="guestIdNumber"
@@ -694,7 +699,7 @@ export function GuestPicker() {
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="min-w-0 sm:col-span-2">
                 <IdentityUploadFields
                   prefix="guest"
                   required={!lead}
