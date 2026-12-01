@@ -88,6 +88,10 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
   const [query, setQuery] = useState('');
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [inlinePreviews, setInlinePreviews] = useState<Record<string, boolean>>({});
+  const [uploadDocTypes, setUploadDocTypes] = useState<
+    Record<string, 'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'other'>
+  >({});
+  const [extractedDobs, setExtractedDobs] = useState<Record<string, string>>({});
   const [viewingDoc, setViewingDoc] = useState<{
     guestId: string;
     guestName: string;
@@ -390,7 +394,13 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                           <label className="block text-xs font-medium text-ink mb-1">Document category</label>
                           <CustomDropdown
                             name="documentType"
-                            defaultValue="other"
+                            value={uploadDocTypes[guest.id] ?? 'other'}
+                            onChange={(val) =>
+                              setUploadDocTypes((prev) => ({
+                                ...prev,
+                                [guest.id]: val as 'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'other',
+                              }))
+                            }
                             size="sm"
                             options={[
                               { value: 'aadhaar_masked', label: 'Masked Aadhaar (PDF / Image)' },
@@ -433,8 +443,23 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                           multiple={true}
                           required={true}
                           maxFiles={8}
+                          documentType={uploadDocTypes[guest.id]}
                           label="Add identity documents"
                           sublabel="(Auto-compressed · max 5 MB per doc)"
+                          onExtractedData={(data) => {
+                            if (data.idType) {
+                              const cat =
+                                data.idType === 'aadhaar'
+                                  ? 'aadhaar_masked'
+                                  : data.idType === 'pan'
+                                    ? 'other'
+                                    : data.idType;
+                              setUploadDocTypes((prev) => ({ ...prev, [guest.id]: cat }));
+                            }
+                            if (data.dateOfBirth) {
+                              setExtractedDobs((prev) => ({ ...prev, [guest.id]: data.dateOfBirth! }));
+                            }
+                          }}
                         />
                       </div>
                       <FormSubmit className={`${btnGhostCls} mt-3 w-full text-xs`} pendingLabel="Uploading…">
@@ -485,9 +510,10 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                       <label className="text-xs font-semibold text-foreground">
                         Date of birth (DOB)
                         <input
+                          key={`dob-${guest.id}-${extractedDobs[guest.id] || 'orig'}`}
                           name="dateOfBirth"
                           type="date"
-                          defaultValue={guest.dateOfBirth ?? ''}
+                          defaultValue={extractedDobs[guest.id] || guest.dateOfBirth || ''}
                           className={`${inputCls} mt-1.5`}
                         />
                       </label>

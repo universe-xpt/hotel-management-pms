@@ -54,6 +54,8 @@ function IdentityUploadFields({
   required?: boolean;
   defaultDocumentType?: string;
 }) {
+  const [selectedDocType, setSelectedDocType] = useState<string>(defaultDocumentType || '');
+
   return (
     <div className="mt-3 space-y-2.5 rounded-2xl border border-dashed border-slate-300 dark:border-white/20 bg-slate-50/70 dark:bg-white/[0.02] p-4 sm:col-span-2">
       <div className="flex items-center justify-between">
@@ -73,7 +75,8 @@ function IdentityUploadFields({
           <CustomDropdown
             id={`${prefix}-document-type`}
             name={`${prefix}DocumentType`}
-            defaultValue={defaultDocumentType || ''}
+            value={selectedDocType}
+            onChange={(val) => setSelectedDocType(val)}
             required={required}
             size="sm"
             placeholder={`Uploaded document type${required ? ' (required)' : ''}`}
@@ -113,9 +116,29 @@ function IdentityUploadFields({
           name={`${prefix}Documents`}
           multiple={false}
           required={required}
+          documentType={
+            (selectedDocType || undefined) as
+              | 'aadhaar_masked'
+              | 'passport'
+              | 'driving_license'
+              | 'voter_id'
+              | 'other'
+              | undefined
+          }
           label="Document file (PDF, JPEG, PNG, WebP)"
           sublabel="(Auto-compressed · max 5 MB)"
           ariaLabel="Upload identity document file"
+          onExtractedData={(data) => {
+            if (data.idType) {
+              const cat =
+                data.idType === 'aadhaar'
+                  ? 'aadhaar_masked'
+                  : data.idType === 'pan'
+                    ? 'other'
+                    : data.idType;
+              setSelectedDocType(cat);
+            }
+          }}
         />
       </div>
 

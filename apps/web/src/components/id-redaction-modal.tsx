@@ -42,7 +42,7 @@ declare global {
 export function IdRedactionModal({
   isOpen,
   file,
-  documentType = 'aadhaar_masked',
+  documentType,
   onClose,
   onSave,
 }: IdRedactionModalProps) {
@@ -187,13 +187,12 @@ export function IdRedactionModal({
   }, [file, isOpen, documentType]);
 
   // 2. Apply Statutory Smart Presets for Indian ID Proofs
-  const applySmartPreset = (type: string, docWidth = 1000, docHeight = 650) => {
-    const fileName = file?.name?.toLowerCase() || '';
-    const isAadhaar = type === 'aadhaar_masked' || fileName.includes('aadhaar') || fileName.includes('aadhar');
-    const isPassport = type === 'passport' || fileName.includes('passport');
-    const isDl = type === 'driving_license' || fileName.includes('license') || fileName.includes('dl');
-    const isVoter = type === 'voter_id' || fileName.includes('voter') || fileName.includes('epic');
-    const isPan = type === 'pan' || fileName.includes('pan');
+  const applySmartPreset = (type: string) => {
+    const isAadhaar = type === 'aadhaar_masked' || type === 'aadhaar';
+    const isPassport = type === 'passport';
+    const isDl = type === 'driving_license';
+    const isVoter = type === 'voter_id';
+    const isPan = type === 'pan';
 
     if (isAadhaar) {
       setExtractedData((prev) => ({ ...prev, idType: 'aadhaar' }));
@@ -201,10 +200,10 @@ export function IdRedactionModal({
       const aadhaarBoxes: RedactionBox[] = [
         {
           id: 'aadhaar-digits-' + Date.now(),
-          x: 20, // Covers digits 1-8 in the standard bottom strip (leaves last 4 visible)
+          x: 28, // Covers digits 1-8 in the centered bottom strip (leaves last 4 visible)
           y: 71,
-          width: 38,
-          height: 13,
+          width: 34,
+          height: 12,
           label: 'XXXX XXXX (UIDAI SEC 29)',
           type: 'aadhaar_digits',
         },
@@ -223,6 +222,7 @@ export function IdRedactionModal({
         'UIDAI Section 29 Compliant: First 8 digits (XXXX XXXX) & 2D demographic QR code targeted for permanent blackout.',
       );
     } else if (isPassport) {
+      setExtractedData((prev) => ({ ...prev, idType: 'passport' }));
       // MEA / Passport Act 1967: Redact bottom 2-line Machine Readable Zone (MRZ) & specimen signature
       const passportBoxes: RedactionBox[] = [
         {
@@ -303,6 +303,7 @@ export function IdRedactionModal({
         'Election Commission Compliance: EPIC serial number & tracking barcode targeted for privacy blackout.',
       );
     } else if (isPan) {
+      setExtractedData((prev) => ({ ...prev, idType: 'pan' }));
       // Income Tax Rule 114B: Redact middle digits of PAN and signature
       const panBoxes: RedactionBox[] = [
         {

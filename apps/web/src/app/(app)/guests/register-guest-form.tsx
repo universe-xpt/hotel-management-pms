@@ -18,6 +18,9 @@ export function RegisterGuestForm() {
   const [nationality, setNationality] = useState<string>('India');
   const [idType, setIdType] = useState<string>('aadhaar');
   const [idNumber, setIdNumber] = useState<string>('');
+  const [documentCategory, setDocumentCategory] = useState<
+    'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'other'
+  >('aadhaar_masked');
 
   // When Nationality changes from search dropdown, intelligently suggest matching phone country code
   const handleCountrySelect = (country: CountryInfo) => {
@@ -25,8 +28,10 @@ export function RegisterGuestForm() {
     // If foreign country selected and ID type is Aadhaar, suggest switching to Passport
     if (country.code !== 'IN' && idType === 'aadhaar') {
       setIdType('passport');
+      setDocumentCategory('passport');
     } else if (country.code === 'IN' && idType === 'passport') {
       setIdType('aadhaar');
+      setDocumentCategory('aadhaar_masked');
     }
   };
 
@@ -120,7 +125,14 @@ export function RegisterGuestForm() {
             <IdDocumentInput
               idType={idType}
               idNumber={idNumber}
-              onIdTypeChange={(type) => setIdType(type)}
+              onIdTypeChange={(type) => {
+                setIdType(type);
+                setDocumentCategory(
+                  type === 'aadhaar'
+                    ? 'aadhaar_masked'
+                    : (type as 'passport' | 'driving_license' | 'voter_id' | 'other'),
+                );
+              }}
               onIdNumberChange={(num) => setIdNumber(num)}
               required={true}
             />
@@ -169,12 +181,21 @@ export function RegisterGuestForm() {
               multiple={true}
               required={true}
               maxFiles={8}
+              documentType={documentCategory}
               label="Identity documents"
               sublabel="(PDF, JPEG, PNG, WebP · Auto-compressed · up to 8 files)"
               onExtractedData={(data) => {
                 if (data.dateOfBirth) setDateOfBirth(data.dateOfBirth);
                 if (data.fullName && !fullName) setFullName(data.fullName);
-                if (data.idType) setIdType(data.idType);
+                if (data.idType) {
+                  const normalizedType = data.idType === 'pan' ? 'other' : data.idType;
+                  setIdType(normalizedType);
+                  setDocumentCategory(
+                    normalizedType === 'aadhaar'
+                      ? 'aadhaar_masked'
+                      : (normalizedType as 'passport' | 'driving_license' | 'voter_id' | 'other'),
+                  );
+                }
                 if (data.idNumber) setIdNumber(data.idNumber);
               }}
             />
@@ -190,7 +211,12 @@ export function RegisterGuestForm() {
               </label>
               <CustomDropdown
                 name="documentType"
-                defaultValue={idType === 'aadhaar' ? 'aadhaar_masked' : idType}
+                value={documentCategory}
+                onChange={(val) =>
+                  setDocumentCategory(
+                    val as 'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'other',
+                  )
+                }
                 options={[
                   { value: 'aadhaar_masked', label: 'Masked Aadhaar (PDF / Image)' },
                   { value: 'passport', label: 'Passport' },

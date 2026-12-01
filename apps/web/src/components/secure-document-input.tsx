@@ -24,6 +24,7 @@ export interface SecureDocumentInputProps {
   label?: string;
   sublabel?: string;
   ariaLabel?: string;
+  documentType?: 'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'pan' | 'other';
   onFilesChanged?: (files: File[]) => void;
   onExtractedData?: (data: ExtractedIdData) => void;
 }
@@ -38,6 +39,7 @@ export function SecureDocumentInput({
   label,
   sublabel,
   ariaLabel = 'Upload identity documents',
+  documentType,
   onFilesChanged,
   onExtractedData,
 }: SecureDocumentInputProps) {
@@ -128,10 +130,18 @@ export function SecureDocumentInput({
       }
 
       if (newResults.length > 0) {
+        const firstUnmaskedOffset = newResults.findIndex((r) => !r.file.name.includes('-masked'));
         if (multiple) {
+          const nextStartIdx = items.length;
           setItems((prev) => [...prev, ...newResults]);
+          if (firstUnmaskedOffset !== -1) {
+            setRedactingIndex(nextStartIdx + firstUnmaskedOffset);
+          }
         } else {
           setItems(newResults.slice(0, 1));
+          if (firstUnmaskedOffset === 0) {
+            setRedactingIndex(0);
+          }
         }
       }
 
@@ -557,8 +567,14 @@ export function SecureDocumentInput({
                     <span>🛡️</span>
                     <span>{item.file.name.includes('-masked') ? 'Re-Mask' : 'Mask / Redact ID'}</span>
                   </button>
-                  <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                    {item.file.name.includes('-masked') ? '✓ Masked' : '✓ Ready'}
+                  <span
+                    className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      item.file.name.includes('-masked')
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    }`}
+                  >
+                    {item.file.name.includes('-masked') ? '🛡️ Masked' : '⚠️ Unmasked'}
                   </span>
                   <button
                     type="button"
@@ -779,6 +795,7 @@ export function SecureDocumentInput({
         <IdRedactionModal
           isOpen={true}
           file={items[redactingIndex].file}
+          documentType={documentType}
           onClose={() => setRedactingIndex(null)}
           onSave={async (redactedFile, extractedData) => {
             const idx = redactingIndex;

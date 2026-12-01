@@ -299,9 +299,17 @@ export async function analyzeDocumentWithVision(
           const boxW = Math.min(100 - boxX, Math.round(((bb.width * 1.08) / width) * 100));
           const boxH = Math.min(100 - boxY, Math.round(((bb.height * 1.08) / height) * 100));
 
-          // If QR contains Aadhaar markers or 2D demographic info
-          if (raw.includes('PrintLetterBarcodeData') || raw.includes('uid=') || lowerName.includes('aadhaar')) {
+          // Check for Aadhaar XML QR or UIDAI BigInt Secure QR (>= 100 digits)
+          const isNumericSecureQr = /^\d{100,}$/.test(raw.trim());
+          if (
+            raw.includes('PrintLetterBarcodeData') ||
+            raw.includes('uid=') ||
+            isNumericSecureQr ||
+            lowerName.includes('aadhaar') ||
+            lowerName.includes('aadhar')
+          ) {
             detectedType = 'aadhaar';
+            extractedData.idType = 'aadhaar';
             const parsed = parseAadhaarQrPayload(raw);
             Object.assign(extractedData, parsed);
 
@@ -316,10 +324,10 @@ export async function analyzeDocumentWithVision(
               type: 'aadhaar_qr',
             });
 
-            // Add statutory 8-digit strip redaction box (bottom center/left)
+            // Add tentative 8-digit strip box; Pass 2 OCR will replace this with exact digit pixel bounds if located
             suggestedBoxes.push({
-              id: `aadhaar-digits-${Date.now()}`,
-              x: boxX > 40 ? 15 : 45, // Place on opposite side of QR code
+              id: `aadhaar-digits-heuristic-${Date.now()}`,
+              x: boxX > 40 ? 15 : 45,
               y: 72,
               width: 38,
               height: 12,
@@ -327,8 +335,8 @@ export async function analyzeDocumentWithVision(
               type: 'aadhaar_digits',
             });
 
-            summary = `Aadhaar Card detected via BarcodeDetector. 2D QR Code & first 8 digits targeted for masking. ${
-              extractedData.dateOfBirth ? `Extracted DOB: ${extractedData.dateOfBirth}` : ''
+            summary = `Aadhaar QR detected via BarcodeDetector. 2D QR Code & first 8 digits targeted for masking.${
+              extractedData.dateOfBirth ? ` Extracted DOB: ${extractedData.dateOfBirth}` : ''
             }`;
             break;
           } else {
@@ -356,83 +364,206 @@ export async function analyzeDocumentWithVision(
   // PASS 2: Client-Side WebAssembly OCR & Text Pattern Recognition
   // =========================================================================
   try {
-    onProgress?.('Running client-side OCR pattern analysis...');
-    // Create offscreen canvas for OCR to ensure high contrast & fast execution
+    onProgress?.('Running local OCR engine (pinpointing digits & DOB)...');
+    // Upscale small images (e.g. 500px wide card photos) up to 1400px so OCR reads small digits cleanly
     const ocrCanvas = document.createElement('canvas');
-    const maxDim = 1200;
-    const scale = Math.min(1, maxDim / Math.max(width, height));
-    ocrCanvas.width = width * scale;
-    ocrCanvas.height = height * scale;
+    const maxSourceDim = Math.max(width, height);
+    const scale = maxSourceDim < 900 ? Math.min(2.2, 1400 / maxSourceDim) : Math.min(1, 1400 / maxSourceDim);
+    ocrCanvas.width = Math.round(width * scale);
+    ocrCanvas.height = Math.round(height * scale);
     const ocrCtx = ocrCanvas.getContext('2d');
     if (ocrCtx) {
       ocrCtx.drawImage(source, 0, 0, ocrCanvas.width, ocrCanvas.height);
       const worker = await getOcrWorker();
 
       if (worker) {
-        // Run OCR with a 3.5s timeout race
-        const ocrPromise = worker.recognize(ocrCanvas);
+        // tesseract.js v7 requires { blocks: true } to populate lines & words bounding boxes
+        const ocrPromise = worker.recognize(ocrCanvas, {}, { text: true, blocks: true });
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('OCR timeout')), 3500),
+          setTimeout(() => reject(new Error('OCR timeout')), 15000),
         );
 
         const ocrResult = (await Promise.race([ocrPromise, timeoutPromise])) as any;
 
         if (ocrResult && ocrResult.data) {
-          const text = (ocrResult.data.text || '').toUpperCase();
-          const words = (ocrResult.data.words || []) as Array<{
-            text: string;
-            bbox: { x0: number; y0: number; x1: number; y1: number };
-          }>;
+          const text = String(ocrResult.data.text || '').toUpperCase();
 
-          // Helper to convert OCR bbox to percentage
-          const toPercentBox = (bbox: { x0: number; y0: number; x1: number; y1: number }, label: string, type: any): SuggestedRedactionBox => {
+          type Bbox = { x0: number; y0: number; x1: number; y1: number };
+          type OcrWord = { text: string; bbox: Bbox };
+          type OcrLine = { text: string; bbox: Bbox; words: OcrWord[] };
+
+          // Flatten tesseract.js v7 blocks -> paragraphs -> lines -> words
+          const lines: OcrLine[] = [];
+          const words: OcrWord[] = [];
+          const blocks = (ocrResult.data.blocks || []) as Array<{
+            paragraphs?: Array<{
+              lines?: Array<{
+                text?: string;
+                bbox?: Bbox;
+                words?: Array<{ text?: string; bbox?: Bbox }>;
+              }>;
+            }>;
+          }>;
+          for (const block of blocks) {
+            for (const para of block.paragraphs || []) {
+              for (const line of para.lines || []) {
+                const lineWords: OcrWord[] = (line.words || [])
+                  .filter((w): w is { text: string; bbox: Bbox } => Boolean(w?.text && w?.bbox))
+                  .map((w) => ({ text: w.text, bbox: w.bbox }));
+                words.push(...lineWords);
+                if (line.text && line.bbox) {
+                  lines.push({ text: line.text, bbox: line.bbox, words: lineWords });
+                }
+              }
+            }
+          }
+
+          // Helper to convert OCR bbox to percentage coordinates on source image
+          const toPercentBox = (
+            bbox: Bbox,
+            label: string,
+            type: SuggestedRedactionBox['type'],
+            padX = 0.08,
+            padY = 0.18,
+          ): SuggestedRedactionBox => {
             const rawX = bbox.x0 / scale;
             const rawY = bbox.y0 / scale;
             const rawW = (bbox.x1 - bbox.x0) / scale;
             const rawH = (bbox.y1 - bbox.y0) / scale;
+            const x = Math.max(0, Math.round(((rawX - rawW * padX) / width) * 1000) / 10);
+            const y = Math.max(0, Math.round(((rawY - rawH * padY) / height) * 1000) / 10);
+            const w = Math.min(100 - x, Math.round(((rawW * (1 + padX * 2)) / width) * 1000) / 10);
+            const h = Math.min(100 - y, Math.round(((rawH * (1 + padY * 2)) / height) * 1000) / 10);
             return {
               id: `ocr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              x: Math.max(0, Math.round(((rawX - rawW * 0.05) / width) * 100)),
-              y: Math.max(0, Math.round(((rawY - rawH * 0.08) / height) * 100)),
-              width: Math.min(100, Math.round(((rawW * 1.1) / width) * 100)),
-              height: Math.min(100, Math.round(((rawH * 1.16) / height) * 100)),
+              x,
+              y,
+              width: Math.max(2, w),
+              height: Math.max(2, h),
               label,
               type,
             };
           };
 
-          // 2.1 AADHAAR DETECTION via OCR: 12-digit number (e.g., 1234 5678 9012)
-          const aadhaarNumRegex = /\b(\d{4})[\s-](\d{4})[\s-](\d{4})\b/;
-          const aadhaarMatch = text.match(aadhaarNumRegex);
-          const hasAadhaarKeywords = text.includes('GOVERNMENT OF INDIA') || text.includes('UNIQUE IDENTIFICATION') || text.includes('AADHAAR') || text.includes('UIDAI');
+          const mergeBboxes = (boxesToMerge: Bbox[]): Bbox => ({
+            x0: Math.min(...boxesToMerge.map((b) => b.x0)),
+            y0: Math.min(...boxesToMerge.map((b) => b.y0)),
+            x1: Math.max(...boxesToMerge.map((b) => b.x1)),
+            y1: Math.max(...boxesToMerge.map((b) => b.y1)),
+          });
+
+          // 2.1 AADHAAR DETECTION via OCR: 12-digit number (e.g., 6870 0624 0742)
+          const aadhaarLineRegex = /\b(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})\b/;
+          const uidLine =
+            lines.find((l) => !/\bVID\b/i.test(l.text) && aadhaarLineRegex.test(l.text)) ||
+            lines.find((l) => aadhaarLineRegex.test(l.text));
+          const nonVidText = text
+            .split('\n')
+            .filter((l) => !/\bVID\b/i.test(l))
+            .join('\n');
+          const aadhaarMatch = (uidLine?.text || nonVidText).match(aadhaarLineRegex);
+          const hasAadhaarKeywords =
+            text.includes('GOVERNMENT OF INDIA') ||
+            text.includes('UNIQUE IDENTIFICATION') ||
+            text.includes('AADHAAR') ||
+            text.includes('UIDAI') ||
+            /\bVID\s*[:\-]?\s*\d{4}/.test(text);
 
           if (aadhaarMatch || hasAadhaarKeywords) {
             detectedType = 'aadhaar';
+            extractedData.idType = 'aadhaar';
             isDocumentDetected = true;
             confidence = 0.98;
 
-            // Extract last 4 digits
             if (aadhaarMatch) {
               extractedData.idNumber = aadhaarMatch[3];
             }
 
-            // Find word bounding boxes for the first 8 digits to mask
-            const matchingWord = words.find((w) => aadhaarNumRegex.test(w.text) || /\b\d{4}\b/.test(w.text));
-            if (matchingWord) {
-              suggestedBoxes.push(
-                toPercentBox(matchingWord.bbox, 'XXXX XXXX (UIDAI SEC 29)', 'aadhaar_digits'),
+            // Pinpoint the exact first 8 digits (e.g. "6870 0624" out of "6870 0624 0742")
+            let uidBox: SuggestedRedactionBox | null = null;
+            if (uidLine && aadhaarMatch) {
+              const g1 = aadhaarMatch[1];
+              const g2 = aadhaarMatch[2];
+              const g3 = aadhaarMatch[3];
+
+              // Find consecutive 3-word group [g1, g2, g3] inside uidLine.words
+              const cleanWords = uidLine.words.map((w) => ({
+                word: w,
+                digits: w.text.replace(/\D/g, ''),
+              }));
+              let idx = cleanWords.findIndex(
+                (cw, i) =>
+                  cw.digits === g1 &&
+                  cleanWords[i + 1]?.digits === g2 &&
+                  cleanWords[i + 2]?.digits === g3,
               );
+              if (idx === -1) {
+                idx = cleanWords.findIndex(
+                  (cw, i) => cw.digits === g1 && cleanWords[i + 1]?.digits === g2,
+                );
+              }
+
+              if (idx !== -1) {
+                // Exact union bbox of first 8 digits (g1 + g2), leaving g3 completely unmasked!
+                const first8Bbox = mergeBboxes([cleanWords[idx].word.bbox, cleanWords[idx + 1].word.bbox]);
+                uidBox = toPercentBox(first8Bbox, 'XXXX XXXX (UIDAI SEC 29)', 'aadhaar_digits', 0.08, 0.22);
+              } else {
+                // Fallback: look for merged 12-digit token or mask left 65% of the UID line
+                const mergedWord = cleanWords.find((cw) => cw.digits.startsWith(`${g1}${g2}`));
+                const targetBox = mergedWord?.word.bbox || uidLine.bbox;
+                const partial8Bbox: Bbox = {
+                  x0: targetBox.x0,
+                  y0: targetBox.y0,
+                  x1: targetBox.x0 + (targetBox.x1 - targetBox.x0) * 0.65,
+                  y1: targetBox.y1,
+                };
+                uidBox = toPercentBox(partial8Bbox, 'XXXX XXXX (UIDAI SEC 29)', 'aadhaar_digits', 0.05, 0.22);
+              }
+            }
+
+            if (uidBox) {
+              // Remove any heuristic Pass 1 digit box in favor of the OCR-pinpointed box
+              for (let i = suggestedBoxes.length - 1; i >= 0; i--) {
+                if (suggestedBoxes[i].id.startsWith('aadhaar-digits-heuristic-')) {
+                  suggestedBoxes.splice(i, 1);
+                }
+              }
+              suggestedBoxes.push(uidBox);
             } else if (!suggestedBoxes.some((b) => b.type === 'aadhaar_digits')) {
-              // Standard layout position for first 8 digits
               suggestedBoxes.push({
                 id: `aadhaar-digits-${Date.now()}`,
-                x: 20,
+                x: 28,
                 y: 71,
-                width: 38,
+                width: 34,
                 height: 12,
                 label: 'XXXX XXXX (UIDAI SEC 29)',
                 type: 'aadhaar_digits',
               });
+            }
+
+            // Also mask first 12 digits of Virtual ID (VID : 9181 8038 5562 3212) if printed below Aadhaar
+            const vidRegex = /\bVID\b[\s:]*(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})/i;
+            const vidLine = lines.find((l) => vidRegex.test(l.text));
+            if (vidLine) {
+              const vidMatch = vidLine.text.match(vidRegex);
+              if (vidMatch) {
+                const [, v1, v2, v3] = vidMatch;
+                const vidDigitsWords = vidLine.words.filter((w) => {
+                  const d = w.text.replace(/\D/g, '');
+                  return d === v1 || d === v2 || d === v3;
+                });
+                if (vidDigitsWords.length >= 2) {
+                  suggestedBoxes.push(
+                    toPercentBox(
+                      mergeBboxes(vidDigitsWords.map((w) => w.bbox)),
+                      'VID MASKED',
+                      'aadhaar_digits',
+                      0.06,
+                      0.2,
+                    ),
+                  );
+                }
+              }
             }
 
             // Extract DOB from OCR text if not already extracted
@@ -443,9 +574,9 @@ export async function analyzeDocumentWithVision(
               }
             }
 
-            summary = `Aadhaar Card detected via OCR. First 8 digits targeted for permanent blackout. ${
-              extractedData.dateOfBirth ? `Extracted DOB: ${extractedData.dateOfBirth}` : ''
-            }`;
+            summary = `Aadhaar Card detected via OCR. First 8 digits targeted for permanent blackout.${
+              extractedData.idNumber ? ` Last 4 digits: ${extractedData.idNumber}.` : ''
+            }${extractedData.dateOfBirth ? ` Extracted DOB: ${extractedData.dateOfBirth}` : ''}`;
           }
 
           // 2.2 PAN CARD DETECTION: Pattern [A-Z]{5}[0-9]{4}[A-Z]
@@ -461,11 +592,17 @@ export async function analyzeDocumentWithVision(
             const panParsed = parsePanData(text);
             Object.assign(extractedData, panParsed);
 
-            // Find word bounding box for PAN number
-            const panWord = words.find((w) => panRegex.test(w.text));
+            // Find word bounding box for PAN number (case-insensitive)
+            const panWord = words.find((w) => panRegex.test(w.text.toUpperCase()));
+            const panLine = lines.find((l) => panRegex.test(l.text.toUpperCase()));
             if (panWord) {
+              // Mask middle characters of PAN while preserving hint or full PAN blackout
               suggestedBoxes.push(
                 toPercentBox(panWord.bbox, 'PAN MASKED (IT RULE 114B)', 'custom'),
+              );
+            } else if (panLine) {
+              suggestedBoxes.push(
+                toPercentBox(panLine.bbox, 'PAN MASKED (IT RULE 114B)', 'custom'),
               );
             } else {
               suggestedBoxes.push({
@@ -490,7 +627,7 @@ export async function analyzeDocumentWithVision(
               type: 'signature',
             });
 
-            summary = `PAN Card detected. Middle digits and holder signature targeted for masking. ${
+            summary = `PAN Card detected. PAN number and holder signature targeted for masking. ${
               extractedData.dateOfBirth ? `Extracted DOB: ${extractedData.dateOfBirth}` : ''
             }`;
           }
@@ -509,10 +646,15 @@ export async function analyzeDocumentWithVision(
             Object.assign(extractedData, dlParsed);
 
             // Mask DL core registration serial
-            const dlWord = words.find((w) => dlRegex.test(w.text));
+            const dlWord = words.find((w) => dlRegex.test(w.text.toUpperCase()));
+            const dlLine = lines.find((l) => dlRegex.test(l.text.toUpperCase()));
             if (dlWord) {
               suggestedBoxes.push(
                 toPercentBox(dlWord.bbox, 'DL NUMBER MASKED', 'custom'),
+              );
+            } else if (dlLine) {
+              suggestedBoxes.push(
+                toPercentBox(dlLine.bbox, 'DL NUMBER MASKED', 'custom'),
               );
             } else {
               suggestedBoxes.push({
@@ -546,22 +688,36 @@ export async function analyzeDocumentWithVision(
           const hasMrz = text.includes('P<') || text.includes('<<<<') || text.includes('REPUBLIC OF INDIA') || text.includes('PASSPORT');
           if (hasMrz) {
             detectedType = 'passport';
+            extractedData.idType = 'passport';
             isDocumentDetected = true;
             confidence = 0.97;
 
             const passParsed = parsePassportMrz(text);
             Object.assign(extractedData, passParsed);
 
-            // Redact bottom 2 MRZ lines (y: 80% to 98%)
-            suggestedBoxes.push({
-              id: `passport-mrz-${Date.now()}`,
-              x: 4,
-              y: 80,
-              width: 92,
-              height: 18,
-              label: 'MRZ LINES REDACTED (PASSPORT ACT)',
-              type: 'mrz',
+            // Locate actual MRZ lines dynamically in OCR output
+            const mrzLines = lines.filter((l) => {
+              const t = l.text.trim().toUpperCase();
+              return t.includes('P<') || t.includes('<<<') || /^[A-Z0-9<]{20,}$/.test(t);
             });
+
+            if (mrzLines.length > 0) {
+              const mrzBbox = mergeBboxes(mrzLines.map((l) => l.bbox));
+              suggestedBoxes.push(
+                toPercentBox(mrzBbox, 'MRZ LINES REDACTED (PASSPORT ACT)', 'mrz', 0.04, 0.15),
+              );
+            } else {
+              // Redact bottom 2 MRZ lines (y: 80% to 98%)
+              suggestedBoxes.push({
+                id: `passport-mrz-${Date.now()}`,
+                x: 4,
+                y: 80,
+                width: 92,
+                height: 18,
+                label: 'MRZ LINES REDACTED (PASSPORT ACT)',
+                type: 'mrz',
+              });
+            }
 
             // Redact holder specimen signature
             suggestedBoxes.push({
@@ -585,20 +741,28 @@ export async function analyzeDocumentWithVision(
           const hasEpicKeywords = text.includes('ELECTION COMMISSION') || text.includes('ELECTOR') || text.includes('EPIC');
           if (epicMatch || hasEpicKeywords) {
             detectedType = 'voter_id';
+            extractedData.idType = 'voter_id';
             isDocumentDetected = true;
             confidence = 0.92;
 
             if (epicMatch) extractedData.idNumber = epicMatch[1];
 
-            suggestedBoxes.push({
-              id: `voter-epic-${Date.now()}`,
-              x: 15,
-              y: 20,
-              width: 45,
-              height: 14,
-              label: 'EPIC MASKED (ECI COMPLIANT)',
-              type: 'custom',
-            });
+            const epicWord = words.find((w) => epicRegex.test(w.text.toUpperCase()));
+            if (epicWord) {
+              suggestedBoxes.push(
+                toPercentBox(epicWord.bbox, 'EPIC MASKED (ECI COMPLIANT)', 'custom'),
+              );
+            } else {
+              suggestedBoxes.push({
+                id: `voter-epic-${Date.now()}`,
+                x: 15,
+                y: 20,
+                width: 45,
+                height: 14,
+                label: 'EPIC MASKED (ECI COMPLIANT)',
+                type: 'custom',
+              });
+            }
 
             suggestedBoxes.push({
               id: `voter-barcode-${Date.now()}`,
@@ -629,26 +793,27 @@ export async function analyzeDocumentWithVision(
   }
 
   // =========================================================================
-  // PASS 3: File Name & Hint-Based Visual Layout (Fallback if OCR is silent)
+  // PASS 3: File Name & Explicit Hint-Based Layout (Fallback if OCR is silent)
   // =========================================================================
   if (!isDocumentDetected) {
     const isAadhaarHint = lowerName.includes('aadhaar') || lowerName.includes('aadhar') || documentTypeHint === 'aadhaar_masked';
     const isPassportHint = lowerName.includes('passport') || documentTypeHint === 'passport';
-    const isDlHint = lowerName.includes('license') || lowerName.includes('dl') || documentTypeHint === 'driving_license';
+    const isDlHint = lowerName.includes('license') || lowerName.includes('licence') || /\bdl\b/.test(lowerName) || documentTypeHint === 'driving_license';
     const isVoterHint = lowerName.includes('voter') || lowerName.includes('epic') || documentTypeHint === 'voter_id';
-    const isPanHint = lowerName.includes('pan') || documentTypeHint === 'pan';
+    const isPanHint = /\bpan\b/.test(lowerName) || documentTypeHint === 'pan';
 
     if (isAadhaarHint) {
       isDocumentDetected = true;
       detectedType = 'aadhaar';
+      extractedData.idType = 'aadhaar';
       confidence = 0.85;
       suggestedBoxes.push(
         {
           id: `aadhaar-digits-${Date.now()}`,
-          x: 20,
+          x: 28,
           y: 71,
-          width: 38,
-          height: 13,
+          width: 34,
+          height: 12,
           label: 'XXXX XXXX (UIDAI SEC 29)',
           type: 'aadhaar_digits',
         },
@@ -666,6 +831,7 @@ export async function analyzeDocumentWithVision(
     } else if (isPassportHint) {
       isDocumentDetected = true;
       detectedType = 'passport';
+      extractedData.idType = 'passport';
       confidence = 0.85;
       suggestedBoxes.push(
         {
@@ -691,6 +857,7 @@ export async function analyzeDocumentWithVision(
     } else if (isDlHint) {
       isDocumentDetected = true;
       detectedType = 'driving_license';
+      extractedData.idType = 'driving_license';
       confidence = 0.85;
       suggestedBoxes.push(
         {
@@ -716,6 +883,7 @@ export async function analyzeDocumentWithVision(
     } else if (isVoterHint) {
       isDocumentDetected = true;
       detectedType = 'voter_id';
+      extractedData.idType = 'voter_id';
       confidence = 0.85;
       suggestedBoxes.push(
         {
@@ -741,6 +909,7 @@ export async function analyzeDocumentWithVision(
     } else if (isPanHint) {
       isDocumentDetected = true;
       detectedType = 'pan';
+      extractedData.idType = 'pan';
       confidence = 0.85;
       suggestedBoxes.push(
         {
