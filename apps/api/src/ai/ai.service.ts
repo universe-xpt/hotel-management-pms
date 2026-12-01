@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AuthUser } from '../common/current-user';
 import { DbService } from '../db/db.service';
+import { ChatHistoryMessage, generateLlmReply, resolveLlmConfig } from './llm-chat';
 
 export interface PropertyLiveSummary {
   id: string;
@@ -505,28 +506,421 @@ export class AiService {
    * - Multi-hotel cross-property comparisons
    * - RAG procedural guidelines
    */
+  private isSmallTalk(message: string): boolean {
+    const clean = message.toLowerCase().replace(/[^\w\s]/g, '').trim();
+    if (!clean) return true;
+    const smallTalkPatterns = [
+      /^(hi|hii|hello|hey|heyy|hola|namaste|yo|sup|good morning|good afternoon|good evening|morning|evening)$/,
+      /^(how are you|how r u|whats up|what is up|how is it going)$/,
+      /^(thanks|thank you|thx|ty|ok|okay|cool|great|nice|awesome|got it|bye|goodbye|see you)$/,
+      /^(who are you|what are you|what can you do|help|help me|menu|commands)$/,
+    ];
+    return smallTalkPatterns.some((re) => re.test(clean));
+  }
+
+  private buildSmallTalkReply(message: string, targetProp: PropertyLiveSummary, cur: string): string {
+    const clean = message.toLowerCase().replace(/[^\w\s]/g, '').trim();
+    if (/^(thanks|thank you|thx|ty|ok|okay|cool|great|nice|awesome|got it)$/.test(clean)) {
+      return `You're welcome! Let me know anytime if you need live updates for **${targetProp.name}** — like room availability, today's arrivals, or revenue.`;
+    }
+    if (/^(bye|goodbye|see you)$/.test(clean)) {
+      return `Goodbye! I'm right here whenever you need anything for **${targetProp.name}**.`;
+    }
+    if (/^(how are you|how r u|whats up|what is up|how is it going)$/.test(clean)) {
+      return (
+        `Doing great, thanks for asking! Everything is connected and live for **${targetProp.name}**.\n\n` +
+        `Right now, **${targetProp.roomBreakdown.ready} of ${targetProp.totalRooms} rooms** are ready/available (${targetProp.occupancyPercent}% occupied) and today's collections are **${cur}${targetProp.todayIncome.toLocaleString('en-IN')}**.\n\n` +
+        `What would you like to check?`
+      );
+    }
+    return (
+      `Hi! 👋 I'm your **Hotel PMS Assistant** for **${targetProp.name}**.\n\n` +
+      `Right now you have **${targetProp.roomBreakdown.ready} rooms available (ready)** out of ${targetProp.totalRooms} total rooms.\n\n` +
+      `You can ask me things in plain English, like:\n` +
+      `- *"How many rooms are available?"*\n` +
+      `- *"Who is arriving today?"*\n` +
+      `- *"What is today's revenue?"*\n` +
+      `- *"Any low stock items in inventory?"*`
+    );
+  }
+
+  private extractSearchTerms(message: string): string[] {
+    const stopWords = new Set([
+      'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out',
+      'who', 'what', 'when', 'where', 'why', 'how', 'which', 'this', 'that', 'with', 'from', 'they', 'have',
+      'has', 'been', 'will', 'would', 'could', 'should', 'tell', 'show', 'give', 'find', 'list', 'get', 'fetch',
+      'about', 'info', 'details', 'detail', 'data', 'whole', 'full', 'entire', 'guest', 'guests', 'room', 'rooms',
+      'hotel', 'property', 'available', 'booked', 'booking', 'bookings', 'reservation', 'reservations', 'stay',
+      'stays', 'check', 'status', 'please', 'name', 'named', 'called', 'like', 'know', 'many', 'much', 'there',
+    ]);
+    return message
+      .toLowerCase()
+      .replace(/[^\w\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !stopWords.has(w))
+      .slice(0, 6);
+  }
+
+  private async fetchFullDatabaseContext(
+    user: AuthUser,
+    targetProp: PropertyLiveSummary,
+    message: string,
+    cur: string,
+  ): Promise<string> {
+    return this.db.withTenant(user.tenantId, null, async (c) => {
+      try {
+        const searchTerms = this.extractSearchTerms(message);
+        const searchPatterns = searchTerms.map((t) => `%${t}%`);
+
+        const [roomsRes, guestsRes, matchedGuestsRes, reservationsRes, staffRes, stockRes] = await Promise.all([
+          c.query(
+            `select r.number, r.floor, r.status, rt.name as room_type, rt.base_rate
+             from rooms r
+             left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
+             where r.tenant_id = $1 and r.property_id = $2
+             order by r.floor asc, r.number asc`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select p.full_name, p.phone, p.email, g.vip, g.nationality,
+                    latest.status as stay_status, latest.check_in, latest.check_out, latest.room_number
+             from guests g
+             join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+             left join lateral (
+               select res.status, res.check_in, res.check_out, r.number as room_number
+               from reservations res
+               left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+               where res.tenant_id = g.tenant_id and res.guest_id = g.id
+               order by res.created_at desc
+               limit 1
+             ) latest on true
+             where g.tenant_id = $1
+             order by g.vip desc, g.created_at desc
+             limit 100`,
+            [user.tenantId],
+          ),
+          searchPatterns.length > 0
+            ? c.query(
+                `select p.full_name, p.phone, p.email, g.vip, g.nationality,
+                        latest.status as stay_status, latest.check_in, latest.check_out, latest.room_number
+                 from guests g
+                 join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+                 left join lateral (
+                   select res.status, res.check_in, res.check_out, r.number as room_number
+                   from reservations res
+                   left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+                   where res.tenant_id = g.tenant_id and res.guest_id = g.id
+                   order by res.created_at desc
+                   limit 1
+                 ) latest on true
+                 where g.tenant_id = $1
+                   and (p.full_name ilike any($2::text[]) or coalesce(p.phone, '') ilike any($2::text[]) or coalesce(p.email, '') ilike any($2::text[]))
+                 limit 20`,
+                [user.tenantId, searchPatterns],
+              )
+            : Promise.resolve({ rows: [] as any[] }),
+          c.query(
+            `select res.status, res.check_in, res.check_out, res.booking_source, res.total_amount,
+                    p.full_name as guest_name, r.number as room_number
+             from reservations res
+             join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+             join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+             left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+             where res.tenant_id = $1 and res.property_id = $2
+             order by res.created_at desc
+             limit 30`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select full_name, role, email from users where tenant_id = $1 order by full_name asc limit 25`,
+            [user.tenantId],
+          ),
+          c.query(
+            `select name, current_stock, minimum_alert_stock
+             from raw_materials
+             where tenant_id = $1 and property_id = $2 and current_stock <= minimum_alert_stock
+             limit 15`,
+            [user.tenantId, targetProp.id],
+          ),
+        ]);
+
+        const sections: string[] = [];
+
+        if (roomsRes.rows.length > 0) {
+          sections.push(
+            `Rooms (${roomsRes.rows.length}):\n` +
+              roomsRes.rows
+                .map(
+                  (r) =>
+                    `- Room ${r.number} (Floor ${r.floor}, ${r.room_type || 'Standard'}, ${cur}${parseFloat(r.base_rate || '0')}/night): ${r.status}`,
+                )
+                .join('\n'),
+          );
+        }
+
+        if (matchedGuestsRes.rows.length > 0) {
+          sections.push(
+            `Matching Guests Found:\n` +
+              matchedGuestsRes.rows
+                .map((g) => {
+                  const stay = g.stay_status
+                    ? `Stay: ${g.stay_status}${g.room_number ? ` (Room ${g.room_number})` : ''} ${g.check_in ? String(g.check_in).slice(0, 10) : ''} to ${g.check_out ? String(g.check_out).slice(0, 10) : ''}`
+                    : 'No stays yet';
+                  return `- ${g.full_name}${g.vip ? ' [VIP]' : ''} | Phone: ${g.phone || 'N/A'} | ${stay}`;
+                })
+                .join('\n'),
+          );
+        }
+
+        if (guestsRes.rows.length > 0) {
+          sections.push(
+            `Guest Directory (${guestsRes.rows.length} guests):\n` +
+              guestsRes.rows
+                .map((g) => {
+                  const stay = g.stay_status
+                    ? `${g.stay_status}${g.room_number ? ` Rm ${g.room_number}` : ''}`
+                    : 'No stay';
+                  return `- ${g.full_name}${g.vip ? ' [VIP]' : ''} (${g.phone || 'No phone'}, ${stay})`;
+                })
+                .join('\n'),
+          );
+        }
+
+        if (reservationsRes.rows.length > 0) {
+          sections.push(
+            `Recent/Active Reservations (${reservationsRes.rows.length}):\n` +
+              reservationsRes.rows
+                .map(
+                  (res) =>
+                    `- ${res.guest_name} | Rm ${res.room_number || 'Unassigned'} | ${res.status} | ${String(res.check_in).slice(0, 10)} to ${String(res.check_out).slice(0, 10)} | ${cur}${parseFloat(res.total_amount || '0')} (${res.booking_source || 'direct'})`,
+                )
+                .join('\n'),
+          );
+        }
+
+        if (staffRes.rows.length > 0) {
+          sections.push(
+            `Staff (${staffRes.rows.length}): ` +
+              staffRes.rows.map((s) => `${s.full_name} (${s.role})`).join(', '),
+          );
+        }
+
+        if (stockRes.rows.length > 0) {
+          sections.push(
+            `Low/Out-of-Stock Items: ` +
+              stockRes.rows.map((i) => `${i.name} (${i.current_stock}/${i.minimum_alert_stock})`).join(', '),
+          );
+        }
+
+        const [pnlRes, weeklyTrendRes, expenseCatRes] = await Promise.all([
+          c.query(
+            `select
+               (select coalesce(sum(amount), 0) from folio_payments where tenant_id = $1 and property_id = $2 and status = 'captured' and created_at >= date_trunc('week', current_date)) as rev_this_week,
+               (select coalesce(sum(amount), 0) from folio_payments where tenant_id = $1 and property_id = $2 and status = 'captured' and created_at >= date_trunc('week', current_date) - interval '7 days' and created_at < date_trunc('week', current_date)) as rev_last_week,
+               (select coalesce(sum(amount), 0) from folio_payments where tenant_id = $1 and property_id = $2 and status = 'captured' and created_at >= date_trunc('month', current_date)) as rev_this_month,
+               (select coalesce(sum(amount), 0) from folio_payments where tenant_id = $1 and property_id = $2 and status = 'captured' and created_at >= date_trunc('month', current_date) - interval '1 month' and created_at < date_trunc('month', current_date)) as rev_last_month,
+               (select coalesce(sum(amount), 0) from hotel_expenses where tenant_id = $1 and property_id = $2 and expense_date >= date_trunc('week', current_date)::date) as exp_this_week,
+               (select coalesce(sum(amount), 0) from hotel_expenses where tenant_id = $1 and property_id = $2 and expense_date >= (date_trunc('week', current_date) - interval '7 days')::date and expense_date < date_trunc('week', current_date)::date) as exp_last_week,
+               (select coalesce(sum(amount), 0) from hotel_expenses where tenant_id = $1 and property_id = $2 and expense_date >= date_trunc('month', current_date)::date) as exp_this_month,
+               (select coalesce(sum(amount), 0) from hotel_expenses where tenant_id = $1 and property_id = $2 and expense_date >= (date_trunc('month', current_date) - interval '1 month')::date and expense_date < date_trunc('month', current_date)::date) as exp_last_month`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `with weeks as (
+               select generate_series(
+                 date_trunc('week', current_date) - interval '3 weeks',
+                 date_trunc('week', current_date),
+                 interval '1 week'
+               )::date as wk_start
+             )
+             select
+               to_char(w.wk_start, 'YYYY-MM-DD') as week_start,
+               coalesce((select sum(amount) from folio_payments fp where fp.tenant_id = $1 and fp.property_id = $2 and fp.status = 'captured' and fp.created_at >= w.wk_start and fp.created_at < w.wk_start + interval '7 days'), 0) as revenue,
+               coalesce((select sum(amount) from hotel_expenses he where he.tenant_id = $1 and he.property_id = $2 and he.expense_date >= w.wk_start and he.expense_date < w.wk_start + 7), 0) as expenses,
+               (select count(*) from reservations r where r.tenant_id = $1 and r.property_id = $2 and r.check_in >= w.wk_start and r.check_in < w.wk_start + 7 and r.status != 'cancelled') as bookings
+             from weeks w
+             order by w.wk_start asc`,
+            [user.tenantId, targetProp.id],
+          ),
+          c.query(
+            `select category, coalesce(sum(amount), 0) as total
+             from hotel_expenses
+             where tenant_id = $1 and property_id = $2
+               and expense_date >= (current_date - interval '30 days')::date
+             group by category
+             order by total desc`,
+            [user.tenantId, targetProp.id],
+          ),
+        ]);
+
+        const pnl = pnlRes.rows[0] || {};
+        const revTW = parseFloat(pnl.rev_this_week || '0');
+        const expTW = parseFloat(pnl.exp_this_week || '0');
+        const revLW = parseFloat(pnl.rev_last_week || '0');
+        const expLW = parseFloat(pnl.exp_last_week || '0');
+        const revTM = parseFloat(pnl.rev_this_month || '0');
+        const expTM = parseFloat(pnl.exp_this_month || '0');
+        const revLM = parseFloat(pnl.rev_last_month || '0');
+        const expLM = parseFloat(pnl.exp_last_month || '0');
+
+        sections.push(
+          `Financial P&L Summary:\n` +
+            `- This Week: Revenue ${cur}${revTW}, Expenses ${cur}${expTW}, Net Profit ${cur}${revTW - expTW}\n` +
+            `- Last Week: Revenue ${cur}${revLW}, Expenses ${cur}${expLW}, Net Profit ${cur}${revLW - expLW}\n` +
+            `- This Month: Revenue ${cur}${revTM}, Expenses ${cur}${expTM}, Net Profit ${cur}${revTM - expTM}\n` +
+            `- Last Month: Revenue ${cur}${revLM}, Expenses ${cur}${expLM}, Net Profit ${cur}${revLM - expLM}`,
+        );
+
+        if (weeklyTrendRes.rows.length > 0) {
+          sections.push(
+            `Last 4 Weeks Trend (Week Start | Revenue | Expenses | Net Profit | Bookings):\n` +
+              weeklyTrendRes.rows
+                .map((w) => {
+                  const r = parseFloat(w.revenue || '0');
+                  const e = parseFloat(w.expenses || '0');
+                  return `- Week of ${w.week_start}: Rev ${cur}${r}, Exp ${cur}${e}, Net ${cur}${r - e}, Bookings: ${w.bookings}`;
+                })
+                .join('\n'),
+          );
+        }
+
+        if (expenseCatRes.rows.length > 0) {
+          sections.push(
+            `Last 30 Days Expense Breakdown: ` +
+              expenseCatRes.rows.map((e) => `${e.category}: ${cur}${parseFloat(e.total || '0')}`).join(', '),
+          );
+        }
+
+        return sections.join('\n\n');
+      } catch (err: any) {
+        this.logger.warn(`fetchFullDatabaseContext partial fallback: ${err?.message || err}`);
+        return '';
+      }
+    });
+  }
+
+  private buildLlmSystemPrompt(
+    properties: PropertyLiveSummary[],
+    targetProp: PropertyLiveSummary,
+    ragSnippets: RagSnippet[],
+    fullDbContext?: string,
+    sqlDataContext?: string,
+  ): string {
+    const propertyLines = properties
+      .map((p) => {
+        const cur = p.currency === 'INR' ? '₹' : `${p.currency} `;
+        return (
+          `- ${p.name}${p.isCurrent ? ' (Active)' : ''}: ` +
+          `${p.roomBreakdown.ready} ready/available, ${p.occupiedRooms} occupied, ` +
+          `${p.roomBreakdown.dirty} dirty/cleaning, ${p.roomBreakdown.maintenance + p.roomBreakdown.outOfOrder} maintenance/OOO ` +
+          `(Total: ${p.totalRooms}, Occupancy: ${p.occupancyPercent}%). ` +
+          `Today arrivals: ${p.todayArrivals}, departures: ${p.todayDepartures}, active bookings: ${p.activeBookings}. ` +
+          `Today income: ${cur}${p.todayIncome}, month income: ${cur}${p.monthIncome}, unsettled folios: ${cur}${p.unsettledFolioBalance}.`
+        );
+      })
+      .join('\n');
+
+    const ragContext =
+      ragSnippets.length > 0
+        ? `\nRelevant PMS Knowledge:\n${ragSnippets.map((r) => `- ${r.title}: ${r.content}`).join('\n')}`
+        : '';
+
+    const fullDbSection = fullDbContext
+      ? `\nLive Database Records (${targetProp.name}):\n${fullDbContext}`
+      : '';
+
+    const sqlSection = sqlDataContext
+      ? `\nAdditional Query Result:\n${sqlDataContext}`
+      : '';
+
+    return (
+      `You are "Robo Ask", a friendly, concise, ChatGPT-style AI assistant inside a Hotel Management ERP / PMS.\n` +
+      `Active property: ${targetProp.name}.\n\n` +
+      `Live Property Metrics:\n${propertyLines}` +
+      `${fullDbSection}${ragContext}${sqlSection}\n\n` +
+      `Rules:\n` +
+      `1. For greetings ("hi", "hello", etc.) or casual chat, reply warmly and briefly like ChatGPT without dumping stats unless asked.\n` +
+      `2. For hotel questions (guests, guest list, specific guest names like "Virat Kohli", rooms, reservations, revenue, stock, staff, GST, etc.), answer accurately using ONLY the Live Property Metrics, Live Database Records, and Additional Query Result above. Never invent names or numbers.\n` +
+      `3. If asked for a full list (e.g. all guests, all rooms), list every matching record from Live Database Records clearly.\n` +
+      `4. Respond naturally and concisely. Do NOT use markdown headings (###), markdown tables (|---|), or "Direct Module Shortcuts" lists. Use plain sentences, **bold** for key names/numbers, and simple "- " bullet points when listing items.`
+    );
+  }
+
   async processQuery(
     user: AuthUser,
     message: string,
+    history?: ChatHistoryMessage[],
   ): Promise<{ answer: string; relatedProperties?: PropertyLiveSummary[]; ragArticles?: string[] }> {
     const properties = await this.getOwnerPropertiesSummary(user);
     const ragSnippets = this.retrieveRagContext(message);
-    const tf = this.parseTimeFrame(message);
-    const lower = message.toLowerCase();
 
-    // Guard: If tenant has zero properties configured
     if (!properties || properties.length === 0) {
       return {
-        answer: `Hello! I am your **Antigravity PMS AI Assistant** 🏨✨.\n\nNo active hotel properties were found for your account. Please configure or join a hotel property in **Settings** to start querying live operational and financial intelligence.`,
+        answer: `Hello! I am your **Hotel PMS AI Assistant** 🏨.\n\nNo active hotel properties were found for your account. Please configure or join a hotel property in **Settings** to start querying live operational data.`,
         relatedProperties: [],
         ragArticles: [],
       };
     }
 
-    // Determine target property: check if query specifies a hotel by name
+    const lower = message.toLowerCase();
     const mentionedProp = properties.find((p) => lower.includes(p.name.toLowerCase()));
     const targetProp = mentionedProp || properties.find((p) => p.isCurrent) || properties[0];
     const cur = targetProp?.currency === 'INR' ? '₹' : `${targetProp?.currency} `;
+    const smallTalk = this.isSmallTalk(message);
+
+    const hasLlm = resolveLlmConfig() !== null;
+    if (hasLlm) {
+      const [fullDbContext, ruleResult] = smallTalk
+        ? ['', null]
+        : await Promise.all([
+            this.fetchFullDatabaseContext(user, targetProp, message, cur),
+            this.executeRuleBasedQuery(user, message, properties, ragSnippets, targetProp, mentionedProp, cur),
+          ]);
+
+      const systemPrompt = this.buildLlmSystemPrompt(
+        properties,
+        targetProp,
+        ragSnippets,
+        fullDbContext,
+        ruleResult?.answer,
+      );
+      const llmReply = await generateLlmReply({
+        systemPrompt,
+        userMessage: message,
+        history,
+      });
+      if (llmReply) {
+        return {
+          answer: llmReply,
+          relatedProperties: ruleResult?.relatedProperties || [targetProp],
+          ragArticles: ruleResult?.ragArticles || ragSnippets.map((r) => r.title),
+        };
+      }
+      if (ruleResult) return ruleResult;
+    }
+
+    if (smallTalk) {
+      return {
+        answer: this.buildSmallTalkReply(message, targetProp, cur),
+        relatedProperties: [targetProp],
+        ragArticles: [],
+      };
+    }
+
+    return this.executeRuleBasedQuery(user, message, properties, ragSnippets, targetProp, mentionedProp, cur);
+  }
+
+  private async executeRuleBasedQuery(
+    user: AuthUser,
+    message: string,
+    properties: PropertyLiveSummary[],
+    ragSnippets: RagSnippet[],
+    targetProp: PropertyLiveSummary,
+    mentionedProp: PropertyLiveSummary | undefined,
+    cur: string,
+  ): Promise<{ answer: string; relatedProperties?: PropertyLiveSummary[]; ragArticles?: string[] }> {
+    const tf = this.parseTimeFrame(message);
+    const lower = message.toLowerCase();
 
     // Intent Classifiers
     const isRevenueQuery =
@@ -1021,20 +1415,52 @@ export class AiService {
 
         // Query upcoming birthdays in next 7 days
         const bdayRes = await c.query(
-          `select id, full_name, phone, date_of_birth, vip
-           from guests
-           where tenant_id = $1
-             and date_of_birth is not null
-             and to_char(date_of_birth, 'MM-DD') between to_char(current_date, 'MM-DD') and to_char(current_date + interval '7 days', 'MM-DD')
-           order by to_char(date_of_birth, 'MM-DD') asc
+          `select g.id, p.full_name, p.phone, g.date_of_birth, g.vip
+           from guests g
+           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+           where g.tenant_id = $1
+             and g.date_of_birth is not null
+             and to_char(g.date_of_birth, 'MM-DD') between to_char(current_date, 'MM-DD') and to_char(current_date + interval '7 days', 'MM-DD')
+           order by to_char(g.date_of_birth, 'MM-DD') asc
            limit 8`,
           [user.tenantId],
+        );
+
+        const searchTerms = this.extractSearchTerms(message);
+        const searchPatterns = searchTerms.map((t) => `%${t}%`);
+        const guestListRes = await c.query(
+          `select p.full_name, p.phone, p.email, g.vip,
+                  latest.status as stay_status, latest.room_number
+           from guests g
+           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+           left join lateral (
+             select res.status, r.number as room_number
+             from reservations res
+             left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+             where res.tenant_id = g.tenant_id and res.guest_id = g.id
+             order by res.created_at desc
+             limit 1
+           ) latest on true
+           where g.tenant_id = $1
+             ${searchPatterns.length > 0 ? `and (p.full_name ilike any($2::text[]) or coalesce(p.phone, '') ilike any($2::text[]))` : ''}
+           order by g.vip desc, g.created_at desc
+           limit 50`,
+          searchPatterns.length > 0 ? [user.tenantId, searchPatterns] : [user.tenantId],
         );
 
         let answer = `### 👤 Guest Directory & CRM (${targetProp.name})\n\n`;
         answer += `- **Total Registered Profiles:** **${gStats.total_guests || 0} guests**\n`;
         answer += `- **VIP Profiles:** ${gStats.vip_count || 0} guests 🌟\n`;
         answer += `- **Foreign National Profiles:** ${gStats.foreign_count || 0} guests (Form C Compliant)\n\n`;
+
+        if (guestListRes.rows.length > 0) {
+          answer += `**Guest Profiles (${guestListRes.rows.length}):**\n`;
+          for (const g of guestListRes.rows) {
+            const stay = g.stay_status ? ` · ${g.stay_status}${g.room_number ? ` (Room ${g.room_number})` : ''}` : '';
+            answer += `- **${g.full_name}**${g.vip ? ' 🌟' : ''} · ${g.phone || 'No phone'}${stay}\n`;
+          }
+          answer += '\n';
+        }
 
         answer += `**🎂 Upcoming Birthdays (Next 7 Days):**\n`;
         if (bdayRes.rows.length === 0) {

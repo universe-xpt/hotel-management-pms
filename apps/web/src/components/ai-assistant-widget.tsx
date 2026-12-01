@@ -61,6 +61,15 @@ function renderFormattedMessage(text: string, onLinkClick: () => void) {
       return <div key={lineIdx} className="h-1.5" />;
     }
 
+    const headingMatch = line.match(/^#{1,4}\s+(.*)$/);
+    if (headingMatch) {
+      return (
+        <div key={lineIdx} className="font-bold text-foreground mt-1 mb-0.5">
+          {headingMatch[1].replace(/\*\*/g, '')}
+        </div>
+      );
+    }
+
     // Process markdown elements: links [title](url), bold **text**, and code `code`
     const parts: React.ReactNode[] = [];
     const regex = /(\[.*?\]\(.*?\)|\*\*.*?\*\*|`.*?`)/g;
@@ -207,10 +216,14 @@ export function AiAssistantWidget() {
     setIsLoading(true);
 
     try {
+      const historyPayload = messages
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content }));
+
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message: query }),
+        body: JSON.stringify({ message: query, history: historyPayload }),
       });
 
       const data = await res.json().catch(() => null);

@@ -25,7 +25,7 @@ export class AiController {
         ragArticles: [],
       };
     }
-    return this.aiService.processQuery(user, body.message);
+    return this.aiService.processQuery(user, body.message, body.history);
   }
 
   @Get('properties-summary')

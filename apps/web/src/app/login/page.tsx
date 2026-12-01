@@ -1,4 +1,4 @@
-﻿import { Banner } from '@/components/ui';
+﻿import { Banner } from '@/components/banner';
 import { LoginForm } from './login-form';
 
 export default async function LoginPage({
