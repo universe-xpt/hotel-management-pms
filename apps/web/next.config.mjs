@@ -17,6 +17,13 @@ export default {
   // packaging is not used by this repository and requires symlink creation on Windows.
   outputFileTracingRoot: resolve(here, '../..'),
   poweredByHeader: false,
+  webpack(config, { dev }) {
+    if (dev) {
+      // Prevent Windows/monorepo stale disk cache causing Webpack `<Lazy>` `.call` TypeErrors
+      config.cache = { type: 'memory' };
+    }
+    return config;
+  },
   async redirects() {
     return [
       // Room Calendar primary routing & aliases

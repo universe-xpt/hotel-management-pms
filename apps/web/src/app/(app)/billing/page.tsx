@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
-import { Banner, btnCls, CustomDropdown, EmptyState, inputCls, selectCls, PageHeader } from '@/components/ui';
+import { btnCls, EmptyState, PageHeader } from '@/components/ui';
+import { Banner } from '@/components/banner';
+import { CustomDropdown } from '@/components/dropdown';
 import { api, getMe, requireFeature } from '@/lib/api';
 import { FolioView, type FolioData } from './folio-view';
 import { UpiReceiverBanner } from './upi-receiver-banner';

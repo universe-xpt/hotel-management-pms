@@ -28,6 +28,11 @@ export class AnnouncementsController implements OnModuleInit {
 
   async onModuleInit() {
     try {
+      const check = await this.db.query<{ reg: string | null }>(
+        `select to_regclass('public.announcements') as reg`,
+      );
+      if (check.rows[0]?.reg) return;
+
       await this.db.query(`
         create table if not exists announcements (
           id uuid primary key default gen_random_uuid(),
@@ -46,7 +51,7 @@ export class AnnouncementsController implements OnModuleInit {
         );
       `);
     } catch (e: any) {
-      this.logger.warn(`Announcements table init check: ${e?.message}`);
+      this.logger.warn(`Announcements table init check: ${e?.message || e}`);
     }
   }
 
