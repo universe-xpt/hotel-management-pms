@@ -45,7 +45,9 @@ export async function createProperty(fd: FormData) {
 
 export async function logout() {
   clearSessionCache();
-  (await cookies()).delete(TOKEN_COOKIE);
+  const cookieStore = await cookies();
+  cookieStore.delete(TOKEN_COOKIE);
+  cookieStore.delete('erp_role_preview');
   redirect('/login');
 }
 
@@ -105,9 +107,17 @@ export async function changeMyPassword(fd: FormData) {
 
 export async function switchRolePreviewAction(targetRole: string) {
   const cookieStore = await cookies();
-  if (!targetRole || targetRole === 'reset' || targetRole === 'owner') {
+  let actualRole: string | undefined;
+  try {
+    const me = await api<{ role: string }>('/auth/me');
+    actualRole = me?.role;
+  } catch {
+    actualRole = undefined;
+  }
+
+  if (actualRole !== 'owner' || !targetRole || targetRole === 'reset' || targetRole === 'owner') {
     cookieStore.delete('erp_role_preview');
-  } else {
+  } else if (['manager', 'frontdesk', 'housekeeping'].includes(targetRole)) {
     cookieStore.set('erp_role_preview', targetRole, {
       path: '/',
       httpOnly: false,

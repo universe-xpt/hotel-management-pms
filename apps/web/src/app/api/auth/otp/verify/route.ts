@@ -32,6 +32,7 @@ export async function POST(req: Request) {
     }
 
     const cookieStore = await cookies();
+    cookieStore.delete('erp_role_preview');
     cookieStore.set(TOKEN_COOKIE, body.token, {
       httpOnly: true,
       sameSite: 'lax',

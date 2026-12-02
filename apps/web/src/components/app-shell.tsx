@@ -395,11 +395,11 @@ export function AppShell({
               <span>{plan === 'enterprise' ? '👑 Enterprise' : plan === 'growth' || plan === 'plus' ? '⚡ Growth' : '🌱 Starter'}</span>
             </Link>
 
-            {/* Role Persona Switcher (RBAC Live Preview) */}
-            {switchRolePreview ? (
+            {/* Role Persona Switcher (Strictly Owner Only) */}
+            {switchRolePreview && actualRole === 'owner' ? (
               <RolePersonaSwitcher
                 currentRole={role}
-                actualRole={actualRole || 'owner'}
+                actualRole={actualRole}
                 switchAction={switchRolePreview}
               />
             ) : (
@@ -418,8 +418,8 @@ export function AppShell({
 
         {/* Page Content Body */}
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-6 sm:py-8 lg:px-8 focus:outline-none">
-          {/* Active Role Preview Announcement Banner */}
-          {actualRole && role !== actualRole && (
+          {/* Active Role Preview Announcement Banner (Owner Only) */}
+          {actualRole === 'owner' && role !== actualRole && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5 sm:p-4 text-xs font-medium text-amber-950 shadow-sm dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-600/60 animate-in fade-in-50 duration-200">
               <div className="flex items-center gap-2.5">
                 <span className="grid h-7 w-7 place-items-center rounded-xl bg-amber-400 text-slate-950 text-sm font-bold shadow-xs">

@@ -99,20 +99,25 @@ export const getMe = cache(async (): Promise<MeDto> => {
   }
 
   // Interactive Demo / Role Preview Support:
-  // If the user's base role is owner or manager, allow previewing lower staff roles
+  // Strictly allow ONLY Property Owner to preview lower staff roles
+  const actualRole = me.role;
   const previewRole = cookieStore.get('erp_role_preview')?.value;
   if (
     previewRole &&
     ['manager', 'frontdesk', 'housekeeping'].includes(previewRole) &&
-    (me.role === 'owner' || me.role === 'manager')
+    actualRole === 'owner'
   ) {
     return {
       ...me,
+      actualRole,
       role: previewRole as any,
-    };
+    } as MeDto & { actualRole: string };
   }
 
-  return me;
+  return {
+    ...me,
+    actualRole,
+  } as MeDto & { actualRole: string };
 });
 
 export const getEntitlements = cache(async (): Promise<EntitlementsDto> => {

@@ -83,6 +83,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return { ...navItem, href: `/upgrade?feature=${encodeURIComponent(item.feature)}`, locked: true };
   });
 
+  const actualRole = (me as any).actualRole || me.role;
+  const isOwner = actualRole === 'owner';
+
   return (
     <AppShell
       property={me.property}
@@ -95,8 +98,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       selectProperty={selectProperty}
       createProperty={createProperty}
       logout={logout}
-      switchRolePreview={switchRolePreviewAction}
-      actualRole={(me as any).actualRole || 'owner'}
+      switchRolePreview={isOwner ? switchRolePreviewAction : undefined}
+      actualRole={actualRole}
     >
       {children}
     </AppShell>
