@@ -104,26 +104,3 @@ export async function changeMyPassword(fd: FormData) {
   (await cookies()).delete(TOKEN_COOKIE);
   redirect('/login?ok=' + encodeURIComponent('Password changed. Sign in again with your new password.'));
 }
-
-export async function switchRolePreviewAction(targetRole: string) {
-  const cookieStore = await cookies();
-  let actualRole: string | undefined;
-  try {
-    const me = await api<{ role: string }>('/auth/me');
-    actualRole = me?.role;
-  } catch {
-    actualRole = undefined;
-  }
-
-  if (actualRole !== 'owner' || !targetRole || targetRole === 'reset' || targetRole === 'owner') {
-    cookieStore.delete('erp_role_preview');
-  } else if (['manager', 'frontdesk', 'housekeeping'].includes(targetRole)) {
-    cookieStore.set('erp_role_preview', targetRole, {
-      path: '/',
-      httpOnly: false,
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 4,
-    });
-  }
-  revalidatePath('/', 'layout');
-}

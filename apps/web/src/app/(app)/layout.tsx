@@ -3,7 +3,7 @@ import { FEATURES } from '@erp/shared';
 import { AppShell } from '@/components/app-shell';
 import type { NavItem } from '@/components/nav';
 import { getEntitlements, getMe } from '@/lib/api';
-import { createProperty, logout, selectProperty, switchRolePreviewAction } from '../login/actions';
+import { createProperty, logout, selectProperty } from '../login/actions';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let me: Awaited<ReturnType<typeof getMe>>;
@@ -83,9 +83,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return { ...navItem, href: `/upgrade?feature=${encodeURIComponent(item.feature)}`, locked: true };
   });
 
-  const actualRole = (me as any).actualRole || me.role;
-  const isOwner = actualRole === 'owner';
-
   return (
     <AppShell
       property={me.property}
@@ -98,8 +95,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       selectProperty={selectProperty}
       createProperty={createProperty}
       logout={logout}
-      switchRolePreview={isOwner ? switchRolePreviewAction : undefined}
-      actualRole={actualRole}
     >
       {children}
     </AppShell>

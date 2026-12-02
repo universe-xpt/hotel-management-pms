@@ -214,133 +214,60 @@ export class AiService {
 
   constructor(private readonly db: DbService) {}
 
+  private static readonly TIMEFRAME_RULES: Array<{
+    terms: string[];
+    spec: Omit<TimeFrameSpec, 'isExplicit'>;
+  }> = [
+    {
+      terms: ['yesterday'],
+      spec: { key: 'yesterday', label: 'Yesterday', startSql: "current_date - interval '1 day'", endSql: 'current_date', isPast: true, isFuture: false },
+    },
+    {
+      terms: ['tomorrow'],
+      spec: { key: 'tomorrow', label: 'Tomorrow', startSql: "current_date + interval '1 day'", endSql: "current_date + interval '2 days'", isPast: false, isFuture: true },
+    },
+    {
+      terms: ['last week', 'past week', 'prev week', 'previous week'],
+      spec: { key: 'last_week', label: 'Last Week', startSql: "date_trunc('week', current_date - interval '7 days')", endSql: "date_trunc('week', current_date)", isPast: true, isFuture: false },
+    },
+    {
+      terms: ['this week', 'current week'],
+      spec: { key: 'this_week', label: 'This Week', startSql: "date_trunc('week', current_date)", endSql: "current_date + interval '1 day'", isPast: false, isFuture: false },
+    },
+    {
+      terms: ['last month', 'past month', 'previous month'],
+      spec: { key: 'last_month', label: 'Last Month', startSql: "date_trunc('month', current_date - interval '1 month')", endSql: "date_trunc('month', current_date)", isPast: true, isFuture: false },
+    },
+    {
+      terms: ['this month', 'current month', 'mtd', 'month to date'],
+      spec: { key: 'this_month', label: 'This Month', startSql: "date_trunc('month', current_date)", endSql: "current_date + interval '1 day'", isPast: false, isFuture: false },
+    },
+    {
+      terms: ['last 7 days', 'past 7 days', '7 days'],
+      spec: { key: 'last_7_days', label: 'Last 7 Days', startSql: "current_date - interval '7 days'", endSql: "current_date + interval '1 day'", isPast: true, isFuture: false },
+    },
+    {
+      terms: ['last 30 days', 'past 30 days', '30 days'],
+      spec: { key: 'last_30_days', label: 'Last 30 Days', startSql: "current_date - interval '30 days'", endSql: "current_date + interval '1 day'", isPast: true, isFuture: false },
+    },
+    {
+      terms: ['this year', 'current year', 'ytd', 'year to date', 'annual'],
+      spec: { key: 'this_year', label: 'This Year (YTD)', startSql: "date_trunc('year', current_date)", endSql: "current_date + interval '1 day'", isPast: false, isFuture: false },
+    },
+    {
+      terms: ['last year', 'previous year'],
+      spec: { key: 'last_year', label: 'Last Year', startSql: "date_trunc('year', current_date - interval '1 year')", endSql: "date_trunc('year', current_date)", isPast: true, isFuture: false },
+    },
+  ];
+
   /**
    * Intelligently parses timeframe expressions from user natural-language queries.
    */
   parseTimeFrame(query: string): TimeFrameSpec {
     const q = query.toLowerCase();
+    const matched = AiService.TIMEFRAME_RULES.find((rule) => rule.terms.some((t) => q.includes(t)));
+    if (matched) return { ...matched.spec, isExplicit: true };
 
-    if (q.includes('yesterday')) {
-      return {
-        key: 'yesterday',
-        label: 'Yesterday',
-        startSql: "current_date - interval '1 day'",
-        endSql: 'current_date',
-        isPast: true,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('tomorrow')) {
-      return {
-        key: 'tomorrow',
-        label: 'Tomorrow',
-        startSql: "current_date + interval '1 day'",
-        endSql: "current_date + interval '2 days'",
-        isPast: false,
-        isFuture: true,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('last week') || q.includes('past week') || q.includes('prev week') || q.includes('previous week')) {
-      return {
-        key: 'last_week',
-        label: 'Last Week',
-        startSql: "date_trunc('week', current_date - interval '7 days')",
-        endSql: "date_trunc('week', current_date)",
-        isPast: true,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('this week') || q.includes('current week')) {
-      return {
-        key: 'this_week',
-        label: 'This Week',
-        startSql: "date_trunc('week', current_date)",
-        endSql: "current_date + interval '1 day'",
-        isPast: false,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('last month') || q.includes('past month') || q.includes('previous month')) {
-      return {
-        key: 'last_month',
-        label: 'Last Month',
-        startSql: "date_trunc('month', current_date - interval '1 month')",
-        endSql: "date_trunc('month', current_date)",
-        isPast: true,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('this month') || q.includes('current month') || q.includes('mtd') || q.includes('month to date')) {
-      return {
-        key: 'this_month',
-        label: 'This Month',
-        startSql: "date_trunc('month', current_date)",
-        endSql: "current_date + interval '1 day'",
-        isPast: false,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('last 7 days') || q.includes('past 7 days') || q.includes('7 days')) {
-      return {
-        key: 'last_7_days',
-        label: 'Last 7 Days',
-        startSql: "current_date - interval '7 days'",
-        endSql: "current_date + interval '1 day'",
-        isPast: true,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('last 30 days') || q.includes('past 30 days') || q.includes('30 days')) {
-      return {
-        key: 'last_30_days',
-        label: 'Last 30 Days',
-        startSql: "current_date - interval '30 days'",
-        endSql: "current_date + interval '1 day'",
-        isPast: true,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('this year') || q.includes('current year') || q.includes('ytd') || q.includes('year to date') || q.includes('annual')) {
-      return {
-        key: 'this_year',
-        label: 'This Year (YTD)',
-        startSql: "date_trunc('year', current_date)",
-        endSql: "current_date + interval '1 day'",
-        isPast: false,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    if (q.includes('last year') || q.includes('previous year')) {
-      return {
-        key: 'last_year',
-        label: 'Last Year',
-        startSql: "date_trunc('year', current_date - interval '1 year')",
-        endSql: "date_trunc('year', current_date)",
-        isPast: true,
-        isFuture: false,
-        isExplicit: true,
-      };
-    }
-
-    // Default: Today
     return {
       key: 'today',
       label: 'Today',
@@ -378,103 +305,85 @@ export class AiService {
         );
       }
 
-      const summaries: PropertyLiveSummary[] = [];
+      return Promise.all(
+        propertiesRes.rows.map(async (prop) => {
+          const propId = prop.id;
+          const tz = prop.timezone || 'Asia/Kolkata';
 
-      for (const prop of propertiesRes.rows) {
-        const propId = prop.id;
+          const [roomsRes, resStatsRes, revenueRes, balanceRes] = await Promise.all([
+            c.query(
+              `select
+                 count(*) as total,
+                 count(*) filter (where status in ('available', 'ready')) as ready,
+                 count(*) filter (where status in ('cleaning', 'dirty')) as dirty,
+                 count(*) filter (where status = 'occupied') as occupied,
+                 count(*) filter (where status = 'maintenance') as maintenance,
+                 count(*) filter (where status = 'out_of_order') as out_of_order
+               from rooms
+               where tenant_id = $1 and property_id = $2`,
+              [user.tenantId, propId],
+            ),
+            c.query(
+              `select
+                 count(*) filter (where status = 'checked_in') as occupied,
+                 count(*) filter (where status in ('reserved', 'checked_in')) as active,
+                 count(*) filter (where check_in = (now() at time zone $3)::date) as arrivals_today,
+                 count(*) filter (where check_out = (now() at time zone $3)::date) as departures_today
+               from reservations
+               where tenant_id = $1 and property_id = $2`,
+              [user.tenantId, propId, tz],
+            ),
+            c.query(
+              `select
+                 coalesce(sum(amount) filter (where created_at >= current_date and status = 'captured'), 0) as today_income,
+                 coalesce(sum(amount) filter (where created_at >= date_trunc('month', current_date) and status = 'captured'), 0) as month_income
+               from folio_payments
+               where tenant_id = $1 and property_id = $2`,
+              [user.tenantId, propId],
+            ),
+            c.query(
+              `select
+                 coalesce(sum(i.line_total), 0) - coalesce((
+                   select coalesce(sum(p.amount), 0)
+                   from folio_payments p
+                   where p.tenant_id = $1 and p.property_id = $2 and p.status = 'captured'
+                 ), 0) as pending_balance
+               from folio_items i
+               where i.tenant_id = $1 and i.property_id = $2`,
+              [user.tenantId, propId],
+            ),
+          ]);
 
-        // Query rooms breakdown (matching shared ROOM_STATUSES: available, cleaning, occupied, maintenance)
-        const roomsRes = await c.query(
-          `select
-             count(*) as total,
-             count(*) filter (where status in ('available', 'ready')) as ready,
-             count(*) filter (where status in ('cleaning', 'dirty')) as dirty,
-             count(*) filter (where status = 'occupied') as occupied,
-             count(*) filter (where status = 'maintenance') as maintenance,
-             count(*) filter (where status = 'out_of_order') as out_of_order
-           from rooms
-           where tenant_id = $1 and property_id = $2`,
-          [user.tenantId, propId],
-        );
-        const roomCounts = roomsRes.rows[0] || {};
-        const totalRooms = parseInt(roomCounts.total || '0', 10);
-        const readyRooms = parseInt(roomCounts.ready || '0', 10);
-        const dirtyRooms = parseInt(roomCounts.dirty || '0', 10);
-        const maintenanceRooms = parseInt(roomCounts.maintenance || '0', 10);
-        const outOfOrderRooms = parseInt(roomCounts.out_of_order || '0', 10);
-        const roomsOccupied = parseInt(roomCounts.occupied || '0', 10);
+          const roomCounts = roomsRes.rows[0] || {};
+          const resStats = resStatsRes.rows[0] || {};
+          const rev = revenueRes.rows[0] || {};
+          const totalRooms = parseInt(roomCounts.total || '0', 10);
+          const occupiedRooms = Math.max(parseInt(roomCounts.occupied || '0', 10), parseInt(resStats.occupied || '0', 10));
 
-        // Query active reservations & occupancy in property's timezone
-        const tz = prop.timezone || 'Asia/Kolkata';
-        const resStatsRes = await c.query(
-          `select
-             count(*) filter (where status = 'checked_in') as occupied,
-             count(*) filter (where status in ('reserved', 'checked_in')) as active,
-             count(*) filter (where check_in = (now() at time zone $3)::date) as arrivals_today,
-             count(*) filter (where check_out = (now() at time zone $3)::date) as departures_today
-           from reservations
-           where tenant_id = $1 and property_id = $2`,
-          [user.tenantId, propId, tz],
-        );
-        const resStats = resStatsRes.rows[0] || {};
-        const occupiedRooms = Math.max(roomsOccupied, parseInt(resStats.occupied || '0', 10));
-        const activeBookings = parseInt(resStats.active || '0', 10);
-        const todayArrivals = parseInt(resStats.arrivals_today || '0', 10);
-        const todayDepartures = parseInt(resStats.departures_today || '0', 10);
-        const occupancyPercent = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
-
-        // Query revenues (today & month-to-date)
-        const revenueRes = await c.query(
-          `select
-             coalesce(sum(amount) filter (where created_at >= current_date and status = 'captured'), 0) as today_income,
-             coalesce(sum(amount) filter (where created_at >= date_trunc('month', current_date) and status = 'captured'), 0) as month_income
-           from folio_payments
-           where tenant_id = $1 and property_id = $2`,
-          [user.tenantId, propId],
-        );
-        const rev = revenueRes.rows[0] || {};
-        const todayIncome = parseFloat(rev.today_income || '0');
-        const monthIncome = parseFloat(rev.month_income || '0');
-
-        // Query pending folio balances
-        const balanceRes = await c.query(
-          `select
-             coalesce(sum(i.line_total), 0) - coalesce((
-               select coalesce(sum(p.amount), 0)
-               from folio_payments p
-               where p.tenant_id = $1 and p.property_id = $2 and p.status = 'captured'
-             ), 0) as pending_balance
-           from folio_items i
-           where i.tenant_id = $1 and i.property_id = $2`,
-          [user.tenantId, propId],
-        );
-        const unsettledFolioBalance = Math.max(0, parseFloat(balanceRes.rows[0]?.pending_balance || '0'));
-
-        summaries.push({
-          id: propId,
-          name: prop.name,
-          currency: prop.currency || 'INR',
-          timezone: prop.timezone || 'Asia/Kolkata',
-          isCurrent: propId === user.propertyId,
-          totalRooms,
-          occupiedRooms,
-          occupancyPercent,
-          todayIncome,
-          monthIncome,
-          activeBookings,
-          todayArrivals,
-          todayDepartures,
-          unsettledFolioBalance,
-          roomBreakdown: {
-            ready: readyRooms,
-            dirty: dirtyRooms,
-            maintenance: maintenanceRooms,
-            outOfOrder: outOfOrderRooms,
-          },
-        });
-      }
-
-      return summaries;
+          return {
+            id: propId,
+            name: prop.name,
+            currency: prop.currency || 'INR',
+            timezone: tz,
+            isCurrent: propId === user.propertyId,
+            totalRooms,
+            occupiedRooms,
+            occupancyPercent: totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0,
+            todayIncome: parseFloat(rev.today_income || '0'),
+            monthIncome: parseFloat(rev.month_income || '0'),
+            activeBookings: parseInt(resStats.active || '0', 10),
+            todayArrivals: parseInt(resStats.arrivals_today || '0', 10),
+            todayDepartures: parseInt(resStats.departures_today || '0', 10),
+            unsettledFolioBalance: Math.max(0, parseFloat(balanceRes.rows[0]?.pending_balance || '0')),
+            roomBreakdown: {
+              ready: parseInt(roomCounts.ready || '0', 10),
+              dirty: parseInt(roomCounts.dirty || '0', 10),
+              maintenance: parseInt(roomCounts.maintenance || '0', 10),
+              outOfOrder: parseInt(roomCounts.out_of_order || '0', 10),
+            },
+          };
+        }),
+      );
     });
   }
 
@@ -561,6 +470,39 @@ export class AiService {
       .slice(0, 6);
   }
 
+  private queryGuestsWithLatestStay(
+    c: { query: (sql: string, params?: any[]) => Promise<{ rows: any[] }> },
+    tenantId: string,
+    searchPatterns: string[],
+    limit: number,
+  ) {
+    const hasSearch = searchPatterns.length > 0;
+    const params = hasSearch ? [tenantId, searchPatterns, limit] : [tenantId, limit];
+    const searchClause = hasSearch
+      ? `and (p.full_name ilike any($2::text[]) or coalesce(p.phone, '') ilike any($2::text[]) or coalesce(p.email, '') ilike any($2::text[]))`
+      : '';
+    const limitParam = hasSearch ? '$3' : '$2';
+
+    return c.query(
+      `select p.full_name, p.phone, p.email, g.vip, g.nationality,
+              latest.status as stay_status, latest.check_in, latest.check_out, latest.room_number
+       from guests g
+       join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+       left join lateral (
+         select res.status, res.check_in, res.check_out, r.number as room_number
+         from reservations res
+         left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
+         where res.tenant_id = g.tenant_id and res.guest_id = g.id
+         order by res.created_at desc
+         limit 1
+       ) latest on true
+       where g.tenant_id = $1 ${searchClause}
+       order by g.vip desc, g.created_at desc
+       limit ${limitParam}`,
+      params,
+    );
+  }
+
   private async fetchFullDatabaseContext(
     user: AuthUser,
     targetProp: PropertyLiveSummary,
@@ -581,43 +523,9 @@ export class AiService {
              order by r.floor asc, r.number asc`,
             [user.tenantId, targetProp.id],
           ),
-          c.query(
-            `select p.full_name, p.phone, p.email, g.vip, g.nationality,
-                    latest.status as stay_status, latest.check_in, latest.check_out, latest.room_number
-             from guests g
-             join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
-             left join lateral (
-               select res.status, res.check_in, res.check_out, r.number as room_number
-               from reservations res
-               left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
-               where res.tenant_id = g.tenant_id and res.guest_id = g.id
-               order by res.created_at desc
-               limit 1
-             ) latest on true
-             where g.tenant_id = $1
-             order by g.vip desc, g.created_at desc
-             limit 100`,
-            [user.tenantId],
-          ),
+          this.queryGuestsWithLatestStay(c, user.tenantId, [], 100),
           searchPatterns.length > 0
-            ? c.query(
-                `select p.full_name, p.phone, p.email, g.vip, g.nationality,
-                        latest.status as stay_status, latest.check_in, latest.check_out, latest.room_number
-                 from guests g
-                 join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
-                 left join lateral (
-                   select res.status, res.check_in, res.check_out, r.number as room_number
-                   from reservations res
-                   left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
-                   where res.tenant_id = g.tenant_id and res.guest_id = g.id
-                   order by res.created_at desc
-                   limit 1
-                 ) latest on true
-                 where g.tenant_id = $1
-                   and (p.full_name ilike any($2::text[]) or coalesce(p.phone, '') ilike any($2::text[]) or coalesce(p.email, '') ilike any($2::text[]))
-                 limit 20`,
-                [user.tenantId, searchPatterns],
-              )
+            ? this.queryGuestsWithLatestStay(c, user.tenantId, searchPatterns, 20)
             : Promise.resolve({ rows: [] as any[] }),
           c.query(
             `select res.status, res.check_in, res.check_out, res.booking_source, res.total_amount,
@@ -962,11 +870,21 @@ export class AiService {
 
     const hasLlm = resolveLlmConfig() !== null;
     if (hasLlm) {
+      const needsTimeframeSql =
+        !smallTalk &&
+        (this.parseTimeFrame(message).isExplicit ||
+          lower.includes('compare') ||
+          lower.includes('all hotels') ||
+          lower.includes('across hotels') ||
+          /\b\d{3,4}\b/.test(lower));
+
       const [fullDbContext, ruleResult] = smallTalk
         ? ['', null]
         : await Promise.all([
             this.fetchFullDatabaseContext(user, targetProp, message, cur),
-            this.executeRuleBasedQuery(user, message, properties, ragSnippets, targetProp, mentionedProp, cur),
+            needsTimeframeSql
+              ? this.executeRuleBasedQuery(user, message, properties, ragSnippets, targetProp, mentionedProp, cur)
+              : Promise.resolve(null),
           ]);
 
       const systemPrompt = this.buildLlmSystemPrompt(
@@ -1013,106 +931,27 @@ export class AiService {
   ): Promise<{ answer: string; relatedProperties?: PropertyLiveSummary[]; ragArticles?: string[] }> {
     const tf = this.parseTimeFrame(message);
     const lower = message.toLowerCase();
+    const hasAny = (keywords: string[]) => keywords.some((k) => lower.includes(k));
 
     // Intent Classifiers
-    const isRevenueQuery =
-      lower.includes('income') || lower.includes('revenue') || lower.includes('money') ||
-      lower.includes('sales') || lower.includes('collection') || lower.includes('collections') ||
-      lower.includes('payment') || lower.includes('payments') || lower.includes('earn') || lower.includes('earned') ||
-      lower.includes('turnover') || lower.includes('billing') ||
-      lower.includes('upi') || lower.includes('cash') || lower.includes('card') || lower.includes('adr') || lower.includes('revpar');
-
-    const isReservationQuery =
-      lower.includes('reservation') || lower.includes('reservations') ||
-      lower.includes('booking') || lower.includes('bookings') ||
-      lower.includes('arrival') || lower.includes('arrivals') ||
-      lower.includes('departure') || lower.includes('departures') ||
-      lower.includes('check-in') || lower.includes('checkin') || lower.includes('check in') ||
-      lower.includes('check-out') || lower.includes('checkout') || lower.includes('check out') ||
-      lower.includes('stay') || lower.includes('stays') || lower.includes('ota');
-
-    const isRoomQuery =
-      lower.includes('room') || lower.includes('occupancy') || lower.includes('vacant') ||
-      lower.includes('occupied') || lower.includes('tariff') || lower.includes('rates') ||
-      lower.includes('deluxe') || lower.includes('suite') || lower.includes('standard');
-
-    const isGuestQuery =
-      lower.includes('guest') || lower.includes('vip') || lower.includes('birthday') ||
-      lower.includes('birthdays') || lower.includes('bday') || lower.includes('phone') ||
-      lower.includes('contact') || lower.includes('nationality');
-
-    const isHousekeepingQuery =
-      lower.includes('clean') || lower.includes('cleaning') || lower.includes('dirty') ||
-      lower.includes('housekeeping') || lower.includes('maintenance') || lower.includes('repair');
-
-    const isRestaurantQuery =
-      lower.includes('restaurant') || lower.includes('food') || lower.includes('dining') ||
-      lower.includes('kot') || lower.includes('kitchen') || lower.includes('table') || lower.includes('order');
-
-    const isStaffQuery =
-      lower.includes('staff') || lower.includes('team') || lower.includes('employee') ||
-      lower.includes('manager') || lower.includes('receptionist') || lower.includes('who works');
-
-    const isHotelInfoQuery =
-      lower.includes('gstin') || lower.includes('address') || lower.includes('policy') ||
-      lower.includes('check-in time') || lower.includes('checkout time') || lower.includes('upi id');
-
-    const isCompareQuery =
-      lower.includes('compare') || lower.includes('all hotels') || lower.includes('both hotels') ||
-      lower.includes('across hotels') || lower.includes('portfolio') || lower.includes('branches') ||
-      (properties.length > 1 && lower.includes('which hotel'));
-
-    const isStockQuery =
-      lower.includes('stock') || lower.includes('inventory') || lower.includes('raw material') ||
-      lower.includes('materials') || lower.includes('supplies') || lower.includes('linen') ||
-      lower.includes('amenities') || lower.includes('toiletries') || lower.includes('soap') ||
-      lower.includes('shampoo') || lower.includes('reorder') || lower.includes('out of stock') ||
-      lower.includes('low stock') || lower.includes('restock') || lower.includes('grocery') ||
-      lower.includes('store') || lower.includes('stores') || lower.includes('sku') || lower.includes('skus');
-
-    const isExpenseQuery =
-      lower.includes('expense') || lower.includes('expenses') || lower.includes('petty cash') ||
-      lower.includes('spending') || lower.includes('spent') || lower.includes('payout') ||
-      lower.includes('voucher') || lower.includes('disbursement') || lower.includes('diesel') ||
-      lower.includes('genset') || lower.includes('cost') || lower.includes('costs');
-
-    const isBanquetQuery =
-      lower.includes('banquet') || lower.includes('banquets') || lower.includes('venue') ||
-      lower.includes('venues') || lower.includes('lawn') || lower.includes('boardroom') ||
-      lower.includes('conference') || lower.includes('wedding') || lower.includes('event') ||
-      lower.includes('events') || lower.includes('pax') || lower.includes('catering');
-
-    const isChannelManagerQuery =
-      lower.includes('channel') || lower.includes('channels') || lower.includes('ota') ||
-      lower.includes('otas') || lower.includes('makemytrip') || lower.includes('mmt') ||
-      lower.includes('booking.com') || lower.includes('agoda') || lower.includes('expedia') ||
-      lower.includes('airbnb') || lower.includes('sync') || lower.includes('rates push');
-
-    const isCorporateQuery =
-      lower.includes('corporate') || lower.includes('company') || lower.includes('companies') ||
-      lower.includes('city ledger') || lower.includes('credit limit') || lower.includes('credit period') ||
-      lower.includes('b2b');
-
-    const isKeycardQuery =
-      lower.includes('keycard') || lower.includes('keycards') || lower.includes('rfid') ||
-      lower.includes('physical key') || lower.includes('room key') || lower.includes('keys') ||
-      lower.includes('key custody') || lower.includes('encoder') || lower.includes('door lock');
-
-    const isInvoiceQuery =
-      lower.includes('invoice') || lower.includes('invoices') || lower.includes('bill') ||
-      lower.includes('bills') || lower.includes('tax invoice') || lower.includes('b2b invoice') ||
-      lower.includes('einvoice') || lower.includes('e-invoice') || lower.includes('irn');
-
-    const isNightAuditQuery =
-      lower.includes('night audit') || lower.includes('daily closing') ||
-      lower.includes('close day') || lower.includes('rollover') || lower.includes('business date');
-
-    const isDashboardQuery =
-      lower.includes('dashboard') || lower.includes('front desk') || lower.includes('frontdesk') ||
-      lower.includes('live board') || lower.includes('room board') || lower.includes('live room') ||
-      lower.includes('floor') || lower.includes('floors') || lower.includes('overview') ||
-      lower.includes('ready to sell') || lower.includes('due out') || lower.includes('full info') ||
-      lower.includes('overall') || lower.includes('summary of hotel') || lower.includes('all data');
+    const isRevenueQuery = hasAny(['income', 'revenue', 'money', 'sales', 'collection', 'collections', 'payment', 'payments', 'earn', 'earned', 'turnover', 'billing', 'upi', 'cash', 'card', 'adr', 'revpar']);
+    const isReservationQuery = hasAny(['reservation', 'reservations', 'booking', 'bookings', 'arrival', 'arrivals', 'departure', 'departures', 'check-in', 'checkin', 'check in', 'check-out', 'checkout', 'check out', 'stay', 'stays', 'ota']);
+    const isRoomQuery = hasAny(['room', 'occupancy', 'vacant', 'occupied', 'tariff', 'rates', 'deluxe', 'suite', 'standard']);
+    const isGuestQuery = hasAny(['guest', 'vip', 'birthday', 'birthdays', 'bday', 'phone', 'contact', 'nationality']);
+    const isHousekeepingQuery = hasAny(['clean', 'cleaning', 'dirty', 'housekeeping', 'maintenance', 'repair']);
+    const isRestaurantQuery = hasAny(['restaurant', 'food', 'dining', 'kot', 'kitchen', 'table', 'order']);
+    const isStaffQuery = hasAny(['staff', 'team', 'employee', 'manager', 'receptionist', 'who works']);
+    const isHotelInfoQuery = hasAny(['gstin', 'address', 'policy', 'check-in time', 'checkout time', 'upi id']);
+    const isCompareQuery = hasAny(['compare', 'all hotels', 'both hotels', 'across hotels', 'portfolio', 'branches']) || (properties.length > 1 && lower.includes('which hotel'));
+    const isStockQuery = hasAny(['stock', 'inventory', 'raw material', 'materials', 'supplies', 'linen', 'amenities', 'toiletries', 'soap', 'shampoo', 'reorder', 'out of stock', 'low stock', 'restock', 'grocery', 'store', 'stores', 'sku', 'skus']);
+    const isExpenseQuery = hasAny(['expense', 'expenses', 'petty cash', 'spending', 'spent', 'payout', 'voucher', 'disbursement', 'diesel', 'genset', 'cost', 'costs']);
+    const isBanquetQuery = hasAny(['banquet', 'banquets', 'venue', 'venues', 'lawn', 'boardroom', 'conference', 'wedding', 'event', 'events', 'pax', 'catering']);
+    const isChannelManagerQuery = hasAny(['channel', 'channels', 'ota', 'otas', 'makemytrip', 'mmt', 'booking.com', 'agoda', 'expedia', 'airbnb', 'sync', 'rates push']);
+    const isCorporateQuery = hasAny(['corporate', 'company', 'companies', 'city ledger', 'credit limit', 'credit period', 'b2b']);
+    const isKeycardQuery = hasAny(['keycard', 'keycards', 'rfid', 'physical key', 'room key', 'keys', 'key custody', 'encoder', 'door lock']);
+    const isInvoiceQuery = hasAny(['invoice', 'invoices', 'bill', 'bills', 'tax invoice', 'b2b invoice', 'einvoice', 'e-invoice', 'irn']);
+    const isNightAuditQuery = hasAny(['night audit', 'daily closing', 'close day', 'rollover', 'business date']);
+    const isDashboardQuery = hasAny(['dashboard', 'front desk', 'frontdesk', 'live board', 'room board', 'live room', 'floor', 'floors', 'overview', 'ready to sell', 'due out', 'full info', 'overall', 'summary of hotel', 'all data']);
 
     // Execute deep SQL queries within database tenant context
     return this.db.withTenant(user.tenantId, null, async (c) => {
@@ -1520,25 +1359,7 @@ export class AiService {
 
         const searchTerms = this.extractSearchTerms(message);
         const searchPatterns = searchTerms.map((t) => `%${t}%`);
-        const guestListRes = await c.query(
-          `select p.full_name, p.phone, p.email, g.vip,
-                  latest.status as stay_status, latest.room_number
-           from guests g
-           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
-           left join lateral (
-             select res.status, r.number as room_number
-             from reservations res
-             left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
-             where res.tenant_id = g.tenant_id and res.guest_id = g.id
-             order by res.created_at desc
-             limit 1
-           ) latest on true
-           where g.tenant_id = $1
-             ${searchPatterns.length > 0 ? `and (p.full_name ilike any($2::text[]) or coalesce(p.phone, '') ilike any($2::text[]))` : ''}
-           order by g.vip desc, g.created_at desc
-           limit 50`,
-          searchPatterns.length > 0 ? [user.tenantId, searchPatterns] : [user.tenantId],
-        );
+        const guestListRes = await this.queryGuestsWithLatestStay(c, user.tenantId, searchPatterns, 50);
 
         let answer = `### 👤 Guest Directory & CRM (${targetProp.name})\n\n`;
         answer += `- **Total Registered Profiles:** **${gStats.total_guests || 0} guests**\n`;
