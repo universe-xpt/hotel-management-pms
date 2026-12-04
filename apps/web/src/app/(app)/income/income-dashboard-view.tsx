@@ -279,7 +279,7 @@ export function IncomeDashboardView({
       </div>
 
       {/* 3. Executive KPI Cards (USALI Standard) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Gross Revenue */}
         <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs relative overflow-hidden flex flex-col justify-between">
           <div className="min-w-0">
@@ -990,12 +990,12 @@ export function IncomeDashboardView({
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
           {roomTypes.map((rt) => (
-            <div key={rt.roomType} className="rounded-xl border border-border bg-muted/20 p-4 min-w-0">
-              <div className="flex items-center justify-between text-xs font-bold text-foreground gap-2">
+            <div key={rt.roomType} className="rounded-xl border border-border bg-muted/20 p-3 sm:p-4 min-w-0">
+              <div className="flex items-center justify-between text-xs font-bold text-foreground gap-1.5">
                 <span className="truncate">{rt.roomType}</span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] border shadow-2xs font-mono shrink-0">
+                <span className="rounded-full bg-card px-2 py-0.5 text-[10px] border border-border shadow-2xs font-mono shrink-0">
                   {rt.sharePct}%
                 </span>
               </div>

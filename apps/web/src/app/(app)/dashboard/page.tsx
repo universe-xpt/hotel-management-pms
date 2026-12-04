@@ -64,6 +64,7 @@ export default async function Dashboard({
 
       {/* Day 1 Quick Start Checklist */}
       <QuickStartChecklist
+        propertyId={me?.property?.id}
         roomCount={totalRooms}
         hasUpiConfigured={true}
         reservationCount={safeDash.arrivalsToday + occupied}

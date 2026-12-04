@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CustomDropdown } from '@/components/ui';
+import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import {
   createBanquetBookingAction,
   updateBanquetBookingAction,
@@ -124,6 +124,10 @@ export function BanquetClient({
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!eventDate) {
+      setError('Please select an Event Date.');
+      return;
+    }
     setError(null);
     setLoading(true);
 
@@ -212,33 +216,33 @@ export function BanquetClient({
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Configured Venues</span>
-          <p className="mt-2 text-2xl font-black text-foreground">{venues.length} Spaces</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Ballrooms, Lawns &amp; Boardrooms</p>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Configured Venues</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-black text-foreground">{venues.length} Spaces</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Ballrooms, Lawns &amp; Boardrooms</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Total Bookings</span>
-          <p className="mt-2 text-2xl font-black text-indigo-600 dark:text-indigo-400">{bookings.length} Events</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Active &amp; confirmed schedules</p>
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Total Bookings</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-black text-indigo-600 dark:text-indigo-400">{bookings.length} Events</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Active &amp; confirmed schedules</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Advances Collected</span>
-          <p className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Advances Collected</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
             ₹{totalAdvanceCollected.toLocaleString('en-IN')}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Deposited into hotel accounts</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Deposited into hotel accounts</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Pending Event Balance</span>
-          <p className="mt-2 text-2xl font-black text-amber-600 dark:text-amber-400">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Pending Event Balance</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400 truncate">
             ₹{totalBanquetReceivables.toLocaleString('en-IN')}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">To be collected on event day</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">To be collected on event day</p>
         </div>
       </div>
 
@@ -247,7 +251,7 @@ export function BanquetClient({
         <h2 className="text-sm font-bold text-foreground uppercase tracking-wider mb-3">
           Available Venues &amp; Facilities
         </h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
           {venues.map((v) => {
             const meta = VENUE_TYPE_LABELS[v.type] || VENUE_TYPE_LABELS.BANQUET_HALL;
             return (
@@ -325,7 +329,68 @@ export function BanquetClient({
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs text-card-foreground">
-          <div className="overflow-x-auto">
+          {/* Mobile Cards View */}
+          <div className="divide-y divide-border md:hidden">
+            {filteredBookings.map((b) => (
+              <div key={b.id} className="p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-bold text-muted-foreground">{b.bookingNumber}</span>
+                    <p className="font-bold text-sm text-foreground truncate">{b.eventName}</p>
+                    <p className="text-[11px] text-muted-foreground">🏛️ {b.venueName} · {b.paxCount} Pax</p>
+                  </div>
+                  <span
+                    className={`shrink-0 inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      b.status === 'CONFIRMED'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400'
+                        : b.status === 'COMPLETED'
+                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-400'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400'
+                    }`}
+                  >
+                    {b.status}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span>👤 <strong className="text-foreground">{b.clientName}</strong> ({b.clientPhone})</span>
+                  <span>
+                    {new Date(b.eventDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · {b.slot}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-2 text-center border border-border/60">
+                  <div>
+                    <p className="text-[10px] text-muted-foreground">Total</p>
+                    <p className="font-mono font-bold text-foreground">₹{b.totalAmount.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-muted-foreground">Advance</p>
+                    <p className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">₹{b.advancePaid.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-muted-foreground">Balance</p>
+                    <p className="font-mono font-bold text-rose-600 dark:text-rose-400">₹{b.balanceDue.toLocaleString('en-IN')}</p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenFp(b.id)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
+                >
+                  📋 Print BEO
+                </button>
+              </div>
+            ))}
+            {filteredBookings.length === 0 && (
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                No banquet event bookings match your search.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -438,7 +503,7 @@ export function BanquetClient({
             )}
 
             <form onSubmit={handleCreateBooking} className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Select Venue Space *
@@ -472,7 +537,7 @@ export function BanquetClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Host / Client Name *
@@ -515,17 +580,17 @@ export function BanquetClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Event Date *
                   </label>
-                  <input
-                    type="date"
-                    required
+                  <CustomDatePicker
+                    size="sm"
                     value={eventDate}
-                    onChange={(e) => setEventDate(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
+                    onChange={setEventDate}
+                    placeholder="Select event date…"
+                    aria-label="Event Date"
                   />
                 </div>
 
@@ -545,7 +610,7 @@ export function BanquetClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Pax Count *

@@ -5,6 +5,7 @@ import {
   HousekeepingClient,
   type HousekeepingRoom,
   type HousekeepingLog,
+  type HousekeepingAttendant,
   type MinibarItem,
   type LostAndFoundItem,
 } from './housekeeping-client';
@@ -40,6 +41,13 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
     lostAndFound = [];
   }
 
+  let attendants: HousekeepingAttendant[] = [];
+  try {
+    attendants = await api<HousekeepingAttendant[]>('/hotel/housekeeping/attendants');
+  } catch {
+    attendants = [];
+  }
+
   return (
     <>
       <PageHeader
@@ -53,6 +61,7 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
         logs={logs}
         minibarCatalog={minibarCatalog}
         lostAndFound={lostAndFound}
+        attendants={attendants}
         initialTab={tab === 'lost_found' ? 'lost_found' : 'turnaround'}
         readOnly={ent.readOnly}
       />

@@ -67,12 +67,12 @@ export default async function BillingPage({
       />
 
       {/* Reservation Picker Bar */}
-      <section className="mb-6 rounded-xl border border-line bg-surface p-4 shadow-sm">
-        <form method="get" className="flex flex-wrap items-center gap-3">
+      <section className="mb-6 rounded-xl border border-line bg-surface p-3.5 sm:p-4 shadow-sm">
+        <form method="get" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3">
           <label htmlFor="res-selector" className="text-xs font-semibold text-ink shrink-0">
             Select Guest / Room:
           </label>
-          <div className="max-w-md flex-1">
+          <div className="w-full min-w-0 sm:max-w-md sm:flex-1">
             <CustomDropdown
               id="res-selector"
               name="reservationId"
@@ -100,7 +100,7 @@ export default async function BillingPage({
               aria-label="Select Reservation"
             />
           </div>
-          <button type="submit" className={btnCls}>
+          <button type="submit" className={`${btnCls} w-full sm:w-auto`}>
             Open Folio
           </button>
         </form>

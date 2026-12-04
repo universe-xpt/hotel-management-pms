@@ -320,88 +320,88 @@ export function ExpenseClient({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap sm:items-center">
           <Link
             href="/settings?tab=expenses"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer truncate"
           >
-            <span>⚙️ Manage Categories &amp; Vendors</span>
+            <span>⚙️ Categories &amp; Vendors</span>
           </Link>
           <button
             type="button"
             onClick={() => setIsShiftHandoverOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
           >
             <span>🖨️ Shift Handover</span>
           </button>
           <button
             type="button"
             onClick={exportCSV}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
           >
-            <span>📥 CSV</span>
+            <span>📥 Export CSV</span>
           </button>
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer transition-all active:scale-[0.98]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 sm:px-4 text-[11px] sm:text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer transition-all active:scale-[0.98]"
           >
-            <span>+ Log Expense Voucher</span>
+            <span>+ Log Voucher</span>
           </button>
         </div>
       </div>
 
       {/* Cash Drawer Reconciliation Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">Cash Collected Today</span>
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-500/10 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Cash Collected Today</span>
+            <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold">
               📥
             </span>
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400">
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
             ₹{summary.today.totalCashIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">From guest folios &amp; walk-in cash payments</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Guest folios &amp; walk-in cash</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">Cash Payouts Today</span>
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-rose-500/10 text-xs text-rose-600 dark:text-rose-400 font-bold">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Cash Payouts Today</span>
+            <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 font-bold">
               📤
             </span>
           </div>
-          <p className="mt-2 text-2xl font-black text-rose-600 dark:text-rose-400">
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 truncate">
             ₹{summary.today.totalCashOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">{summary.today.voucherCount} expense vouchers paid from drawer</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">{summary.today.voucherCount} vouchers paid</p>
         </div>
 
-        <div className="rounded-2xl border border-primary/25 bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-foreground">Expected Physical Drawer Cash</span>
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs text-primary font-bold">
+        <div className="rounded-2xl border border-primary/25 bg-card p-3 sm:p-4 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] sm:text-xs font-semibold text-foreground truncate">Expected Drawer Cash</span>
+            <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-[11px] sm:text-xs text-primary font-bold">
               💵
             </span>
           </div>
-          <p className="mt-2 text-2xl font-black tracking-tight text-primary">
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black tracking-tight text-primary truncate">
             ₹{summary.today.netDrawerCash.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Cash In minus Cash Payouts</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Cash In minus Payouts</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Approved Vendors &amp; Categories</span>
-          <div className="mt-2 flex items-center justify-between">
-            <div>
-              <p className="text-lg font-bold text-foreground">{vendors.length} Vendors</p>
-              <p className="text-[11px] text-muted-foreground">{categories.length} Categories configured</p>
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Vendors &amp; Categories</span>
+          <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center justify-between gap-1">
+            <div className="min-w-0">
+              <p className="text-base sm:text-lg font-bold text-foreground truncate">{vendors.length} Vendors</p>
+              <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">{categories.length} Categories</p>
             </div>
             <Link
               href="/settings?tab=expenses"
-              className="text-xs font-bold text-primary hover:underline"
+              className="text-[11px] sm:text-xs font-bold text-primary hover:underline shrink-0"
             >
               Configure ›
             </Link>
@@ -411,7 +411,7 @@ export function ExpenseClient({
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border bg-card p-3.5 shadow-xs text-card-foreground">
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <input
             type="text"
             placeholder="Search by voucher #, payee vendor, invoice ref or notes…"
@@ -421,9 +421,9 @@ export function ExpenseClient({
           />
         </div>
 
-        <div className="flex items-center gap-2 min-w-[280px] sm:min-w-[320px]">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[280px]">
           <span className="text-xs font-semibold text-muted-foreground shrink-0">Category:</span>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <CustomDropdown
               size="sm"
               options={categoryFilterOptions}
@@ -434,9 +434,57 @@ export function ExpenseClient({
         </div>
       </div>
 
-      {/* Expenses Table */}
+      {/* Expenses Table / Mobile Cards */}
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs text-card-foreground">
-        <div className="overflow-x-auto">
+        {/* Mobile Cards View */}
+        <div className="divide-y divide-border md:hidden">
+          {filteredExpenses.map((e) => {
+            const meta = getCategoryMeta(e.category);
+            return (
+              <div key={e.id} className="p-3.5 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-foreground">{e.voucherNumber}</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {new Date(e.expenseDate).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-semibold text-foreground">{e.paidTo}</p>
+                    {e.notes && <p className="text-[11px] text-muted-foreground italic">{e.notes}</p>}
+                  </div>
+                  <span className="shrink-0 font-mono text-sm font-black text-foreground">
+                    ₹{e.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${meta.badge}`}>
+                    <span>{meta.icon}</span>
+                    <span>{meta.label}</span>
+                  </span>
+                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                    <span className="rounded bg-muted px-2 py-0.5 font-bold text-foreground">
+                      {e.paymentMode.replace('_', ' ')}
+                    </span>
+                    <span>by {e.loggedBy}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {filteredExpenses.length === 0 && (
+            <div className="py-10 text-center text-xs text-muted-foreground">
+              No petty cash expense vouchers match your search or filters.
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">

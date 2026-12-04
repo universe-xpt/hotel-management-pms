@@ -199,7 +199,7 @@ export function PlatformAdminView({
       />
 
       {/* 2. SaaS Financial & Operational KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-4">
         {/* MRR */}
         <div className="rounded-2xl border border-slate-200/80 bg-[#f4fbf7] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] relative overflow-hidden min-w-0">
           <span className="h-1.5 w-6 rounded-full bg-emerald-500 block mb-2.5" />

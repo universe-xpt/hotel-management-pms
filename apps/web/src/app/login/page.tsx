@@ -9,8 +9,8 @@ export default async function LoginPage({
   const { error, ok } = await searchParams;
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-background px-4 py-8 sm:px-6 lg:py-12">
-      <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-2xl lg:min-h-[640px] lg:grid-cols-[1.05fr_1.1fr]">
+    <main className="grid min-h-dvh place-items-center bg-background px-3 py-4 sm:px-6 sm:py-8 lg:py-12">
+      <div className="grid w-full max-w-xl overflow-hidden rounded-2xl sm:rounded-3xl border border-border bg-card text-card-foreground shadow-2xl lg:max-w-5xl lg:min-h-[640px] lg:grid-cols-[1.05fr_1.1fr]">
         
         {/* Left Timeless Luxury Brand & Architecture Panel */}
         <section className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#080d1a] via-[#0d162b] to-[#050811] p-10 text-white lg:flex xl:p-12">
@@ -99,25 +99,25 @@ export default async function LoginPage({
         </section>
 
         {/* Right Authentication Form */}
-        <section className="flex flex-col justify-center px-6 py-10 sm:px-12 lg:px-14">
+        <section className="flex flex-col justify-center px-4 py-6 sm:px-10 sm:py-10 lg:px-14">
           <div className="w-full max-w-md mx-auto">
-            {/* Mobile Header (Hidden on Large Screens) */}
-            <div className="mb-7 lg:hidden flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-md">
+            {/* Mobile & Tablet Portrait Header (Hidden on Large Screens) */}
+            <div className="mb-5 sm:mb-7 lg:hidden flex items-center gap-3">
+              <span className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-md">
                 <AuraEmblem />
               </span>
               <div>
-                <p className="text-base font-bold text-ink">Aura PMS</p>
-                <p className="text-[10px] uppercase tracking-wider text-muted font-bold">Enterprise Property Management</p>
+                <p className="text-base font-bold text-foreground">Aura PMS</p>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">Enterprise Property Management</p>
               </div>
             </div>
 
             {/* Header Text */}
-            <div className="mb-6">
-              <p className="text-xs font-bold uppercase tracking-[.18em] text-muted-foreground">
+            <div className="mb-5 sm:mb-6">
+              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[.18em] text-muted-foreground">
                 Staff &amp; Management Portal
               </p>
-              <h2 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-foreground">
+              <h2 className="mt-1 sm:mt-1.5 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
                 Sign in to your property
               </h2>
               <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">

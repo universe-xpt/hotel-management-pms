@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 interface ChecklistStep {
@@ -14,17 +14,40 @@ interface ChecklistStep {
 }
 
 export function QuickStartChecklist({
+  propertyId,
   roomCount = 0,
   hasUpiConfigured = false,
   reservationCount = 0,
   kotCount = 0,
 }: {
+  propertyId?: string;
   roomCount?: number;
   hasUpiConfigured?: boolean;
   reservationCount?: number;
   kotCount?: number;
 }) {
+  const storageKey = `erp.quickstart.dismissed:${propertyId || 'default'}`;
   const [isDismissed, setIsDismissed] = useState(false);
+  const [checkedStorage, setCheckedStorage] = useState(false);
+
+  useEffect(() => {
+    try {
+      setIsDismissed(window.localStorage.getItem(storageKey) === 'true');
+    } catch {
+      setIsDismissed(false);
+    } finally {
+      setCheckedStorage(true);
+    }
+  }, [storageKey]);
+
+  const handleDismiss = () => {
+    setIsDismissed(true);
+    try {
+      window.localStorage.setItem(storageKey, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const steps: ChecklistStep[] = [
     {
@@ -66,7 +89,7 @@ export function QuickStartChecklist({
   ];
 
   const completedCount = steps.filter((s) => s.isDone).length;
-  if (isDismissed) return null;
+  if (completedCount === steps.length || !checkedStorage || isDismissed) return null;
 
   return (
     <div className="rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-blue-50/40 dark:border-indigo-900/60 dark:from-slate-900 dark:via-slate-950 dark:to-indigo-950/40 p-5 sm:p-6 shadow-sm">
@@ -87,8 +110,9 @@ export function QuickStartChecklist({
         </div>
 
         <button
-          onClick={() => setIsDismissed(true)}
-          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold p-1"
+          type="button"
+          onClick={handleDismiss}
+          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold p-1 cursor-pointer"
           aria-label="Dismiss checklist"
         >
           ✕

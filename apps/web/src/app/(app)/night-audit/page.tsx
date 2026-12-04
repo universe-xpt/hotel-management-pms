@@ -128,7 +128,7 @@ export default async function NightAuditPage({
         </div>
 
         {/* Audit Readiness Indicators */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 p-5">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4 p-3.5 sm:p-5">
           <StatCard
             label="In-House Rooms"
             value={status.inHouseRooms}
@@ -174,7 +174,36 @@ export default async function NightAuditPage({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <div className="divide-y divide-border md:hidden">
+              {history.map((h) => (
+                <div key={h.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-sm text-foreground">{formatDate(h.businessDate)}</span>
+                    <span className="font-mono font-bold text-primary">{h.occupancyRate}% Occ ({h.roomsOccupied}/{h.roomsTotal})</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-2 text-center border border-border/60">
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">Revenue</p>
+                      <p className="font-mono font-bold text-foreground">{money(h.totalRoomRevenue, currency)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">ADR</p>
+                      <p className="font-mono font-bold text-primary">{money(h.adr, currency)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">RevPAR</p>
+                      <p className="font-mono font-bold text-foreground">{money(h.revpar, currency)}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>GST: {money(h.totalTaxCollected, currency)}</span>
+                    <span>By {h.auditorName ?? 'System Cron'}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[760px] text-left">
               <thead className="border-b border-border bg-muted/40 font-black uppercase tracking-wider text-muted-foreground text-xs">
                 <tr>
@@ -204,6 +233,7 @@ export default async function NightAuditPage({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
     </>

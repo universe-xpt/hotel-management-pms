@@ -150,7 +150,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
           }
           setIsSubmitting(true);
         }}
-        className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-10 shadow-sm space-y-8"
+        className="rounded-2xl sm:rounded-3xl border border-border bg-card text-card-foreground p-4 sm:p-8 shadow-sm space-y-6 sm:space-y-8"
       >
         {/* Hidden inputs to preserve all state across wizard steps */}
         <input type="hidden" name="name" value={name} />

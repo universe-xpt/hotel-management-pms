@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { btnCls, btnGhostCls, EmptyState, inputCls } from '@/components/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { btnCls, btnGhostCls, CustomDatePicker, EmptyState, inputCls } from '@/components/ui';
 import { CustomDropdown } from '@/components/dropdown';
 import { FormSubmit } from '@/components/form-submit';
 import { updateGuest, uploadGuestDocuments } from './actions';
@@ -92,6 +92,12 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
     Record<string, 'aadhaar_masked' | 'passport' | 'driving_license' | 'voter_id' | 'other'>
   >({});
   const [extractedDobs, setExtractedDobs] = useState<Record<string, string>>({});
+  const [maxDob, setMaxDob] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const t = new Date();
+    setMaxDob(`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`);
+  }, []);
   const [viewingDoc, setViewingDoc] = useState<{
     guestId: string;
     guestName: string;
@@ -164,7 +170,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
               .toUpperCase() || 'G';
 
             return (
-              <details key={guest.id} className="group min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+              <details key={guest.id} className="group min-w-0 rounded-xl border border-line bg-surface shadow-sm">
                 <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-lagoon-dark" aria-hidden>
                     {initials}
@@ -507,16 +513,19 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                         />
                       </div>
 
-                      <label className="text-xs font-semibold text-foreground">
-                        Date of birth (DOB)
-                        <input
+                      <div>
+                        <label className="block text-xs font-semibold text-foreground mb-1.5">
+                          Date of birth (DOB)
+                        </label>
+                        <CustomDatePicker
                           key={`dob-${guest.id}-${extractedDobs[guest.id] || 'orig'}`}
                           name="dateOfBirth"
-                          type="date"
                           defaultValue={extractedDobs[guest.id] || guest.dateOfBirth || ''}
-                          className={`${inputCls} mt-1.5`}
+                          max={maxDob}
+                          placeholder="Select DOB…"
+                          aria-label="Date of birth"
                         />
-                      </label>
+                      </div>
 
                       <div className="sm:col-span-2">
                         <IdDocumentInput

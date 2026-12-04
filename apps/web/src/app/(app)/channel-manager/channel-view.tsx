@@ -57,9 +57,9 @@ export function ChannelView({
   const activeChannelsCount = channels.filter((c) => c.isActive).length;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* KPI Overview Bar */}
-      <section aria-label="OTA Performance" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section aria-label="OTA Performance" className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
         <StatCard
           label="Active Connected OTAs"
           value={`${activeChannelsCount} / ${channels.length}`}
@@ -469,7 +469,33 @@ export function ChannelView({
             No sync activity recorded yet. Click <strong>Sync Now</strong> or use the <strong>Simulator</strong> above to generate real-time events.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <div className="divide-y divide-border md:hidden">
+              {logs.map((log) => (
+                <div key={log.id} className="p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold uppercase tracking-wider text-foreground">
+                      {log.channelKey.replace('_', '.')}
+                    </span>
+                    <span
+                      className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider border ${
+                        log.direction === 'inbound'
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                      }`}
+                    >
+                      {log.direction}
+                    </span>
+                  </div>
+                  <p className="text-foreground leading-snug">{log.summary}</p>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="font-mono">{log.eventType}</span>
+                    <span className="font-mono">{formatDeterministicDateTime(log.createdAt, true)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left">
               <thead className="border-b border-border bg-muted/40 uppercase tracking-wider text-xs font-bold text-muted-foreground">
                 <tr>
@@ -518,6 +544,7 @@ export function ChannelView({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
     </div>

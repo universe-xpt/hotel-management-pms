@@ -64,6 +64,7 @@ export function CustomDropdown({
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [opensUpward, setOpensUpward] = useState(direction === 'up');
+  const [autoAlignRight, setAutoAlignRight] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -78,17 +79,25 @@ export function CustomDropdown({
     }
   }, [controlledValue]);
 
-  // Determine direction when opened
+  // Determine direction & horizontal alignment when opened
   useEffect(() => {
     if (isOpen && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
       if (direction === 'up') {
         setOpensUpward(true);
       } else if (direction === 'down') {
         setOpensUpward(false);
       } else {
-        const rect = containerRef.current.getBoundingClientRect();
         const spaceBelow = window.innerHeight - rect.bottom;
         setOpensUpward(spaceBelow < 240 && rect.top > 240);
+      }
+
+      if (align === 'left') {
+        const minPopoverWidth = window.innerWidth < 640 ? Math.min(240, window.innerWidth - 48) : 280;
+        const estimatedWidth = Math.max(rect.width, minPopoverWidth);
+        setAutoAlignRight(rect.left + estimatedWidth > window.innerWidth - 16 && rect.right >= estimatedWidth);
+      } else {
+        setAutoAlignRight(false);
       }
 
       // Initialize active index to currently selected value or first enabled item
@@ -358,10 +367,12 @@ export function CustomDropdown({
           tabIndex={-1}
           aria-label={ariaLabel || placeholder}
           className={`absolute ${
-            align === 'right' ? 'right-0' : 'left-0'
+            align === 'right' || autoAlignRight
+              ? 'right-0 left-auto'
+              : 'left-0 right-auto'
           } ${
             opensUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } z-[100] max-h-72 min-w-full sm:min-w-[280px] w-max max-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-border bg-card p-1.5 shadow-xl text-card-foreground backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-150`}
+          } z-[100] max-h-72 min-w-[max(100%,min(15rem,calc(100vw-3rem)))] w-max max-w-[calc(100vw-2rem)] sm:min-w-[max(100%,280px)] sm:max-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto overflow-x-hidden rounded-2xl border border-border bg-card p-1.5 shadow-xl text-card-foreground backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-150`}
         >
           <div className="flex flex-col gap-0.5" role="presentation">
             {options.map((opt, idx) => {
@@ -382,7 +393,7 @@ export function CustomDropdown({
                   title={opt.label}
                   onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
                   onClick={() => handleSelect(opt.value)}
-                  className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                  className={`group relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-all duration-150 cursor-pointer ${
                     opt.disabled
                       ? 'cursor-not-allowed opacity-40 text-muted-foreground'
                       : isSelected
@@ -392,9 +403,9 @@ export function CustomDropdown({
                       : 'text-foreground hover:bg-muted/60 hover:text-foreground'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
                     {opt.icon && <span className="shrink-0">{opt.icon}</span>}
-                    <span className="whitespace-nowrap font-medium" title={opt.label}>{opt.label}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug sm:whitespace-nowrap font-medium" title={opt.label}>{opt.label}</span>
                     {opt.badge && (
                       <span
                         className={`ml-1 shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${

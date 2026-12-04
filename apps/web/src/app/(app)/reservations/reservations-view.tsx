@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Banner, btnCls, CustomDatePicker, EmptyState, inputCls, PageHeader } from '@/components/ui';
+import { Banner, btnCls, CustomDatePicker, CustomTimePicker, EmptyState, inputCls, PageHeader } from '@/components/ui';
 import { FormSubmit } from '@/components/form-submit';
 import { createReservation } from './actions';
 import { GuestPicker } from './guest-picker';
@@ -238,24 +238,28 @@ export function ReservationsView({
                         aria-label="Check-out date"
                       />
                     </div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Check-in time
-                      <input
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Check-in time
+                      </label>
+                      <CustomTimePicker
                         name="checkInTime"
-                        type="time"
                         defaultValue="12:00"
-                        className={`${inputCls} mt-1.5`}
+                        required
+                        aria-label="Check-in time"
                       />
-                    </label>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Check-out time
-                      <input
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Check-out time
+                      </label>
+                      <CustomTimePicker
                         name="checkOutTime"
-                        type="time"
                         defaultValue="11:00"
-                        className={`${inputCls} mt-1.5`}
+                        required
+                        aria-label="Check-out time"
                       />
-                    </label>
+                    </div>
                   </div>
                   <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/[0.03] p-3.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400 shadow-2xs">
                     The configured room rate is the default. A manual rate replaces it and is multiplied by nights or billable hours. Hourly stays have a two-hour minimum; the first 30 minutes after each completed hour are free. Manual rates require a reason and are audit logged.

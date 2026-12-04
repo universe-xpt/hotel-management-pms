@@ -1916,31 +1916,31 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-2.5 sm:gap-3">
               {filteredTablesList.map((t) => {
                 const isVacant = !t.status || t.status === 'vacant';
                 return (
                   <div
                     key={t.id}
-                    className="rounded-2xl border border-border bg-card p-3.5 shadow-2xs flex flex-col justify-between space-y-2.5 hover:border-slate-300 transition-all"
+                    className="rounded-2xl border border-border bg-card p-3 sm:p-3.5 shadow-2xs flex flex-col justify-between space-y-2.5 hover:border-primary/40 transition-all min-w-0"
                   >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="font-display text-base font-black text-foreground">{t.tableNumber}</p>
-                        <p className="text-[10px] font-bold text-muted-foreground truncate max-w-[90px]">{t.section || 'Main AC Hall'}</p>
+                    <div className="flex items-start justify-between gap-1">
+                      <div className="min-w-0">
+                        <p className="font-display text-base font-black text-foreground truncate">{t.tableNumber}</p>
+                        <p className="text-[10px] font-bold text-muted-foreground truncate">{t.section || 'Main AC Hall'}</p>
                       </div>
                       <span
-                        className={`rounded-full px-2 py-0.2 text-[9px] font-black uppercase tracking-wider ${
+                        className={`shrink-0 rounded-full px-2 py-0.2 text-[9px] font-black uppercase tracking-wider ${
                           isVacant
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                            : 'bg-amber-100 text-amber-900 border border-amber-300'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                            : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30'
                         }`}
                       >
                         {isVacant ? 'Vacant' : 'Occupied'}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                    <div className="flex items-center justify-between pt-2 border-t border-border text-xs">
                       <span className="text-muted-foreground font-medium text-[11px]">👥 {t.capacity} Covers</span>
                       <button
                         type="button"

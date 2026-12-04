@@ -115,35 +115,35 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Corporate Clients</span>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground">{accounts.length} Companies</p>
-          <p className="mt-1 text-xs text-muted-foreground font-normal">Corporate &amp; OTA travel agencies</p>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Corporate Clients</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-black text-foreground">{accounts.length} Companies</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-normal truncate">Corporate &amp; OTA agencies</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Total Credit Extended</span>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Total Credit Extended</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 truncate">
             ₹{totalCreditExtended.toLocaleString('en-IN')}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground font-normal">Total sanctioned credit ceiling</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-normal truncate">Sanctioned credit ceiling</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">City Ledger Outstanding</span>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">City Ledger Outstanding</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-black text-amber-600 dark:text-amber-400 truncate">
             ₹{totalOutstandingBalance.toLocaleString('en-IN')}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground font-normal">Accounts receivable pending collection</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-normal truncate">Pending AR collection</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <span className="text-xs font-semibold text-muted-foreground">Available Headroom</span>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Available Headroom</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 truncate">
             ₹{(totalCreditExtended - totalOutstandingBalance).toLocaleString('en-IN')}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground font-normal">Remaining credit across all clients</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-normal truncate">Remaining credit</p>
         </div>
       </div>
 
@@ -158,9 +158,53 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
         />
       </div>
 
-      {/* Accounts Table */}
+      {/* Accounts Table / Mobile Cards */}
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-border md:hidden">
+          {filtered.map((a) => {
+            const available = a.creditLimit - a.currentBalance;
+            return (
+              <div key={a.id} className="p-3.5 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-foreground truncate">{a.companyName}</p>
+                    <p className="text-[11px] font-mono text-muted-foreground">
+                      GST: {a.gstin || 'Unregistered'}{a.panNumber ? ` · PAN: ${a.panNumber}` : ''}
+                    </p>
+                  </div>
+                  <span className="shrink-0 inline-flex rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">
+                    Active
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span>{a.contactPerson || '—'} {a.contactPhone ? `· ${a.contactPhone}` : ''}</span>
+                  <span className="font-mono font-semibold text-foreground">{a.creditPeriodDays} Days Credit</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-2 text-center border border-border/60">
+                  <div>
+                    <p className="text-[10px] text-muted-foreground">Limit</p>
+                    <p className="font-mono font-bold text-foreground">₹{a.creditLimit.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-muted-foreground">Balance</p>
+                    <p className="font-mono font-black text-rose-600 dark:text-rose-400">₹{a.currentBalance.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-muted-foreground">Available</p>
+                    <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹{available.toLocaleString('en-IN')}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div className="py-10 text-center text-xs text-muted-foreground">
+              No corporate accounts or travel agencies match your search.
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground">

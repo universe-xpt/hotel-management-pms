@@ -55,11 +55,20 @@ export interface LostAndFoundItem {
   claimedAt?: string | null;
 }
 
+export interface HousekeepingAttendant {
+  id: string;
+  fullName: string;
+  role: string;
+  department?: string;
+  shift?: string;
+}
+
 interface HousekeepingClientProps {
   rooms: HousekeepingRoom[];
   logs: HousekeepingLog[];
   minibarCatalog: MinibarItem[];
   lostAndFound?: LostAndFoundItem[];
+  attendants?: HousekeepingAttendant[];
   initialTab?: 'turnaround' | 'audit' | 'lost_found';
   readOnly?: boolean;
 }
@@ -69,6 +78,7 @@ export function HousekeepingClient({
   logs,
   minibarCatalog,
   lostAndFound = [],
+  attendants = [],
   initialTab = 'turnaround',
   readOnly = false,
 }: HousekeepingClientProps) {
@@ -84,6 +94,20 @@ export function HousekeepingClient({
   const [claimItem, setClaimItem] = useState<LostAndFoundItem | null>(null);
   const [selectedMinibarItem, setSelectedMinibarItem] = useState(minibarCatalog[0]?.id || '');
   const [minibarQty, setMinibarQty] = useState(1);
+
+  const attendantDropdownOptions = [
+    ...attendants.map((a) => ({
+      value: a.fullName,
+      label: a.fullName,
+      badge: a.role.replace('_', ' '),
+    })),
+    ...(attendants.some((a) => a.fullName.toLowerCase() === 'floor attendant')
+      ? []
+      : [{ value: 'Floor Attendant', label: 'Floor Attendant', badge: 'Default' }]),
+  ];
+  const defaultAttendantName = attendants[0]?.fullName || 'Floor Attendant';
+  const [selectedFinderName, setSelectedFinderName] = useState<string>(defaultAttendantName);
+  const [selectedMaintAttendant, setSelectedMaintAttendant] = useState<string>(defaultAttendantName);
 
   // Derive unique floors
   const floors = Array.from(new Set(rooms.map((r) => r.floor))).sort((a, b) => a - b);
@@ -109,74 +133,74 @@ export function HousekeepingClient({
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* KPI Shift Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
         <button
           onClick={() => { setStatusFilter('needs_attention'); setActiveTab('turnaround'); }}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             statusFilter === 'needs_attention' && activeTab === 'turnaround'
               ? 'bg-amber-500/10 border-amber-500/40 ring-2 ring-amber-500/20 text-card-foreground'
               : 'bg-card border-border shadow-2xs hover:border-amber-500/30 text-card-foreground'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Needs Clean</span>
-            <span className="text-lg">🧹</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider">Needs Clean</span>
+            <span className="text-base sm:text-lg">🧹</span>
           </div>
-          <div className="mt-2 text-2xl sm:text-3xl font-black text-amber-500">{needsAttentionCount}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">Dirty / In-Turnaround</div>
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-3xl font-black text-amber-500">{needsAttentionCount}</div>
+          <div className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 truncate">Dirty / In-Turnaround</div>
         </button>
 
         <button
           onClick={() => { setStatusFilter('available'); setActiveTab('turnaround'); }}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             statusFilter === 'available' && activeTab === 'turnaround'
               ? 'bg-emerald-500/10 border-emerald-500/40 ring-2 ring-emerald-500/20 text-card-foreground'
               : 'bg-card border-border shadow-2xs hover:border-emerald-500/30 text-card-foreground'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Clean & Ready</span>
-            <span className="text-lg">✨</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider">Clean &amp; Ready</span>
+            <span className="text-base sm:text-lg">✨</span>
           </div>
-          <div className="mt-2 text-2xl sm:text-3xl font-black text-emerald-500">{availableCount}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">Inspected For Check-In</div>
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-3xl font-black text-emerald-500">{availableCount}</div>
+          <div className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 truncate">Inspected For Check-In</div>
         </button>
 
         <button
           onClick={() => { setStatusFilter('occupied'); setActiveTab('turnaround'); }}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             statusFilter === 'occupied' && activeTab === 'turnaround'
               ? 'bg-primary/10 border-primary/40 ring-2 ring-primary/20 text-card-foreground'
               : 'bg-card border-border shadow-2xs hover:border-primary/30 text-card-foreground'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Occupied</span>
-            <span className="text-lg">🛎️</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider">Occupied</span>
+            <span className="text-base sm:text-lg">🛎️</span>
           </div>
-          <div className="mt-2 text-2xl sm:text-3xl font-black text-primary">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-3xl font-black text-primary">
             {occupiedCount}
-            {dndCount > 0 && <span className="ml-2 text-xs font-bold text-rose-500">({dndCount} DND)</span>}
+            {dndCount > 0 && <span className="ml-1.5 text-[10px] sm:text-xs font-bold text-rose-500">({dndCount} DND)</span>}
           </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">Stay-Over In-House</div>
+          <div className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 truncate">Stay-Over In-House</div>
         </button>
 
         <button
           onClick={() => { setStatusFilter('maintenance'); setActiveTab('turnaround'); }}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             statusFilter === 'maintenance' && activeTab === 'turnaround'
               ? 'bg-rose-500/10 border-rose-500/40 ring-2 ring-rose-500/20 text-card-foreground'
               : 'bg-card border-border shadow-2xs hover:border-rose-500/30 text-card-foreground'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Maintenance</span>
-            <span className="text-lg">⚠️</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider">Maintenance</span>
+            <span className="text-base sm:text-lg">⚠️</span>
           </div>
-          <div className="mt-2 text-2xl sm:text-3xl font-black text-rose-500">{maintenanceCount}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">Out of Order / Repair</div>
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-3xl font-black text-rose-500">{maintenanceCount}</div>
+          <div className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 truncate">Out of Order / Repair</div>
         </button>
       </div>
 
@@ -300,7 +324,7 @@ export function HousekeepingClient({
               <p className="text-xs text-muted-foreground mt-1">All selected rooms are up-to-date or match other filters.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
               {filteredRooms.map((room) => {
                 const isCleaning = room.status === 'cleaning';
                 const isAvailable = room.status === 'available';
@@ -310,7 +334,7 @@ export function HousekeepingClient({
                 return (
                   <div
                     key={room.id}
-                    className={`flex flex-col justify-between p-4 rounded-2xl border transition-all ${
+                    className={`flex flex-col justify-between p-3 sm:p-4 rounded-2xl border transition-all min-w-0 ${
                       isCleaning
                         ? 'bg-amber-500/5 border-amber-500/30 ring-1 ring-amber-500/20'
                         : isMaint
@@ -322,25 +346,25 @@ export function HousekeepingClient({
                   >
                     <div>
                       {/* Card Header */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-2xl font-black tracking-tight text-foreground">{room.number}</span>
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border">
+                      <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-lg sm:text-2xl font-black tracking-tight text-foreground">{room.number}</span>
+                            <span className="text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border">
                               Fl. {room.floor}
                             </span>
                             {room.dndStatus && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-500 text-white animate-pulse">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-500 text-white animate-pulse">
                                 🔴 DND
                               </span>
                             )}
                           </div>
-                          <p className="text-xs font-medium text-muted-foreground mt-0.5">{room.roomType}</p>
+                          <p className="text-[11px] sm:text-xs font-medium text-muted-foreground mt-0.5 truncate">{room.roomType}</p>
                         </div>
 
                         {/* Status Badge */}
                         <span
-                          className={`text-[11px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg ${
+                          className={`text-[10px] sm:text-[11px] font-black uppercase tracking-wider px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg whitespace-nowrap ${
                             isCleaning
                               ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30'
                               : isAvailable
@@ -362,7 +386,7 @@ export function HousekeepingClient({
                     </div>
 
                     {/* Touch Quick Actions */}
-                    <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <div className="mt-3 sm:mt-4 pt-2.5 sm:pt-3 border-t border-border space-y-2">
                       {isCleaning && !readOnly && (
                         <form action={turnaroundRoomAction}>
                           <input type="hidden" name="roomId" value={room.id} />
@@ -473,64 +497,105 @@ export function HousekeepingClient({
               No lost items reported yet. Tap &ldquo;+ Log Found Item&rdquo; above to record an item.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-muted/40 font-bold text-muted-foreground uppercase text-[11px] tracking-wider">
-                    <th className="py-2.5 px-3">Date Found</th>
-                    <th className="py-2.5 px-3">Room / Loc</th>
-                    <th className="py-2.5 px-3">Item Name</th>
-                    <th className="py-2.5 px-3">Category</th>
-                    <th className="py-2.5 px-3">Locker Storage</th>
-                    <th className="py-2.5 px-3">Finder</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {lostAndFound.map((item) => (
-                    <tr key={item.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="py-2.5 px-3 font-mono text-muted-foreground">
-                        {new Date(item.foundAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                      </td>
-                      <td className="py-2.5 px-3 font-bold text-foreground">Room {item.roomNumber}</td>
-                      <td className="py-2.5 px-3 font-medium text-foreground">
-                        <div>{item.itemName}</div>
-                        {item.description && <div className="text-[11px] text-muted-foreground">{item.description}</div>}
-                      </td>
-                      <td className="py-2.5 px-3 capitalize text-muted-foreground font-medium">{item.category}</td>
-                      <td className="py-2.5 px-3 text-muted-foreground font-medium">{item.storageLocation}</td>
-                      <td className="py-2.5 px-3 text-muted-foreground font-medium">{item.finderName}</td>
-                      <td className="py-2.5 px-3">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            item.status === 'claimed'
-                              ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
-                              : 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
-                          }`}
-                        >
-                          {item.status}
-                        </span>
-                        {item.guestName && (
-                          <div className="text-[10px] text-muted-foreground mt-0.5">Claimed by: {item.guestName}</div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {item.status === 'found' && !readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => setClaimItem(item)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
-                          >
-                            Mark Claimed
-                          </button>
-                        )}
-                      </td>
+            <>
+              <div className="divide-y divide-border md:hidden">
+                {lostAndFound.map((item) => (
+                  <div key={item.id} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground truncate">{item.itemName}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Room {item.roomNumber} · {new Date(item.foundAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          item.status === 'claimed'
+                            ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span>Finder: <strong className="text-foreground">{item.finderName}</strong></span>
+                      <span>Locker: {item.storageLocation}</span>
+                    </div>
+                    {item.guestName && (
+                      <p className="text-[11px] text-muted-foreground">Claimed by: {item.guestName}</p>
+                    )}
+                    {item.status === 'found' && !readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => setClaimItem(item)}
+                        className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
+                      >
+                        Mark Claimed
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/40 font-bold text-muted-foreground uppercase text-[11px] tracking-wider">
+                      <th className="py-2.5 px-3">Date Found</th>
+                      <th className="py-2.5 px-3">Room / Loc</th>
+                      <th className="py-2.5 px-3">Item Name</th>
+                      <th className="py-2.5 px-3">Category</th>
+                      <th className="py-2.5 px-3">Locker Storage</th>
+                      <th className="py-2.5 px-3">Finder</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {lostAndFound.map((item) => (
+                      <tr key={item.id} className="hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                          {new Date(item.foundAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-foreground">Room {item.roomNumber}</td>
+                        <td className="py-2.5 px-3 font-medium text-foreground">
+                          <div>{item.itemName}</div>
+                          {item.description && <div className="text-[11px] text-muted-foreground">{item.description}</div>}
+                        </td>
+                        <td className="py-2.5 px-3 capitalize text-muted-foreground font-medium">{item.category}</td>
+                        <td className="py-2.5 px-3 text-muted-foreground font-medium">{item.storageLocation}</td>
+                        <td className="py-2.5 px-3 text-muted-foreground font-medium">{item.finderName}</td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              item.status === 'claimed'
+                                ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-amber-500/20 text-amber-700 dark:text-amber-400'
+                            }`}
+                          >
+                            {item.status}
+                          </span>
+                          {item.guestName && (
+                            <div className="text-[10px] text-muted-foreground mt-0.5">Claimed by: {item.guestName}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {item.status === 'found' && !readOnly && (
+                            <button
+                              type="button"
+                              onClick={() => setClaimItem(item)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                            >
+                              Mark Claimed
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       ) : (
@@ -607,18 +672,18 @@ export function HousekeepingClient({
 
       {/* Maintenance Issue Modal */}
       {maintenanceRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-card border border-slate-200 dark:border-border rounded-2xl p-6 shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in">
+          <div className="w-full max-w-md bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-6 shadow-2xl animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-border">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                   <span>⚠️</span> Report Maintenance Issue
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Room {maintenanceRoom.number} will be moved to Out-of-Order.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Room {maintenanceRoom.number} will be moved to Out-of-Order.</p>
               </div>
               <button
                 onClick={() => setMaintenanceRoom(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold p-1"
+                className="text-muted-foreground hover:text-foreground text-sm font-bold p-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -630,13 +695,14 @@ export function HousekeepingClient({
 
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">Attendant Name *</label>
-                <input
-                  type="text"
+                <CustomDropdown
                   name="attendantName"
                   required
-                  defaultValue="Floor Attendant"
-                  placeholder="e.g. Ramesh K."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/40 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  value={selectedMaintAttendant}
+                  onChange={setSelectedMaintAttendant}
+                  options={attendantDropdownOptions}
+                  placeholder="Select attendant..."
+                  aria-label="Attendant Name"
                 />
               </div>
 
@@ -826,12 +892,15 @@ export function HousekeepingClient({
 
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">Finder Name *</label>
-                <input
-                  type="text"
+                <CustomDropdown
                   name="finderName"
                   required
-                  defaultValue="Floor Attendant"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/40 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                  direction="up"
+                  value={selectedFinderName}
+                  onChange={setSelectedFinderName}
+                  options={attendantDropdownOptions}
+                  placeholder="Select attendant..."
+                  aria-label="Finder Name"
                 />
               </div>
 

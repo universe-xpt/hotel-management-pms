@@ -1289,22 +1289,22 @@ export function RestaurantPosView({
       {/* ============================================================== */}
       {/* AURA DINE DUAL MODE HEADER                                    */}
       {/* ============================================================== */}
-      <div className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs text-card-foreground sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold text-lg">
+      <div className="flex flex-col gap-3 sm:gap-4 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-xs text-card-foreground xl:flex-row xl:items-center xl:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold text-lg">
               🍽️
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-xl sm:text-2xl font-black text-foreground">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-lg sm:text-2xl font-black text-foreground">
                   Restaurant &amp; Dining
                 </h1>
-                <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider border border-emerald-200 dark:border-emerald-800">
+                <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wider border border-emerald-200 dark:border-emerald-800 shrink-0">
                   Food &amp; Dining
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground font-medium">
+              <p className="text-[11px] sm:text-xs text-muted-foreground font-medium mt-0.5">
                 {operatingMode === 'hotel'
                   ? 'Connected to Hotel · Charge food orders directly to guest room bill, 5% F&B GST'
                   : 'Standalone Restaurant Mode · Dine-in orders, Swiggy/Zomato, and cash/card billing'}
@@ -1314,13 +1314,13 @@ export function RestaurantPosView({
         </div>
 
         {/* Operating Mode Switcher & Outlet Pill */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto">
           {/* Hotel vs Standalone Toggle */}
-          <div className="flex rounded-xl bg-muted/40 p-1 border border-border">
+          <div className="grid grid-cols-2 sm:flex rounded-xl bg-muted/40 p-1 border border-border">
             <button
               type="button"
               onClick={() => setOperatingMode('hotel')}
-              className={`rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-1 text-[11px] sm:text-xs font-bold transition-all cursor-pointer truncate ${
                 operatingMode === 'hotel'
                   ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -1331,7 +1331,7 @@ export function RestaurantPosView({
             <button
               type="button"
               onClick={() => setOperatingMode('standalone')}
-              className={`rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
+              className={`rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-1 text-[11px] sm:text-xs font-bold transition-all cursor-pointer truncate ${
                 operatingMode === 'standalone'
                   ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -1342,8 +1342,8 @@ export function RestaurantPosView({
           </div>
 
           {/* Outlet Selector Dropdown & Outlet Manager */}
-          <div className="flex items-center gap-1.5">
-            <div className="w-56">
+          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+            <div className="flex-1 min-w-[160px] sm:w-56 sm:flex-none">
               <CustomDropdown
                 value={selectedOutletId}
                 onChange={(val) => {
@@ -1409,19 +1409,19 @@ export function RestaurantPosView({
       {/* ============================================================== */}
       {/* NAVIGATION TABS (Tables, POS Counter, Aggregators, KDS, Shift) */}
       {/* ============================================================== */}
-      <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-border text-xs sm:text-sm font-bold" role="tablist" aria-label="Restaurant navigation">
+      <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2 pb-3 border-b border-border text-xs sm:text-sm font-bold" role="tablist" aria-label="Restaurant navigation">
         <button
           type="button"
           onClick={() => setActiveTab('tables')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'tables'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>🪑 Dining Tables</span>
+          <span className="truncate">🪑 Dining Tables</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+            className={`shrink-0 rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] font-black ${
               activeTab === 'tables'
                 ? 'bg-primary-foreground/20 text-primary-foreground'
                 : 'bg-muted/80 border border-border text-foreground'
@@ -1434,15 +1434,15 @@ export function RestaurantPosView({
         <button
           type="button"
           onClick={() => setActiveTab('pos')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'pos'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>🖥️ Take Order (POS)</span>
+          <span className="truncate">🖥️ Take Order (POS)</span>
           {cart.length > 0 && (
-            <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[10px] font-black shadow-xs">
+            <span className="shrink-0 rounded-full bg-amber-500 text-white px-1.5 sm:px-2 py-0.5 text-[10px] font-black shadow-xs">
               {cart.reduce((s, i) => s + i.quantity, 0)}
             </span>
           )}
@@ -1451,20 +1451,20 @@ export function RestaurantPosView({
         <button
           type="button"
           onClick={() => setActiveTab('aggregators')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'aggregators'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>🛵 Online Orders</span>
+          <span className="truncate">🛵 Online Orders</span>
           {incomingAggregatorsCount > 0 ? (
-            <span className="rounded-full bg-rose-600 text-white px-2 py-0.5 text-[10px] font-black animate-pulse shadow-xs">
+            <span className="shrink-0 rounded-full bg-rose-600 text-white px-1.5 sm:px-2 py-0.5 text-[10px] font-black animate-pulse shadow-xs">
               {incomingAggregatorsCount} New
             </span>
           ) : (
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+              className={`shrink-0 rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] font-black ${
                 activeTab === 'aggregators'
                   ? 'bg-primary-foreground/20 text-primary-foreground'
                   : 'bg-muted/80 border border-border text-foreground'
@@ -1478,15 +1478,15 @@ export function RestaurantPosView({
         <button
           type="button"
           onClick={() => setActiveTab('kds')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'kds'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>👨‍🍳 Kitchen Orders Screen</span>
+          <span className="truncate">👨‍🍳 Kitchen Orders</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+            className={`shrink-0 rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] font-black ${
               activeTab === 'kds'
                 ? 'bg-primary-foreground/20 text-primary-foreground'
                 : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
@@ -1499,15 +1499,15 @@ export function RestaurantPosView({
         <button
           type="button"
           onClick={() => setActiveTab('shifts')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'shifts'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>💵 Cashier Shift &amp; Day Summary</span>
+          <span className="truncate">💵 Cashier Shift</span>
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
+            className={`shrink-0 rounded-full px-1.5 sm:px-2.5 py-0.5 text-[10px] font-black uppercase ${
               currentShift
                 ? activeTab === 'shifts'
                   ? 'bg-emerald-400 text-slate-950'
@@ -1524,15 +1524,15 @@ export function RestaurantPosView({
         <button
           type="button"
           onClick={() => setActiveTab('inventory')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'inventory'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>📦 Kitchen Ingredients &amp; Stock</span>
+          <span className="truncate">📦 Kitchen Stock</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+            className={`shrink-0 rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] font-black ${
               activeTab === 'inventory'
                 ? 'bg-primary-foreground/20 text-primary-foreground'
                 : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
@@ -1545,15 +1545,15 @@ export function RestaurantPosView({
         <button
           type="button"
           onClick={() => setActiveTab('settings')}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex min-w-0 items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'settings'
               ? 'bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20'
               : 'bg-card text-foreground border border-border hover:bg-muted/40'
           }`}
         >
-          <span>⚙️ Restaurant Settings</span>
+          <span className="truncate">⚙️ Settings</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+            className={`shrink-0 rounded-full px-1.5 sm:px-2 py-0.5 text-[10px] font-black ${
               activeTab === 'settings'
                 ? 'bg-primary-foreground/20 text-primary-foreground'
                 : 'bg-primary/10 text-primary border border-primary/20'
@@ -1565,9 +1565,9 @@ export function RestaurantPosView({
 
         <Link
           href="/restaurant/captain"
-          className="flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-muted/40 text-foreground px-4 py-2.5 text-xs sm:text-sm font-bold transition-all shadow-2xs"
+          className="flex min-w-0 items-center justify-center sm:justify-start gap-1.5 rounded-xl border border-border bg-card hover:bg-muted/40 text-foreground px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-sm font-bold transition-all shadow-2xs"
         >
-          <span>📱 Captain Handheld Mode</span>
+          <span className="truncate">📱 Captain Mode</span>
         </Link>
       </div>
 
@@ -1575,16 +1575,16 @@ export function RestaurantPosView({
       {/* TAB 1: TABLE FLOOR PLAN (With Sections, Merge & Shift)         */}
       {/* ============================================================== */}
       {activeTab === 'tables' && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Header Row: Floor Zones & Action Buttons */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 sm:gap-3">
             {/* Section Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs sm:text-sm font-bold text-muted-foreground mr-1">Floor Zones:</span>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="text-[11px] sm:text-xs font-bold text-muted-foreground mr-0.5">Floor Zones:</span>
               <button
                 type="button"
                 onClick={() => setSelectedSection('all')}
-                className={`rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                   selectedSection === 'all'
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'bg-card text-muted-foreground border border-border hover:bg-muted/40 hover:text-foreground'
@@ -1597,7 +1597,7 @@ export function RestaurantPosView({
                   key={sec}
                   type="button"
                   onClick={() => setSelectedSection(sec)}
-                  className={`rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  className={`rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                     selectedSection === sec
                       ? 'bg-primary text-primary-foreground shadow-xs'
                       : 'bg-card text-muted-foreground border border-border hover:bg-muted/40 hover:text-foreground'
@@ -1609,17 +1609,17 @@ export function RestaurantPosView({
               <button
                 type="button"
                 onClick={() => setIsManageZonesModalOpen(true)}
-                className="rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                className="rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-bold text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15 transition-all flex items-center gap-1 cursor-pointer shadow-2xs whitespace-nowrap"
                 title="Add or remove custom floor zones"
               >
                 <span>⚙️</span>
-                <span>Manage Floor Zones</span>
+                <span>Manage Zones</span>
               </button>
             </div>
 
             {/* Clean Floor Status & Settings shortcut */}
-            <div className="flex items-center gap-2.5">
-              <div className="hidden sm:flex items-center gap-2 text-xs font-bold text-muted-foreground bg-muted/40 px-3.5 py-2 rounded-xl border border-border">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold text-muted-foreground bg-muted/40 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border border-border whitespace-nowrap">
                 <span className="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
                 <span>{filteredTables.filter((t) => t.status === 'vacant').length} Vacant</span>
                 <span className="text-muted-foreground/40">•</span>
@@ -1632,15 +1632,15 @@ export function RestaurantPosView({
                   setSettingsSubTab('tables');
                   setActiveTab('settings');
                 }}
-                className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-bold text-foreground hover:bg-muted/40 transition-colors shadow-xs cursor-pointer"
+                className="flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-bold text-foreground hover:bg-muted/40 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
               >
-                <span>⚙️ Manage Floor Plan</span>
+                <span>⚙️ Floor Plan</span>
               </button>
               <Link
                 href="/settings?tab=restaurant"
-                className="flex items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/10 px-3.5 py-2 text-xs sm:text-sm font-bold text-primary hover:bg-primary/20 transition-colors shadow-xs cursor-pointer"
+                className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/10 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-bold text-primary hover:bg-primary/20 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
               >
-                <span>⚙️ Manage in Settings Hub &rarr;</span>
+                <span>⚙️ Settings Hub &rarr;</span>
               </Link>
             </div>
           </div>
@@ -1678,7 +1678,7 @@ export function RestaurantPosView({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-4">
               {filteredTables.map((table) => {
                 const isOccupied = table.status === 'occupied';
                 const activeKot = kots.find((k) => k.id === table.activeKotId);
@@ -1686,52 +1686,52 @@ export function RestaurantPosView({
                 return (
                   <div
                     key={table.id}
-                    className={`relative flex flex-col justify-between rounded-2xl border p-4 transition-all shadow-xs ${
+                    className={`relative flex flex-col justify-between rounded-2xl border p-3 sm:p-4 transition-all shadow-xs min-w-0 overflow-hidden ${
                       isOccupied
-                        ? 'border-amber-300 bg-amber-50/40 hover:border-amber-400'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-amber-300/80 bg-amber-50/70 hover:border-amber-400 dark:border-amber-500/35 dark:bg-amber-950/25 dark:hover:border-amber-400/60'
+                        : 'border-border bg-card text-card-foreground hover:border-primary/40'
                     }`}
                   >
                     {/* Top Bar: Table Number & Status Pill */}
                     <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-display text-lg font-black text-slate-950">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-display text-base sm:text-lg font-black text-foreground">
                           {table.tableNumber}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                          className={`rounded-full px-2 py-0.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider shrink-0 ${
                             isOccupied
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-emerald-100 text-emerald-900'
+                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300'
+                              : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300'
                           }`}
                         >
                           {isOccupied ? 'Occupied' : 'Vacant'}
                         </span>
                       </div>
 
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                        <span>{table.capacity} Covers</span>
-                        <span className="text-[10px] font-bold text-slate-400">{table.section}</span>
+                      <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground font-medium">
+                        <span className="whitespace-nowrap shrink-0">{table.capacity} Covers</span>
+                        <span className="text-[10px] font-bold text-muted-foreground/80 truncate min-w-0">{table.section}</span>
                       </div>
 
                       {table.isMerged && (
-                        <span className="mt-1.5 inline-block rounded-md bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[9.5px] font-extrabold">
+                        <span className="mt-1.5 inline-block rounded-md bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300 px-1.5 py-0.5 text-[9.5px] font-extrabold">
                           🔗 Merged Table
                         </span>
                       )}
 
                       {/* Occupied Table Details */}
                       {isOccupied && (
-                        <div className="mt-3 rounded-xl border border-amber-200 bg-white p-2.5 space-y-1 text-xs">
-                          <div className="flex justify-between font-bold text-slate-950">
-                            <span>{table.activeKotNumber || 'KOT'}</span>
-                            <span>₹{Number(table.activeTotalAmount || 0).toFixed(0)}</span>
+                        <div className="mt-2.5 sm:mt-3 rounded-xl border border-amber-200/80 bg-white/90 dark:border-amber-500/30 dark:bg-slate-900/70 p-2 sm:p-2.5 space-y-1 text-xs">
+                          <div className="flex justify-between gap-1 font-bold text-foreground">
+                            <span className="truncate">{table.activeKotNumber || 'KOT'}</span>
+                            <span className="shrink-0 font-mono">₹{Number(table.activeTotalAmount || 0).toFixed(0)}</span>
                           </div>
-                          <p className="text-[11px] text-slate-600 truncate">
+                          <p className="text-[11px] text-muted-foreground truncate">
                             {table.activeGuestName || 'Dine-In Guest'}
                           </p>
                           {table.activeRoundNumber && table.activeRoundNumber > 1 && (
-                            <span className="inline-block rounded bg-amber-100 text-amber-900 px-1.5 py-0.2 text-[9px] font-bold">
+                            <span className="inline-block rounded bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300 px-1.5 py-0.2 text-[9px] font-bold">
                               Round {table.activeRoundNumber}
                             </span>
                           )}
@@ -1740,7 +1740,7 @@ export function RestaurantPosView({
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col gap-1.5">
+                    <div className="mt-3 sm:mt-4 pt-2.5 sm:pt-3 border-t border-border/70 flex flex-col gap-1.5">
                       {isOccupied ? (
                         <>
                           <div className="grid grid-cols-2 gap-1.5">
@@ -1752,7 +1752,7 @@ export function RestaurantPosView({
                                   setActiveTab('pos');
                                 }
                               }}
-                              className="rounded-lg bg-amber-600 px-2 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700 transition-colors cursor-pointer text-center"
+                              className="rounded-lg bg-amber-600 px-1.5 sm:px-2 py-1.5 text-[10px] sm:text-[11px] font-bold text-white hover:bg-amber-700 transition-colors cursor-pointer text-center"
                             >
                               + Round
                             </button>
@@ -1761,30 +1761,30 @@ export function RestaurantPosView({
                               onClick={() => {
                                 if (activeKot) setSettlingKot(activeKot);
                               }}
-                              className="rounded-lg bg-slate-950 px-2 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 transition-colors cursor-pointer text-center"
+                              className="rounded-lg bg-primary px-1.5 sm:px-2 py-1.5 text-[10px] sm:text-[11px] font-bold text-primary-foreground hover:opacity-90 transition-colors cursor-pointer text-center"
                             >
                               Settle &amp; Bill
                             </button>
                           </div>
-                          <div className="grid grid-cols-2 gap-1 text-[10px] text-slate-600 font-bold">
+                          <div className="grid grid-cols-2 gap-1 text-[10px] text-foreground font-bold">
                             <button
                               type="button"
                               onClick={() => setShiftingTable(table)}
-                              className="rounded bg-slate-100 py-1 hover:bg-slate-200 transition-colors cursor-pointer text-center"
+                              className="rounded bg-muted py-1 hover:bg-muted/80 transition-colors cursor-pointer text-center"
                             >
                               Shift ➔
                             </button>
                             <button
                               type="button"
                               onClick={() => setMergingTable(table)}
-                              className="rounded bg-slate-100 py-1 hover:bg-slate-200 transition-colors cursor-pointer text-center"
+                              className="rounded bg-muted py-1 hover:bg-muted/80 transition-colors cursor-pointer text-center"
                             >
                               Merge 🔗
                             </button>
                           </div>
                         </>
                       ) : (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                           <button
                             type="button"
                             onClick={() => {
@@ -1792,7 +1792,7 @@ export function RestaurantPosView({
                               setOrderType('dine_in');
                               setActiveTab('pos');
                             }}
-                            className="flex-1 rounded-lg bg-slate-950 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-slate-800 transition-colors cursor-pointer text-center"
+                            className="flex-1 min-w-0 truncate rounded-lg bg-primary px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 transition-colors cursor-pointer text-center"
                           >
                             + New Order
                           </button>
@@ -1806,7 +1806,7 @@ export function RestaurantPosView({
                               setEditTableSection(table.section);
                               setIsEditTableModalOpen(true);
                             }}
-                            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-950 transition-colors cursor-pointer text-xs"
+                            className="shrink-0 rounded-lg border border-border bg-background/60 p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer text-xs"
                           >
                             ✏️
                           </button>
@@ -1814,7 +1814,7 @@ export function RestaurantPosView({
                             type="button"
                             title="Delete Vacant Table"
                             onClick={() => setTableToDelete(table)}
-                            className="rounded-lg border border-slate-200 p-1.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer text-xs"
+                            className="shrink-0 rounded-lg border border-border bg-background/60 p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-xs"
                           >
                             🗑️
                           </button>
@@ -2532,21 +2532,21 @@ export function RestaurantPosView({
                 return (
                   <div
                     key={ord.id}
-                    className={`rounded-3xl border p-5 shadow-xs flex flex-col justify-between transition-all ${
+                    className={`rounded-3xl border p-4 sm:p-5 shadow-xs flex flex-col justify-between transition-all ${
                       isIncoming
                         ? isSwiggy
-                          ? 'border-orange-300 bg-orange-50/40 ring-2 ring-orange-400'
-                          : 'border-rose-300 bg-rose-50/40 ring-2 ring-rose-400'
+                          ? 'border-orange-300 bg-orange-50/40 dark:border-orange-500/40 dark:bg-orange-950/20 ring-2 ring-orange-400'
+                          : 'border-rose-300 bg-rose-50/40 dark:border-rose-500/40 dark:bg-rose-950/20 ring-2 ring-rose-400'
                         : isAccepted
-                        ? 'border-amber-300 bg-amber-50/20 ring-1 ring-amber-300'
+                        ? 'border-amber-300 bg-amber-50/20 dark:border-amber-500/35 dark:bg-amber-950/20 ring-1 ring-amber-300/60'
                         : isFoodReady
-                        ? 'border-purple-300 bg-purple-50/20'
-                        : 'border-slate-200 bg-white'
+                        ? 'border-purple-300 bg-purple-50/20 dark:border-purple-500/35 dark:bg-purple-950/20'
+                        : 'border-border bg-card text-card-foreground'
                     }`}
                   >
                     <div>
                       {/* Top Bar: Brand, Order ID, and Status */}
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                      <div className="flex items-center justify-between border-b border-border pb-3">
                         <div className="flex items-center gap-2">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase text-white ${
@@ -2555,7 +2555,7 @@ export function RestaurantPosView({
                           >
                             {ord.aggregatorBrand?.toUpperCase()}
                           </span>
-                          <span className="font-mono text-xs font-black text-slate-950">
+                          <span className="font-mono text-xs font-black text-foreground">
                             {ord.aggregatorOrderId || ord.kotNumber}
                           </span>
                         </div>
@@ -2750,25 +2750,25 @@ export function RestaurantPosView({
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <h2 className="font-display text-lg font-black text-slate-950">
+              <h2 className="font-display text-lg font-black text-foreground">
                 Kitchen Display System (KDS)
               </h2>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-muted-foreground font-medium">
                 Live multi-station ticket queue with kitchen routing
               </p>
             </div>
 
             {/* Master KDS Station & Dietary Filter Controls */}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               {/* Dietary Filter */}
-              <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+              <div className="flex rounded-xl bg-muted/50 p-1 border border-border">
                 <button
                   type="button"
                   onClick={() => setKdsDietaryFilter('all')}
                   className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
                     kdsDietaryFilter === 'all'
-                      ? 'bg-slate-950 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-950'
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   All Food
@@ -2779,7 +2779,7 @@ export function RestaurantPosView({
                   className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
                     kdsDietaryFilter === 'veg'
                       ? 'bg-emerald-700 text-white shadow-xs font-black'
-                      : 'text-emerald-800 hover:text-emerald-950'
+                      : 'text-emerald-700 dark:text-emerald-400 hover:text-foreground'
                   }`}
                 >
                   <span>🟢</span> Pure Veg
@@ -2790,7 +2790,7 @@ export function RestaurantPosView({
                   className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
                     kdsDietaryFilter === 'non_veg'
                       ? 'bg-rose-700 text-white shadow-xs font-black'
-                      : 'text-rose-800 hover:text-rose-950'
+                      : 'text-rose-700 dark:text-rose-400 hover:text-foreground'
                   }`}
                 >
                   <span>🔴</span> Non-Veg
@@ -2812,8 +2812,8 @@ export function RestaurantPosView({
                     onClick={() => setKdsStation(st.id as any)}
                     className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition-all ${
                       kdsStation === st.id
-                        ? 'bg-slate-950 text-white shadow-xs'
-                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'bg-card text-foreground border border-border hover:bg-muted/40'
                     }`}
                   >
                     {st.label}
@@ -3037,7 +3037,7 @@ export function RestaurantPosView({
           </div>
 
           {currentShift ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
               <div className="rounded-2xl border border-border bg-card p-4 space-y-1 shadow-xs min-w-0 text-card-foreground">
                 <span className="text-[11px] font-bold text-muted-foreground truncate block">Active Shift:</span>
                 <p className="font-display text-base font-black text-foreground truncate">{currentShift.shiftName}</p>
@@ -3215,19 +3215,19 @@ export function RestaurantPosView({
           {/* SUB-PANEL 0: DINING OUTLETS & RESTAURANTS MASTER */}
           {settingsSubTab === 'outlets' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs text-card-foreground">
                 <div>
-                  <h3 className="font-display text-base font-black text-slate-950">
+                  <h3 className="font-display text-base font-black text-foreground">
                     Dining Outlets &amp; Multi-Restaurant Management
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 font-medium">
+                  <p className="mt-0.5 text-xs text-muted-foreground font-medium">
                     Configure multiple restaurants, bars, rooftop grills, bakeries, or room service kitchens. Each outlet maintains its own tables, kitchen routing, and cashier shifts.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsAddOutletModalOpen(true)}
-                  className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
+                  className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
                 >
                   <span>+ Add Restaurant / Outlet</span>
                 </button>
@@ -3266,33 +3266,33 @@ export function RestaurantPosView({
                   return (
                     <div
                       key={outlet.id}
-                      className={`relative flex flex-col justify-between rounded-3xl border p-5 transition-all shadow-xs ${
+                      className={`relative flex flex-col justify-between rounded-3xl border p-4 sm:p-5 transition-all shadow-xs ${
                         isCurrent
-                          ? 'border-amber-400 bg-amber-50/20 ring-2 ring-amber-400/20'
+                          ? 'border-amber-400 bg-amber-50/40 dark:border-amber-500/40 dark:bg-amber-950/20 ring-2 ring-amber-400/20'
                           : outlet.isActive === false
-                          ? 'border-slate-200 bg-slate-50 opacity-70'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
+                          ? 'border-border bg-muted/40 opacity-70'
+                          : 'border-border bg-card text-card-foreground hover:border-primary/40'
                       }`}
                     >
                       <div>
                         {/* Header Badge */}
                         <div className="flex items-start justify-between gap-3 mb-3">
                           <div className="flex items-center gap-2.5">
-                            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-slate-100 text-xl font-bold">
+                            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-muted text-xl font-bold">
                               {getOutletIcon(outlet.outletType)}
                             </span>
                             <div>
-                              <div className="flex items-center gap-2">
-                                <h4 className="font-display text-sm font-black text-slate-950">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h4 className="font-display text-sm font-black text-foreground">
                                   {outlet.name}
                                 </h4>
                                 {isCurrent && (
-                                  <span className="rounded-full bg-amber-100 text-amber-800 text-[9px] font-black px-2 py-0.5 uppercase tracking-wider">
+                                  <span className="rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 text-[9px] font-black px-2 py-0.5 uppercase tracking-wider">
                                     Active View
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[11px] font-bold text-slate-400">
+                              <span className="text-[11px] font-bold text-muted-foreground">
                                 Code: {outlet.code}
                               </span>
                             </div>
@@ -4429,8 +4429,8 @@ export function RestaurantPosView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="text-xs font-bold text-slate-700">Table Number / ID</label>
                   <input
                     type="text"
@@ -4534,8 +4534,8 @@ export function RestaurantPosView({
             </div>
 
             <form onSubmit={handleUpdateTable} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="text-xs font-bold text-slate-700">Table Number</label>
                   <input
                     type="text"
@@ -4706,8 +4706,8 @@ export function RestaurantPosView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="text-xs font-bold text-slate-700">Price (₹ INR)</label>
                   <input
                     type="number"
@@ -5972,21 +5972,21 @@ export function RestaurantPosView({
 
       {/* ADD RESTAURANT OUTLET MODAL */}
       {isAddOutletModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs animate-in fade-in-50">
-          <div className="relative flex w-full max-w-lg flex-col rounded-3xl bg-white p-6 shadow-2xl text-slate-900 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h3 className="font-display text-base font-black text-slate-950">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-4 backdrop-blur-xs animate-in fade-in-50">
+          <div className="relative flex w-full max-w-lg flex-col rounded-2xl sm:rounded-3xl bg-card text-card-foreground border border-border p-4 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-black text-foreground">
                   🏢 Add Restaurant / Dining Outlet
                 </h3>
-                <p className="text-xs text-slate-500 font-medium">
+                <p className="text-xs text-muted-foreground font-medium">
                   Create a new dining outlet for this hotel. You can add tables to it immediately.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddOutletModalOpen(false)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+                className="shrink-0 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -5994,13 +5994,13 @@ export function RestaurantPosView({
 
             <form onSubmit={handleCreateOutlet} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 mb-1 block">
+                <label className="text-xs font-bold text-foreground mb-1 block">
                   Outlet Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Skyline Rooftop Grill, The Golden Dragon, Poolside Bar"
+                  placeholder="e.g. Skyline Rooftop Grill, Poolside Bar"
                   value={newOutletName}
                   onChange={(e) => {
                     setNewOutletName(e.target.value);
@@ -6013,13 +6013,13 @@ export function RestaurantPosView({
                       if (code) setNewOutletCode(code + '-01');
                     }
                   }}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-slate-950 focus:outline-none"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 mb-1 block">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-foreground mb-1 block">
                     Outlet Short Code
                   </label>
                   <input
@@ -6028,12 +6028,12 @@ export function RestaurantPosView({
                     placeholder="e.g. SRG-01"
                     value={newOutletCode}
                     onChange={(e) => setNewOutletCode(e.target.value.toUpperCase())}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono font-semibold focus:border-slate-950 focus:outline-none"
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-mono font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 mb-1 block">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-foreground mb-1 block">
                     Outlet Type
                   </label>
                   <CustomDropdown
@@ -6054,41 +6054,41 @@ export function RestaurantPosView({
               </div>
 
               {/* Operating Mode */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-                <label className="text-xs font-bold text-slate-800 block">
+              <div className="rounded-2xl border border-border bg-muted/40 p-3 space-y-2">
+                <label className="text-xs font-bold text-foreground block">
                   Operating Mode &amp; Hotel Integration
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setNewOutletIsStandalone(false)}
                     className={`rounded-xl p-2.5 text-left border text-xs transition-all cursor-pointer ${
                       !newOutletIsStandalone
-                        ? 'bg-white border-blue-500 shadow-xs ring-2 ring-blue-500/10'
-                        : 'border-slate-200 hover:bg-white text-slate-600'
+                        ? 'bg-card border-blue-500 shadow-xs ring-2 ring-blue-500/20'
+                        : 'border-border hover:bg-card text-muted-foreground'
                     }`}
                   >
-                    <div className="font-bold text-slate-900">🏨 Hotel Integrated</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">Post bills directly to guest room folios</div>
+                    <div className="font-bold text-foreground">🏨 Hotel Integrated</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">Post bills directly to guest room folios</div>
                   </button>
                   <button
                     type="button"
                     onClick={() => setNewOutletIsStandalone(true)}
                     className={`rounded-xl p-2.5 text-left border text-xs transition-all cursor-pointer ${
                       newOutletIsStandalone
-                        ? 'bg-white border-purple-500 shadow-xs ring-2 ring-purple-500/10'
-                        : 'border-slate-200 hover:bg-white text-slate-600'
+                        ? 'bg-card border-purple-500 shadow-xs ring-2 ring-purple-500/20'
+                        : 'border-border hover:bg-card text-muted-foreground'
                     }`}
                   >
-                    <div className="font-bold text-slate-900">🍽️ Standalone POS</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">Independent high-street billing &amp; shifts</div>
+                    <div className="font-bold text-foreground">🍽️ Standalone POS</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">Independent high-street billing &amp; shifts</div>
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 mb-1 block">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-foreground mb-1 block">
                     Service Charge %
                   </label>
                   <input
@@ -6098,12 +6098,12 @@ export function RestaurantPosView({
                     max="30"
                     value={newOutletServiceCharge}
                     onChange={(e) => setNewOutletServiceCharge(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-slate-950 focus:outline-none"
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 mb-1 block">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-foreground mb-1 block">
                     Contact Phone / Ext.
                   </label>
                   <input
@@ -6111,14 +6111,14 @@ export function RestaurantPosView({
                     placeholder="e.g. +91 98200 12345 or Ext 104"
                     value={newOutletPhone}
                     onChange={(e) => setNewOutletPhone(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-slate-950 focus:outline-none"
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 mb-1 block">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-foreground mb-1 block">
                     FSSAI License No.
                   </label>
                   <input
@@ -6126,12 +6126,12 @@ export function RestaurantPosView({
                     placeholder="14-digit FSSAI (optional)"
                     value={newOutletFssai}
                     onChange={(e) => setNewOutletFssai(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-slate-950 focus:outline-none"
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 mb-1 block">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-foreground mb-1 block">
                     GSTIN
                   </label>
                   <input
@@ -6139,36 +6139,36 @@ export function RestaurantPosView({
                     placeholder="15-char GSTIN (optional)"
                     value={newOutletGstin}
                     onChange={(e) => setNewOutletGstin(e.target.value.toUpperCase())}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono font-semibold focus:border-slate-950 focus:outline-none"
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-mono font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 mb-1 block">
+                <label className="text-xs font-bold text-foreground mb-1 block">
                   Physical Location / Floor
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 5th Floor Rooftop Terrace, Poolside, Lobby Level"
+                  placeholder="e.g. 5th Floor Rooftop Terrace, Poolside"
                   value={newOutletAddress}
                   onChange={(e) => setNewOutletAddress(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-slate-950 focus:outline-none"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setIsAddOutletModalOpen(false)}
-                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full sm:w-auto rounded-xl border border-border bg-card px-4 py-2 text-xs font-bold text-foreground hover:bg-muted cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-slate-950 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
+                  className="w-full sm:w-auto rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity shadow-xs cursor-pointer"
                 >
                   {submitting ? 'Creating Outlet…' : 'Create Outlet & Start Adding Tables →'}
                 </button>

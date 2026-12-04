@@ -488,8 +488,8 @@ export function KeycardsView({
           )}
 
           {/* Key Cabinet Grid matching Site Theme */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
+          <div className="rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] p-3 sm:p-5 lg:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5 sm:gap-4">
               {filteredBrassKeys.map((key) => {
                 const roomStays = activeStays.filter(
                   (s) => String(s.roomNumber).trim() === String(key.roomNumber).trim(),
@@ -502,7 +502,7 @@ export function KeycardsView({
                 return (
                   <div
                     key={key.id}
-                    className={`min-w-0 relative flex flex-col justify-between rounded-2xl border transition-all duration-200 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md ${roomTheme.lightBg} ${
+                    className={`min-w-0 relative flex flex-col justify-between rounded-2xl border transition-all duration-200 p-3 sm:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md ${roomTheme.lightBg} ${
                       key.status === 'in_slot'
                         ? upcomingStay && !checkedInStay
                           ? 'border-amber-300 dark:border-amber-700/60 ring-1 ring-amber-400/30'
@@ -775,7 +775,7 @@ export function KeycardsView({
           )}
 
           {/* RFID Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
             {filteredRfidKeys.map((key) => {
               const roomStays = activeStays.filter(
                 (s) => String(s.roomNumber).trim() === String(key.roomNumber).trim(),
@@ -788,7 +788,7 @@ export function KeycardsView({
               return (
                 <div
                   key={key.id}
-                  className={`flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-white/10 ${roomTheme.lightBg} p-5 shadow-sm hover:shadow-md transition-all`}
+                  className={`flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-white/10 ${roomTheme.lightBg} p-3 sm:p-5 shadow-sm hover:shadow-md transition-all min-w-0`}
                 >
                   <div>
                     <div className="flex items-center justify-between">
@@ -891,7 +891,7 @@ export function KeycardsView({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {activeStays.map((stay) => {
               const matchKey = keys.find(
                 (k) => String(k.roomNumber).trim() === String(stay.roomNumber).trim(),

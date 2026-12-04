@@ -149,7 +149,7 @@ export function SuperAdminView({
       </div>
 
       {/* Chain-Wide Portfolio Metric Cards */}
-      <section aria-label="Portfolio KPIs" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section aria-label="Portfolio KPIs" className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Hotels In Chain</p>
           <div className="mt-2 flex items-baseline gap-2 truncate">

@@ -413,44 +413,44 @@ export function InventoryClient({
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active SKUs / Stock Items</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground">{materials.length} Items</p>
-          <p className="text-xs text-muted-foreground mt-0.5 font-normal">Groceries, perishables &amp; amenities</p>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Active SKUs</p>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-black text-foreground">{materials.length} Items</p>
+          <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5 font-normal truncate">Groceries &amp; amenities</p>
         </div>
 
-        <div className={`rounded-2xl border p-5 shadow-xs text-card-foreground ${lowStockCount > 0 ? 'border-rose-500/30 bg-rose-500/10' : 'border-border bg-card'}`}>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Low Stock Reorder Alerts</p>
-          <p className={`mt-2 text-2xl sm:text-3xl font-black ${lowStockCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}>
+        <div className={`rounded-2xl border p-3 sm:p-5 shadow-xs text-card-foreground min-w-0 ${lowStockCount > 0 ? 'border-rose-500/30 bg-rose-500/10' : 'border-border bg-card'}`}>
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Low Stock Alerts</p>
+          <p className={`mt-1 sm:mt-2 text-lg sm:text-3xl font-black ${lowStockCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}>
             {lowStockCount} Items
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5 font-normal">Below minimum threshold</p>
+          <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5 font-normal truncate">Below minimum threshold</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Stock Valuation</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-mono font-black text-emerald-600 dark:text-emerald-400">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Stock Valuation</p>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-mono font-black text-emerald-600 dark:text-emerald-400 truncate">
             ₹{totalValuation.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5 font-normal">Current store asset value</p>
+          <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5 font-normal truncate">Current store asset value</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs text-card-foreground">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Inventory Health</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-primary">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs text-card-foreground min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Inventory Health</p>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-black text-primary truncate">
             {materials.length > 0 ? Math.round(((materials.length - lowStockCount) / materials.length) * 100) : 100}% Optimal
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5 font-normal">Stock availability ratio</p>
+          <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5 font-normal truncate">Stock availability ratio</p>
         </div>
       </div>
 
       {/* Tabs Switcher: Current Stock vs Movement Ledger vs Recipe BOM */}
-      <div className="flex items-center gap-3 border-b border-border">
+      <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto border-b border-border pb-px">
         <button
           type="button"
           onClick={() => setActiveTab('ledger')}
-          className={`pb-3 text-xs font-bold transition border-b-2 flex items-center gap-2 cursor-pointer ${activeTab === 'ledger' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          className={`pb-3 text-xs font-bold transition border-b-2 flex shrink-0 whitespace-nowrap items-center gap-2 cursor-pointer ${activeTab === 'ledger' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
           <span>📦 Current Store Inventory</span>
           <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-semibold text-foreground">
@@ -461,9 +461,9 @@ export function InventoryClient({
         <button
           type="button"
           onClick={() => setActiveTab('movements')}
-          className={`pb-3 text-xs font-bold transition border-b-2 flex items-center gap-2 cursor-pointer ${activeTab === 'movements' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          className={`pb-3 text-xs font-bold transition border-b-2 flex shrink-0 whitespace-nowrap items-center gap-2 cursor-pointer ${activeTab === 'movements' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
-          <span>📋 Goods Receipts (GRN) &amp; Movements Audit Trail</span>
+          <span>📋 GRN &amp; Movements Audit</span>
           <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-semibold text-foreground">
             {movements.length} Logs
           </span>
@@ -472,9 +472,9 @@ export function InventoryClient({
         <button
           type="button"
           onClick={() => setActiveTab('recipes')}
-          className={`pb-3 text-xs font-bold transition border-b-2 flex items-center gap-2 cursor-pointer ${activeTab === 'recipes' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          className={`pb-3 text-xs font-bold transition border-b-2 flex shrink-0 whitespace-nowrap items-center gap-2 cursor-pointer ${activeTab === 'recipes' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
-          <span>🥗 Dish Recipe BOM &amp; Kitchen Depletion</span>
+          <span>🥗 Dish Recipe BOM</span>
           <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-semibold text-foreground">
             {recipes.length} Dishes
           </span>
@@ -506,9 +506,96 @@ export function InventoryClient({
             </div>
           </div>
 
-          {/* Table */}
+          {/* Table / Mobile Cards */}
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-            <div className="overflow-x-auto">
+            {/* Mobile & Tablet Portrait Card View */}
+            <div className="divide-y divide-border lg:hidden">
+              {filtered.map((mat) => {
+                const isLow = mat.currentStock <= mat.minimumAlertStock;
+                const val = mat.currentStock * mat.costPerUnit;
+                return (
+                  <div key={mat.id} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-foreground truncate">{mat.name}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {mat.category} · 📍 {mat.storageLocation || 'Main Store'}
+                          {mat.defaultVendorName ? ` · ${mat.defaultVendorName}` : ''}
+                        </p>
+                      </div>
+                      {isLow ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                          ⚠️ LOW (≤{mat.minimumAlertStock})
+                        </span>
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                          ✓ OPTIMAL
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-2 text-center border border-border/60">
+                      <div>
+                        <p className="text-[10px] text-muted-foreground">Stock</p>
+                        <p className="font-mono font-bold text-foreground">{mat.currentStock} {mat.unit}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground">Unit Cost</p>
+                        <p className="font-mono text-muted-foreground">₹{mat.costPerUnit.toFixed(2)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground">Value</p>
+                        <p className="font-mono font-black text-foreground">₹{val.toFixed(2)}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestockItem(mat);
+                          setRestockUnitCost(String(mat.costPerUnit));
+                          setRestockVendor(mat.defaultVendorName || '');
+                        }}
+                        className="flex-1 rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-[11px] font-bold text-primary hover:bg-primary/20 transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        + Stock In
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdjustItem(mat)}
+                        className="flex-1 rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-bold text-foreground hover:bg-muted/40 transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        - Issue / Spoilage
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(mat)}
+                        className="rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
+                        title="Edit item properties"
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(mat)}
+                        className="rounded-xl border border-rose-200 px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/30 cursor-pointer"
+                        title="Delete SKU"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {filtered.length === 0 && (
+                <div className="py-10 text-center text-xs text-muted-foreground">
+                  No materials found matching your search.
+                </div>
+              )}
+            </div>
+
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -558,11 +645,11 @@ export function InventoryClient({
                         </td>
                         <td className="px-4 py-3.5">
                           {isLow ? (
-                            <span className="rounded-md bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 text-xs font-bold text-rose-600 dark:text-rose-400">
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 text-xs font-bold text-rose-600 dark:text-rose-400">
                               ⚠️ LOW (≤{mat.minimumAlertStock})
                             </span>
                           ) : (
-                            <span className="rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                               ✓ OPTIMAL
                             </span>
                           )}
@@ -628,7 +715,49 @@ export function InventoryClient({
       {activeTab === 'movements' && (
         <div className="space-y-4">
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs text-card-foreground">
-            <div className="overflow-x-auto">
+            {/* Mobile Cards View for Movements */}
+            <div className="divide-y divide-border lg:hidden">
+              {movements.map((mov) => {
+                const isRestock = mov.movementType === 'RESTOCK';
+                const isWastage = mov.movementType === 'WASTAGE';
+                return (
+                  <div key={mov.id} className="p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground truncate">{mov.materialName}</p>
+                        <p className="text-[10px] font-mono text-muted-foreground">
+                          {new Date(mov.createdAt).toLocaleString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          · {mov.department || 'Main Store'}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 font-mono font-bold ${isRestock ? 'text-emerald-600' : 'text-foreground'}`}>
+                        {isRestock ? '+' : '-'}{mov.quantity} {mov.unit}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground">
+                        {isRestock ? '+ GRN Restock' : isWastage ? '⚠️ Wastage' : mov.movementType}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground truncate">
+                        {mov.notes || '—'} · {mov.loggedBy || 'Staff'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+              {movements.length === 0 && (
+                <div className="py-10 text-center text-xs text-muted-foreground">
+                  No goods receipt or stock movements logged yet.
+                </div>
+              )}
+            </div>
+
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">

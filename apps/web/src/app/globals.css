@@ -196,8 +196,7 @@ body {
   max-width: 100vw;
 }
 
-/* Guarantee zero horizontal scrolling on tabs and navigation bars */
-[role="tablist"],
+/* Allow explicit horizontal scroll on tablists unless .no-scroll is applied */
 .no-scroll {
   overflow-x: visible !important;
   flex-wrap: wrap !important;

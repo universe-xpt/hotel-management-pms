@@ -132,30 +132,30 @@ export function FolioView({
   const [viewingSlip, setViewingSlip] = useState<any | null>(null);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Reservation & Guest Summary */}
-      <div className="rounded-3xl border border-line bg-surface p-6 sm:p-7 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-900 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-lg">
+      <div className="rounded-2xl sm:rounded-3xl border border-line bg-surface p-4 sm:p-7 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-b border-border pb-4 sm:pb-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground bg-muted border border-border px-2.5 py-1 rounded-lg">
                 Room {reservation.roomNumber}
               </span>
               <StatusBadge status={reservation.status as any} />
             </div>
-            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-black text-slate-950">{reservation.guestName}</h2>
-            <p className="mt-1 text-sm font-medium text-slate-500">
+            <h2 className="mt-2 font-display text-xl sm:text-3xl font-black text-foreground truncate">{reservation.guestName}</h2>
+            <p className="mt-1 text-xs sm:text-sm font-medium text-muted-foreground">
               {formatStayDates(reservation.checkIn, reservation.checkOut)} {reservation.guestPhone ? `· ${reservation.guestPhone}` : ''}
             </p>
           </div>
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => {
                 setSelectedInvoiceForPrint(null);
                 setShowPrintModal(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50/90 px-3.5 py-1.5 text-xs font-bold text-teal-950 hover:bg-teal-100 transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50/90 dark:border-teal-500/30 dark:bg-teal-950/40 px-3 py-1.5 text-xs font-bold text-teal-950 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-950/60 transition-all cursor-pointer shadow-2xs"
               title="Print 80mm or 58mm thermal receipt or A4 invoice"
             >
               <span>🖨️</span>
@@ -164,7 +164,7 @@ export function FolioView({
             <button
               type="button"
               onClick={() => setShowPosModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 hover:border-slate-300 transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted/50 transition-all cursor-pointer shadow-2xs"
             >
               <span>💳</span>
               <span>POS Machines ({folioData.posTerminals?.length || 0})</span>
@@ -172,32 +172,32 @@ export function FolioView({
             <button
               type="button"
               onClick={() => setShowPreCheckinModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-3.5 py-1.5 text-xs font-bold text-indigo-950 hover:bg-indigo-100 transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 dark:border-indigo-500/30 dark:bg-indigo-950/40 px-3 py-1.5 text-xs font-bold text-indigo-950 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 transition-all cursor-pointer shadow-2xs"
             >
               <span>💬 WhatsApp Pre-Check-in</span>
             </button>
-            <span className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 shadow-2xs">
-              Folio #{folio.id.slice(0, 8).toUpperCase()} · Status: <span className="uppercase text-slate-900 font-bold">{folio.status}</span>
+            <span className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-2xs">
+              Folio #{folio.id.slice(0, 8).toUpperCase()} · <span className="uppercase font-bold">{folio.status}</span>
             </span>
           </div>
         </div>
 
-        {/* Financial KPI Summary */}
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+        {/* Financial KPI Summary (2 per row on mobile, 4 on xl) */}
+        <div className="mt-4 sm:mt-5 grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
           <StatCard label="Subtotal (Taxable)" value={money(folio.subtotal, currency)} detail="Tariff & Services" />
           <StatCard label="GST Total" value={money(folio.taxTotal, currency)} detail="CGST + SGST / IGST" />
           <StatCard label="Total Billed" value={money(folio.total, currency)} detail="Inclusive of Taxes" />
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">Balance Due</p>
+          <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 lg:p-6 shadow-2xs min-w-0 text-card-foreground">
+            <p className="text-[10px] sm:text-[13px] font-extrabold uppercase tracking-wider text-muted-foreground truncate">Balance Due</p>
             <div
-              className={`mt-2 font-display text-2xl sm:text-3xl font-black tabular-nums tracking-tight truncate ${
-                folio.balanceDue > 0 ? 'text-rose-700' : 'text-emerald-700'
+              className={`mt-1.5 sm:mt-3 font-display text-xl sm:text-3xl 2xl:text-4xl font-black tabular-nums tracking-tight truncate ${
+                folio.balanceDue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
               }`}
               title={money(folio.balanceDue, currency)}
             >
               {money(folio.balanceDue, currency)}
             </div>
-            <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500 truncate">
+            <p className="mt-1 sm:mt-1.5 text-[11px] sm:text-sm font-semibold text-muted-foreground truncate">
               {folio.paidTotal > 0 ? `Paid: ${money(folio.paidTotal, currency)}` : 'No payments yet'}
             </p>
           </div>
@@ -205,20 +205,46 @@ export function FolioView({
       </div>
 
       {/* Folio Items Table */}
-      <section aria-labelledby="folio-items-title" className="overflow-hidden rounded-3xl border border-line bg-surface shadow-sm">
-        <div className="flex items-center justify-between border-b border-line px-6 py-5 bg-slate-50 dark:bg-slate-900/80">
+      <section aria-labelledby="folio-items-title" className="overflow-hidden rounded-2xl sm:rounded-3xl border border-line bg-surface shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-4 sm:px-6 sm:py-5 bg-slate-50 dark:bg-slate-900/80">
           <div>
-            <h3 id="folio-items-title" className="font-display text-lg font-black text-slate-950 dark:text-white">
+            <h3 id="folio-items-title" className="font-display text-base sm:text-lg font-black text-slate-950 dark:text-white">
               Itemized Charges &amp; Indian GST Breakdown
             </h3>
-            <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400 font-medium">Includes statutory SAC codes (996311 accommodation, 996331 F&amp;B)</p>
+            <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 font-medium">Includes statutory SAC codes (996311 accommodation, 996331 F&amp;B)</p>
           </div>
-          <span className="rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/10 px-3.5 py-1 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+          <span className="rounded-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/10 px-3 py-1 text-xs font-bold text-slate-900 dark:text-white shrink-0">
             {folio.items.length} items
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Cards for Folio Items */}
+        <div className="divide-y divide-line md:hidden">
+          {folio.items.map((item) => (
+            <div key={item.id} className="p-3.5 space-y-1.5 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-foreground">{item.description}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    SAC <span className="font-mono font-semibold text-foreground">{item.hsnSac}</span> · {item.taxCategoryCode} · {item.quantity} × {money(item.unitPrice, currency)}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-sm font-black text-foreground">
+                  {money(item.lineTotal, currency)}
+                </span>
+              </div>
+              {(item.cgstAmount > 0 || item.sgstAmount > 0 || item.igstAmount > 0) && (
+                <p className="text-[11px] text-muted-foreground">
+                  {item.igstAmount > 0
+                    ? `IGST: ${money(item.igstAmount, currency)}`
+                    : `CGST: ${money(item.cgstAmount, currency)} · SGST: ${money(item.sgstAmount, currency)}`}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full min-w-[760px] text-left">
             <thead className="border-b border-line bg-slate-100/90 dark:bg-slate-800/80 font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 text-xs">
               <tr>

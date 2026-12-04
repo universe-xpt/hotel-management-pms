@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { btnCls, inputCls } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { btnCls, CustomDatePicker, inputCls } from '@/components/ui';
 import { CustomDropdown } from '@/components/dropdown';
 import { FormSubmit } from '@/components/form-submit';
 import { PhoneCountryInput } from '@/components/phone-country-input';
@@ -15,7 +15,13 @@ export function RegisterGuestForm() {
   const [selectedCountry, setSelectedCountry] = useState<CountryInfo>(DEFAULT_COUNTRY);
   const [fullName, setFullName] = useState<string>('');
   const [dateOfBirth, setDateOfBirth] = useState<string>('');
+  const [maxDob, setMaxDob] = useState<string | undefined>(undefined);
   const [nationality, setNationality] = useState<string>('India');
+
+  useEffect(() => {
+    const t = new Date();
+    setMaxDob(`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`);
+  }, []);
   const [idType, setIdType] = useState<string>('aadhaar');
   const [idNumber, setIdNumber] = useState<string>('');
   const [documentCategory, setDocumentCategory] = useState<
@@ -36,8 +42,8 @@ export function RegisterGuestForm() {
   };
 
   return (
-    <form action={saveGuest} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm text-card-foreground">
-      <div className="border-b border-border px-4 py-4 sm:px-5 flex items-center justify-between">
+    <form action={saveGuest} className="rounded-xl border border-border bg-card shadow-sm text-card-foreground">
+      <div className="rounded-t-xl border-b border-border px-4 py-4 sm:px-5 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold text-foreground">Register a guest</h2>
           <p className="mt-1 text-xs text-muted-foreground">Save a profile once and reuse it on future reservations.</p>
@@ -65,16 +71,19 @@ export function RegisterGuestForm() {
           </label>
 
           {/* Date of Birth (Auto-extracted from ID) */}
-          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Date of birth (DOB) <span className="font-normal text-muted">(Auto-extracted from ID scan)</span>
-            <input
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Date of birth (DOB) <span className="font-normal text-muted">(Auto-extracted from ID scan)</span>
+            </label>
+            <CustomDatePicker
               name="dateOfBirth"
-              type="date"
               value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-              className={`${inputCls} mt-1.5`}
+              onChange={setDateOfBirth}
+              max={maxDob}
+              placeholder="Select DOB…"
+              aria-label="Date of birth"
             />
-          </label>
+          </div>
 
           {/* International Phone with Flag & Dial Code Dropdown */}
           <div>
@@ -271,7 +280,7 @@ export function RegisterGuestForm() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="flex flex-col gap-3 rounded-b-xl border-t border-border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <p className="text-xs text-muted-foreground">
           Identity numbers and documents are encrypted with AES-256-GCM and zero-desktop protected.
         </p>

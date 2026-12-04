@@ -97,7 +97,7 @@ export function RoomInventory({
       {!visibleRooms.length ? (
         <EmptyState title={rooms.length ? 'No rooms match these filters' : 'No rooms configured yet'} description={rooms.length ? 'Try another search or room status.' : 'Add room types first, then create rooms for this property.'} />
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3 2xl:grid-cols-4">
           {visibleRooms.map((room) => {
             const allowedStatuses = ROOM_STATUSES.filter((status) => status !== 'occupied' &&
               (canManage || status !== 'maintenance') &&
@@ -105,20 +105,20 @@ export function RoomInventory({
             const statusLocked = room.status === 'maintenance' && !canManage;
             const roomTheme = getRoomTypeTheme(room.roomType);
             return (
-              <article key={room.id} className={`min-w-0 relative rounded-2xl border border-slate-200/80 ${roomTheme.lightBg} shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-slate-300 transition-all`}>
-                <div className="flex items-start justify-between gap-3 p-5">
+              <article key={room.id} className={`min-w-0 relative rounded-2xl border border-slate-200/80 dark:border-white/10 ${roomTheme.lightBg} shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-slate-300 transition-all`}>
+                <div className="flex flex-wrap items-start justify-between gap-2 p-3 sm:p-5">
                   <div className="min-w-0">
                     {/* Bundled Notes Signature Accent Dash */}
-                    <span className={`h-1.5 w-6 rounded-full ${roomTheme.dash} block mb-2 shadow-2xs`} />
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Floor {room.floor}</p>
+                    <span className={`h-1 sm:h-1.5 w-5 sm:w-6 rounded-full ${roomTheme.dash} block mb-1.5 sm:mb-2 shadow-2xs`} />
+                    <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Floor {room.floor}</p>
                     <h3
-                      className="mt-1 font-display text-2xl font-black font-mono leading-7 text-slate-950 dark:text-white select-all"
+                      className="mt-0.5 sm:mt-1 font-display text-lg sm:text-2xl font-black font-mono leading-tight text-slate-950 dark:text-white select-all truncate"
                       title={`Room ${room.number}`}
                     >
                       Room {room.number}
                     </h3>
-                    <div className="mt-1.5">
-                      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border ${roomTheme.badge}`}>
+                    <div className="mt-1 sm:mt-1.5">
+                      <span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-xs font-bold border ${roomTheme.badge}`}>
                         <span>{roomTheme.icon}</span>
                         <span className="truncate">{room.roomType}</span>
                       </span>
@@ -126,7 +126,7 @@ export function RoomInventory({
                   </div>
                   <StatusBadge status={room.status} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 border-y border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-slate-900/60 px-5 py-3 text-xs sm:text-[13px]">
+                <div className="grid grid-cols-2 gap-1.5 sm:gap-2 border-y border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-slate-900/60 px-3 sm:px-5 py-2 sm:py-3 text-[11px] sm:text-[13px]">
                   <div><p className="font-medium text-slate-500 dark:text-slate-400">Nightly Rate</p><p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{money(room.baseRate, currency)}</p></div>
                   <div><p className="font-medium text-slate-500 dark:text-slate-400">Hourly Rate</p><p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{room.hourlyRate == null ? 'Default ÷ 24' : money(room.hourlyRate, currency)}</p></div>
                 </div>

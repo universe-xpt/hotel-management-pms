@@ -144,33 +144,33 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
       </div>
 
       {/* KPI Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Total Hotel Staff</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.summary.total}</p>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">{data.summary.active} active accounts</p>
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Total Hotel Staff</p>
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.summary.total}</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">{data.summary.active} active accounts</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Property Owners &amp; GMs</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Owners &amp; GMs</p>
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">
             {data.hierarchy.owners.length + data.hierarchy.managers.length}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">Executive leadership</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">Executive leadership</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Front Desk &amp; Cashiers</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.hierarchy.frontdesk.length}</p>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">Check-in, Billing &amp; BoI</p>
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Front Desk</p>
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.hierarchy.frontdesk.length}</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">Check-in &amp; Billing</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Housekeeping &amp; Floor</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.hierarchy.housekeeping.length}</p>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">Turnover &amp; maintenance</p>
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">Housekeeping</p>
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.hierarchy.housekeeping.length}</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">Turnover &amp; repairs</p>
         </div>
       </div>
 
       {/* Role Delegation Governance Banner */}
-      <div className="rounded-2xl border border-border bg-muted/50 p-5 text-xs text-muted-foreground shadow-2xs">
+      <div className="rounded-2xl border border-border bg-muted/50 p-4 sm:p-5 text-xs text-muted-foreground shadow-2xs">
         <div className="flex items-start gap-3">
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
             i
@@ -179,27 +179,27 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
             <h4 className="font-bold text-foreground">
               Enterprise Delegation Rules Enforced ({data.callerRole === 'owner' ? 'Logged in as Property Owner' : 'Logged in as General Manager'})
             </h4>
-            <p className="text-slate-600 leading-relaxed font-normal">
+            <p className="text-muted-foreground leading-relaxed font-normal">
               • <strong>Property Owners</strong> have full authority to appoint General Managers (GM) and all departmental staff.<br />
               • <strong>General Managers (GM)</strong> are strictly restricted to provisioning Front Desk and Housekeeping staff. GMs cannot promote users to Owner or Manager.<br />
-              • <strong>Front Desk & Housekeeping</strong> accounts have no user provisioning access and only execute operational tasks.
+              • <strong>Front Desk &amp; Housekeeping</strong> accounts have no user provisioning access and only execute operational tasks.
             </p>
           </div>
         </div>
       </div>
 
       {/* Tabs & Search Controls */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-2" role="tablist" aria-label="Staff roster sections">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-border pb-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0" role="tablist" aria-label="Staff roster sections">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'all'}
             onClick={() => setActiveTab('all')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
               activeTab === 'all'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
           >
             All Staff ({data.staff.length})
@@ -209,10 +209,10 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
             role="tab"
             aria-selected={activeTab === 'hierarchy'}
             onClick={() => setActiveTab('hierarchy')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
               activeTab === 'hierarchy'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
           >
             Organizational Tree
@@ -222,10 +222,10 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
             role="tab"
             aria-selected={activeTab === 'shifts'}
             onClick={() => setActiveTab('shifts')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
               activeTab === 'shifts'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
           >
             Shift Schedule
@@ -233,15 +233,15 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
         </div>
 
         {activeTab === 'all' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
             <input
               type="text"
               placeholder="Search staff, email, dept..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-8.5 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+              className="h-9 flex-1 sm:w-52 rounded-xl border border-border bg-card px-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
-            <div className="w-44">
+            <div className="w-full sm:w-44">
               <CustomDropdown
                 value={roleFilter}
                 onChange={(val) => setRoleFilter(val)}
@@ -260,10 +260,66 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
         )}
       </div>
 
-      {/* Tab 1: All Staff Table */}
+      {/* Tab 1: All Staff Table / Mobile Cards */}
       {activeTab === 'all' && (
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
-          <div className="overflow-x-auto">
+        <div className="overflow-hidden rounded-2xl sm:rounded-3xl border border-border bg-card shadow-sm">
+          {/* Mobile Cards View */}
+          <div className="divide-y divide-border md:hidden">
+            {filteredStaff.length === 0 ? (
+              <div className="py-10 text-center text-xs text-muted-foreground font-medium">
+                No staff members match the selected filter.
+              </div>
+            ) : (
+              filteredStaff.map((s) => {
+                const badge = roleBadge(s.role);
+                return (
+                  <div key={s.id} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-foreground truncate">{s.fullName}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">{s.email}</p>
+                      </div>
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          s.isActive
+                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-300'
+                        }`}
+                      >
+                        {s.isActive ? 'Active' : 'Suspended'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-bold ${badge.bg}`}>
+                        {badge.label}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">{s.department} · {s.shift}</span>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(s.id)}
+                        disabled={pending}
+                        className="flex-1 min-h-[34px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors"
+                      >
+                        {s.isActive ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveStaff(s.id, s.fullName)}
+                        disabled={pending}
+                        className="flex-1 min-h-[34px] rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition-colors"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[750px] text-left">
             <thead className="border-b border-border bg-muted/60 font-black uppercase tracking-wider text-xs text-foreground">
               <tr>

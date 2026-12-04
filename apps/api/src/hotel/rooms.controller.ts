@@ -241,8 +241,34 @@ export class RoomsController {
   }
 
   // -------------------------------------------------------------
-  // Housekeeping Turnaround & Inspection Logs
+  // Housekeeping Attendants & Turnaround Logs
   // -------------------------------------------------------------
+  @Get(['housekeeping/attendants', 'rooms/housekeeping/attendants'])
+  @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
+  async getHousekeepingAttendants(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const { rows } = await c.query(
+        `SELECT u.id, u.full_name AS "fullName", pu.role,
+                coalesce(pu.department, 'Operations') AS "department",
+                coalesce(pu.shift, 'General') AS "shift"
+         FROM users u
+         JOIN property_users pu ON pu.tenant_id = u.tenant_id AND pu.user_id = u.id
+         WHERE pu.property_id = $1 AND u.is_active = true
+         ORDER BY
+           CASE pu.role
+             WHEN 'housekeeping' THEN 1
+             WHEN 'frontdesk' THEN 2
+             WHEN 'manager' THEN 3
+             WHEN 'owner' THEN 4
+             ELSE 5
+           END,
+           u.full_name ASC`,
+        [user.propertyId],
+      );
+      return rows;
+    });
+  }
+
   @Get('housekeeping/logs')
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async getHousekeepingLogs(@CurrentUser() user: AuthUser) {

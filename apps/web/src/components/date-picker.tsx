@@ -28,6 +28,11 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+const SHORT_MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
 const WEEKDAYS = [
   { short: 'Su', full: 'Sunday' },
   { short: 'Mo', full: 'Monday' },
@@ -67,6 +72,8 @@ export function CustomDatePicker({
   );
   const [isOpen, setIsOpen] = useState(false);
   const [opensUpward, setOpensUpward] = useState(direction === 'up');
+  const [autoAlignRight, setAutoAlignRight] = useState(false);
+  const [viewMode, setViewMode] = useState<'days' | 'months' | 'years'>('days');
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -90,6 +97,7 @@ export function CustomDatePicker({
 
   const [viewYear, setViewYear] = useState<number>(activeDate.getFullYear());
   const [viewMonth, setViewMonth] = useState<number>(activeDate.getMonth());
+  const [yearPageStart, setYearPageStart] = useState<number>(Math.floor(activeDate.getFullYear() / 12) * 12);
   const [focusedDateStr, setFocusedDateStr] = useState<string>(
     internalValue ||
       `${activeDate.getFullYear()}-${String(activeDate.getMonth() + 1).padStart(2, '0')}-${String(activeDate.getDate()).padStart(2, '0')}`
@@ -100,6 +108,8 @@ export function CustomDatePicker({
     if (isOpen) {
       setViewYear(activeDate.getFullYear());
       setViewMonth(activeDate.getMonth());
+      setYearPageStart(Math.floor(activeDate.getFullYear() / 12) * 12);
+      setViewMode('days');
       const curStr =
         internalValue ||
         `${activeDate.getFullYear()}-${String(activeDate.getMonth() + 1).padStart(2, '0')}-${String(activeDate.getDate()).padStart(2, '0')}`;
@@ -107,20 +117,27 @@ export function CustomDatePicker({
     }
   }, [isOpen, activeDate, internalValue]);
 
-  // Determine direction when opened
+  // Determine direction & horizontal alignment when opened
   useEffect(() => {
     if (isOpen && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
       if (direction === 'up') {
         setOpensUpward(true);
       } else if (direction === 'down') {
         setOpensUpward(false);
       } else {
-        const rect = containerRef.current.getBoundingClientRect();
         const spaceBelow = window.innerHeight - rect.bottom;
         setOpensUpward(spaceBelow < 330 && rect.top > 330);
       }
+
+      if (align === 'left') {
+        const popoverWidth = Math.min(290, window.innerWidth - 32);
+        setAutoAlignRight(rect.left + popoverWidth > window.innerWidth - 16 && rect.right >= popoverWidth);
+      } else {
+        setAutoAlignRight(false);
+      }
     }
-  }, [isOpen, direction]);
+  }, [isOpen, direction, align]);
 
   // Click outside to close
   useEffect(() => {
@@ -137,13 +154,13 @@ export function CustomDatePicker({
     };
   }, [isOpen]);
 
-  // Focus day button when focusedDateStr changes and modal is open
+  // Focus day button when focusedDateStr changes and modal is open in days view
   useEffect(() => {
-    if (isOpen && gridRef.current) {
+    if (isOpen && viewMode === 'days' && gridRef.current) {
       const btn = gridRef.current.querySelector<HTMLButtonElement>(`button[data-datestr="${focusedDateStr}"]`);
       btn?.focus();
     }
-  }, [isOpen, focusedDateStr, viewMonth, viewYear]);
+  }, [isOpen, viewMode, focusedDateStr, viewMonth, viewYear]);
 
   function handleSelectDate(year: number, month: number, day: number) {
     const formatted = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -164,7 +181,15 @@ export function CustomDatePicker({
     triggerRef.current?.focus();
   }
 
+  const todayStr = useMemo(() => {
+    const t = new Date();
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const isTodayDisabled = (!!min && todayStr < min) || (!!max && todayStr > max);
+
   function handleToday() {
+    if (isTodayDisabled) return;
     const today = new Date();
     handleSelectDate(today.getFullYear(), today.getMonth(), today.getDate());
   }
@@ -184,6 +209,26 @@ export function CustomDatePicker({
       setViewYear((y) => y + 1);
     } else {
       setViewMonth((m) => m + 1);
+    }
+  }
+
+  function handlePrevHeader() {
+    if (viewMode === 'days') {
+      prevMonth();
+    } else if (viewMode === 'months') {
+      setViewYear((y) => y - 1);
+    } else {
+      setYearPageStart((y) => y - 12);
+    }
+  }
+
+  function handleNextHeader() {
+    if (viewMode === 'days') {
+      nextMonth();
+    } else if (viewMode === 'months') {
+      setViewYear((y) => y + 1);
+    } else {
+      setYearPageStart((y) => y + 12);
     }
   }
 
@@ -263,10 +308,10 @@ export function CustomDatePicker({
     return formatDeterministicDate(internalValue) || internalValue;
   }, [internalValue]);
 
-  const todayStr = useMemo(() => {
-    const t = new Date();
-    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  }, []);
+  const minYear = min ? Number(min.slice(0, 4)) : null;
+  const maxYear = max ? Number(max.slice(0, 4)) : null;
+  const minMonthKey = min ? min.slice(0, 7) : null;
+  const maxMonthKey = max ? max.slice(0, 7) : null;
 
   // WAI-ARIA APG Calendar Grid Keyboard Navigation
   function handleGridKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
@@ -447,8 +492,16 @@ export function CustomDatePicker({
           role="dialog"
           aria-modal="true"
           aria-labelledby={headingId}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsOpen(false);
+              triggerRef.current?.focus();
+            }
+          }}
           className={`absolute ${
-            align === 'right' ? 'right-0' : 'left-0'
+            align === 'right' || autoAlignRight ? 'right-0' : 'left-0'
           } ${
             opensUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } z-[110] w-[290px] max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#141417]/95 p-3.5 shadow-2xl shadow-slate-950/15 backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-150`}
@@ -457,8 +510,14 @@ export function CustomDatePicker({
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-white/10">
             <button
               type="button"
-              onClick={prevMonth}
-              aria-label="Previous month"
+              onClick={handlePrevHeader}
+              aria-label={
+                viewMode === 'days'
+                  ? 'Previous month'
+                  : viewMode === 'months'
+                  ? 'Previous year'
+                  : 'Previous 12 years'
+              }
               className="grid h-8 w-8 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:text-slate-400 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
             >
               <svg
@@ -475,18 +534,65 @@ export function CustomDatePicker({
               </svg>
             </button>
 
-            <h2
-              id={headingId}
-              aria-live="polite"
-              className="font-display text-xs font-bold text-slate-900 dark:text-white select-none"
-            >
-              {MONTH_NAMES[viewMonth]} {viewYear}
-            </h2>
+            <div id={headingId} aria-live="polite" className="flex items-center gap-1 select-none">
+              {viewMode === 'days' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('months')}
+                    className="rounded-lg px-2 py-1 font-display text-xs font-bold text-slate-900 hover:bg-slate-100 dark:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    title="Choose month"
+                  >
+                    {MONTH_NAMES[viewMonth]}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setYearPageStart(Math.floor(viewYear / 12) * 12);
+                      setViewMode('years');
+                    }}
+                    className="rounded-lg px-2 py-1 font-display text-xs font-bold text-slate-900 hover:bg-slate-100 dark:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    title="Choose year"
+                  >
+                    {viewYear}
+                  </button>
+                </>
+              )}
+              {viewMode === 'months' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setYearPageStart(Math.floor(viewYear / 12) * 12);
+                    setViewMode('years');
+                  }}
+                  className="rounded-lg px-2.5 py-1 font-display text-xs font-bold text-slate-900 hover:bg-slate-100 dark:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  title="Choose year"
+                >
+                  {viewYear}
+                </button>
+              )}
+              {viewMode === 'years' && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('days')}
+                  className="rounded-lg px-2.5 py-1 font-display text-xs font-bold text-slate-900 hover:bg-slate-100 dark:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  title="Back to calendar"
+                >
+                  {yearPageStart} – {yearPageStart + 11}
+                </button>
+              )}
+            </div>
 
             <button
               type="button"
-              onClick={nextMonth}
-              aria-label="Next month"
+              onClick={handleNextHeader}
+              aria-label={
+                viewMode === 'days'
+                  ? 'Next month'
+                  : viewMode === 'months'
+                  ? 'Next year'
+                  : 'Next 12 years'
+              }
               className="grid h-8 w-8 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:text-slate-400 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
             >
               <svg
@@ -504,7 +610,70 @@ export function CustomDatePicker({
             </button>
           </div>
 
+          {viewMode === 'years' && (
+            <div className="grid grid-cols-3 gap-1.5 py-1">
+              {Array.from({ length: 12 }, (_, idx) => {
+                const yr = yearPageStart + idx;
+                const disabledYr = (minYear !== null && yr < minYear) || (maxYear !== null && yr > maxYear);
+                const isSelectedYr = yr === viewYear;
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    disabled={disabledYr}
+                    onClick={() => {
+                      setViewYear(yr);
+                      setViewMode('months');
+                    }}
+                    className={`rounded-xl py-2 text-xs font-semibold transition-all cursor-pointer ${
+                      disabledYr
+                        ? 'cursor-not-allowed opacity-25 text-slate-400'
+                        : isSelectedYr
+                        ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-bold shadow-xs'
+                        : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {yr}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {viewMode === 'months' && (
+            <div className="grid grid-cols-3 gap-1.5 py-1">
+              {SHORT_MONTH_NAMES.map((label, mIdx) => {
+                const monthKey = `${viewYear}-${String(mIdx + 1).padStart(2, '0')}`;
+                const disabledMo =
+                  (minMonthKey !== null && monthKey < minMonthKey) ||
+                  (maxMonthKey !== null && monthKey > maxMonthKey);
+                const isSelectedMo = mIdx === viewMonth;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={disabledMo}
+                    onClick={() => {
+                      setViewMonth(mIdx);
+                      setViewMode('days');
+                    }}
+                    className={`rounded-xl py-2 text-xs font-semibold transition-all cursor-pointer ${
+                      disabledMo
+                        ? 'cursor-not-allowed opacity-25 text-slate-400'
+                        : isSelectedMo
+                        ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-bold shadow-xs'
+                        : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Calendar Grid */}
+          {viewMode === 'days' && (
           <div
             ref={gridRef}
             role="grid"
@@ -569,6 +738,7 @@ export function CustomDatePicker({
               })}
             </div>
           </div>
+          )}
 
           {/* Quick Actions Footer (Clear & Today) */}
           <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs font-bold">
@@ -581,8 +751,9 @@ export function CustomDatePicker({
             </button>
             <button
               type="button"
+              disabled={isTodayDisabled}
               onClick={handleToday}
-              className="text-slate-900 hover:text-slate-700 dark:text-white dark:hover:text-slate-200 px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+              className="text-slate-900 hover:text-slate-700 dark:text-white dark:hover:text-slate-200 px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/10 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
             >
               Today
             </button>

@@ -240,9 +240,9 @@ export function BookingView({ profile }: { profile: HotelBookingProfile }) {
 
               {/* Property Selector for Multi-Hotel Chains */}
               {profile.properties.length > 1 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400">Select Property:</span>
-                  <div className="w-56">
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                  <span className="text-xs text-slate-400 shrink-0">Select Property:</span>
+                  <div className="w-full sm:w-56">
                     <CustomDropdown
                       id="property-picker"
                       value={selectedPropertyId}
@@ -346,10 +346,10 @@ export function BookingView({ profile }: { profile: HotelBookingProfile }) {
 
               <form
                 onSubmit={handleBook}
-                className="rounded-3xl border border-white/10 bg-slate-950 p-6 sm:p-7 shadow-xl space-y-5"
+                className="rounded-2xl sm:rounded-3xl border border-white/10 bg-slate-950 p-4 sm:p-7 shadow-xl space-y-5"
               >
                 {/* Stay Dates */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                       Check-in Date

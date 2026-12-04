@@ -188,82 +188,82 @@ export function MarketingView({ initialData }: { initialData: MarketingData }) {
       </div>
 
       {/* Top Marketing KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
             Guest CRM Profiles
           </p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.metrics.totalGuests}</p>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">{data.metrics.totalGuests}</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">
             {data.metrics.platinumGuests} VIP Platinum &amp; Kohinoor
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
             Review Outreach Sent
           </p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">
             {data.metrics.totalFollowUpsSent}
           </p>
-          <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400 font-semibold truncate">
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-semibold truncate">
             {data.metrics.reviewConversionRate}% conversion rate
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
             Guest NPS Rating
           </p>
-          <div className="mt-2 flex items-baseline gap-1.5 truncate">
-            <span className="text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight">★ {data.metrics.averageNpsRating}</span>
-            <span className="text-sm font-medium text-muted-foreground">/ 5.0</span>
+          <div className="mt-1 sm:mt-2 flex items-baseline gap-1 truncate">
+            <span className="text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight">★ {data.metrics.averageNpsRating}</span>
+            <span className="text-xs sm:text-sm font-medium text-muted-foreground">/ 5.0</span>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">{data.metrics.reviewsReceived} verified reviews</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">{data.metrics.reviewsReceived} verified reviews</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <div className="rounded-2xl border border-border bg-card p-3 sm:p-5 shadow-xs min-w-0">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
             Repeat Guest Ratio
           </p>
-          <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">
+          <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-foreground tabular-nums tracking-tight truncate">
             {data.metrics.repeatGuestRatio}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground font-medium truncate">High lifetime value (LTV)</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-muted-foreground font-medium truncate">High lifetime value (LTV)</p>
         </div>
       </div>
 
       {/* Modern Segmented Pill Tabs */}
-      <div className="inline-flex p-1 bg-muted/40 rounded-xl border border-border gap-1">
+      <div className="flex w-full sm:w-auto sm:inline-flex overflow-x-auto p-1 bg-muted/40 rounded-xl border border-border gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('followups')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+          className={`px-3 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all shrink-0 whitespace-nowrap cursor-pointer ${
             activeTab === 'followups'
               ? 'bg-primary text-primary-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
           }`}
         >
-          Automated Post-Checkout Follow-Ups ({data.pendingFollowUps.length})
+          Post-Checkout Follow-Ups ({data.pendingFollowUps.length})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('crm')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+          className={`px-3 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all shrink-0 whitespace-nowrap cursor-pointer ${
             activeTab === 'crm'
               ? 'bg-primary text-primary-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
           }`}
         >
-          Guest CRM &amp; Loyalty Directory ({data.guests.length})
+          Guest CRM ({data.guests.length})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('campaigns')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+          className={`px-3 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all shrink-0 whitespace-nowrap cursor-pointer ${
             activeTab === 'campaigns'
               ? 'bg-primary text-primary-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
           }`}
         >
-          Follow-Up Campaigns &amp; Broadcasts ({data.campaigns.length})
+          Campaigns ({data.campaigns.length})
         </button>
       </div>
 
