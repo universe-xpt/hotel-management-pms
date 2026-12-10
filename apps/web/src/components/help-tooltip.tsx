@@ -112,7 +112,7 @@ export function HelpTooltip({
           setIsOpen(!isOpen);
         }}
         aria-label={`Explain ${entry.term}`}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-slate-200/80 hover:bg-indigo-100 hover:text-indigo-600 text-slate-600 text-[10px] font-bold font-mono transition-colors"
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-border/60 bg-muted hover:bg-indigo-500/20 hover:text-indigo-600 dark:hover:text-indigo-300 text-muted-foreground text-[10px] font-bold font-mono transition-colors"
       >
         ?
       </button>

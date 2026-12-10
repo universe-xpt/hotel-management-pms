@@ -108,10 +108,10 @@ const STATUS_PULSE: Record<RoomStatus | 'reserved' | 'checked_in' | 'checked_out
 };
 
 export const STATUS_META: Record<RoomStatus, { label: string; bar: string; text: string }> = {
-  available: { label: 'Ready', bar: 'bg-emerald-500', text: 'text-emerald-950' },
-  occupied: { label: 'Occupied', bar: 'bg-blue-500', text: 'text-blue-950' },
-  cleaning: { label: 'Being cleaned', bar: 'bg-amber-500', text: 'text-amber-950' },
-  maintenance: { label: 'Out of service', bar: 'bg-slate-400', text: 'text-slate-800' },
+  available: { label: 'Ready', bar: 'bg-emerald-500', text: 'text-emerald-950 dark:text-emerald-200' },
+  occupied: { label: 'Occupied', bar: 'bg-blue-500', text: 'text-blue-950 dark:text-blue-200' },
+  cleaning: { label: 'Being cleaned', bar: 'bg-amber-500', text: 'text-amber-950 dark:text-amber-200' },
+  maintenance: { label: 'Out of service', bar: 'bg-slate-400', text: 'text-slate-800 dark:text-slate-200' },
 };
 
 export function RoomTile({
@@ -134,7 +134,7 @@ export function RoomTile({
   const roomTheme = getRoomTypeTheme(type);
 
   return (
-    <article className={`group relative min-w-0 rounded-2xl border border-slate-200/90 ${roomTheme.lightBg} p-3 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-slate-300`}>
+    <article className={`group relative min-w-0 rounded-2xl border border-slate-200/90 dark:border-white/10 ${roomTheme.lightBg} p-3 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-slate-300 dark:hover:border-white/25`}>
       {/* Bundled Notes Signature Horizontal Accent Dash */}
       <span
         aria-hidden

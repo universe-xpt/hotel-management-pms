@@ -165,13 +165,13 @@ export function FrontDeskContingencyModal({
                     </tr>
                   ) : (
                     data.inHouse.map((g) => (
-                      <tr key={g.reservationId} className="hover:bg-slate-50/50">
+                      <tr key={g.reservationId} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.03]">
                         <td className="p-1.5 font-bold text-slate-900 dark:text-white">{g.roomNumber}</td>
                         <td className="p-1.5 font-semibold text-slate-900 dark:text-white">
                           {g.guestName} {g.vip ? '⭐ (VIP)' : ''}
                         </td>
                         <td className="p-1.5 text-slate-600 dark:text-slate-300">{g.phone || '—'}</td>
-                        <td className="p-1.5 text-slate-500 text-[11px]">{g.roomType}</td>
+                        <td className="p-1.5 text-slate-500 dark:text-slate-400 text-[11px]">{g.roomType}</td>
                         <td className="p-1.5 text-slate-600 dark:text-slate-300">{g.checkIn}</td>
                         <td className="p-1.5 font-semibold text-slate-900 dark:text-white">{g.checkOut}</td>
                         <td className={`p-1.5 text-right font-bold ${Number(g.balance) > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
@@ -212,7 +212,7 @@ export function FrontDeskContingencyModal({
                             {a.guestName} {a.phone ? `(${a.phone})` : ''}
                           </td>
                           <td className="p-1.5 font-bold text-slate-900 dark:text-white">{a.assignedRoom || 'Unassigned'}</td>
-                          <td className="p-1.5 text-slate-500 text-[11px]">{a.roomType}</td>
+                          <td className="p-1.5 text-slate-500 dark:text-slate-400 text-[11px]">{a.roomType}</td>
                           <td className="p-1.5 text-slate-600 dark:text-slate-300">{a.checkIn} to {a.checkOut}</td>
                         </tr>
                       ))

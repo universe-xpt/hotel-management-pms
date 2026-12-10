@@ -826,7 +826,7 @@ export function SettingsView({
     <>
     <div className="space-y-8">
       {/* Executive Overview Banner */}
-      <div className="rounded-3xl border border-slate-200/90 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+      <div className="rounded-3xl border border-border dark:border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
         <div className="absolute right-0 top-0 -mt-10 -mr-10 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
@@ -1085,7 +1085,7 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-foreground/80 mb-1">
-                    Hourly Rate ({currency}) <span className="font-normal text-slate-400">(Optional)</span>
+                    Hourly Rate ({currency}) <span className="font-normal text-muted-foreground">(Optional)</span>
                   </label>
                   <input
                     name="hourlyRate"
@@ -1110,7 +1110,7 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-foreground/80 mb-1">
-                    Description <span className="font-normal text-slate-400">(Optional)</span>
+                    Description <span className="font-normal text-muted-foreground">(Optional)</span>
                   </label>
                   <input
                     name="description"
@@ -1191,7 +1191,7 @@ export function SettingsView({
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-foreground/80 mb-1">
-                        Nightly Override ({currency}) <span className="font-normal text-slate-400">(Optional)</span>
+                        Nightly Override ({currency}) <span className="font-normal text-muted-foreground">(Optional)</span>
                       </label>
                       <input
                         name="baseRate"
@@ -1204,7 +1204,7 @@ export function SettingsView({
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-foreground/80 mb-1">
-                        Hourly Override ({currency}) <span className="font-normal text-slate-400">(Optional)</span>
+                        Hourly Override ({currency}) <span className="font-normal text-muted-foreground">(Optional)</span>
                       </label>
                       <input
                         name="hourlyRate"
@@ -1247,7 +1247,7 @@ export function SettingsView({
 
           {/* Existing Room Types Management & Live Tariffs */}
           {types.length > 0 && (
-            <div className="space-y-3 pt-4 border-t border-slate-100">
+            <div className="space-y-3 pt-4 border-t border-border">
               <h3 className="text-sm font-bold text-foreground">Configured Room Types &amp; Default Tariffs</h3>
               <div className="grid gap-4 xl:grid-cols-2">
                 {types.map((type) => {
@@ -1255,7 +1255,7 @@ export function SettingsView({
                   return (
                     <details
                       key={type.id}
-                      className="group rounded-2xl border border-border bg-card p-4 shadow-2xs hover:border-slate-300 transition-colors"
+                      className="group rounded-2xl border border-border bg-card p-4 shadow-2xs hover:border-muted-foreground/40 transition-colors"
                     >
                       <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
                         <div>
@@ -1274,13 +1274,13 @@ export function SettingsView({
                               : ' · hourly fallback ÷ 24'}
                           </p>
                         </div>
-                        <span className="text-xs font-semibold text-slate-400 group-open:rotate-180 transition-transform">
+                        <span className="text-xs font-semibold text-muted-foreground group-open:rotate-180 transition-transform">
                           ▼
                         </span>
                       </summary>
                     <form
                       action={updateRoomTypeSetting}
-                      className="mt-4 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2"
+                      className="mt-4 grid gap-3 border-t border-border pt-3 sm:grid-cols-2"
                     >
                       <input type="hidden" name="id" value={type.id} />
                       <input type="hidden" name="back" value="/settings?tab=rooms" />
@@ -1451,13 +1451,13 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 text-emerald-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-sm">
                   🍽️
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
                   Restaurant, Floor Zones &amp; Menu Dishes
                 </h2>
-                <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                <span className="rounded-full bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/30 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
                   {tables.length} Tables · {zones.length} Floor Zones · {totalMenuItems} Menu Dishes
                 </span>
               </div>
@@ -1587,7 +1587,7 @@ export function SettingsView({
           </div>
 
           {/* Sub-section 1: Floor Zones Customization */}
-          <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/30 p-5 space-y-4">
+          <div className="rounded-2xl border border-emerald-200/70 dark:border-emerald-500/25 bg-emerald-50/30 dark:bg-emerald-950/20 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -1625,12 +1625,12 @@ export function SettingsView({
                     key={zone}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-all ${
                       isSelectedForDelete
-                        ? 'border-rose-400 bg-rose-50 text-rose-950 ring-2 ring-rose-300'
-                        : 'border-emerald-200 bg-white text-slate-800 hover:border-slate-300'
+                        ? 'border-rose-400 dark:border-rose-500/50 bg-rose-50 dark:bg-rose-950/40 text-rose-950 dark:text-rose-100 ring-2 ring-rose-300 dark:ring-rose-500/30'
+                        : 'border-emerald-200 dark:border-emerald-500/30 bg-card text-foreground hover:border-emerald-400 dark:hover:border-emerald-400/50'
                     }`}
                   >
                     <span>{zone}</span>
-                    <span className="rounded-full bg-emerald-100 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800">
+                    <span className="rounded-full bg-emerald-100 dark:bg-emerald-500/20 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
                       {count} {count === 1 ? 'table' : 'tables'}
                     </span>
                     <button
@@ -1646,7 +1646,7 @@ export function SettingsView({
                           setDeleteReassignTarget(other);
                         }
                       }}
-                      className="flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-rose-200 hover:text-rose-800 transition-colors cursor-pointer"
+                      className="flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:bg-rose-200 dark:hover:bg-rose-500/30 hover:text-rose-800 dark:hover:text-rose-200 transition-colors cursor-pointer"
                       title={`Delete floor zone "${zone}"`}
                     >
                       ✕
@@ -1658,11 +1658,11 @@ export function SettingsView({
 
             {/* Interactive Confirmation & Reassignment Card for Deleting Zone */}
             {zoneToDelete && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50/95 p-4 space-y-3 animate-in fade-in-50 duration-200 shadow-xs">
-                <div className="flex items-center justify-between gap-2 border-b border-rose-200/60 pb-2">
+              <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/95 dark:bg-rose-950/35 p-4 space-y-3 animate-in fade-in-50 duration-200 shadow-xs">
+                <div className="flex items-center justify-between gap-2 border-b border-rose-200/60 dark:border-rose-500/25 pb-2">
                   <div className="flex items-center gap-2">
                     <span className="text-base">🗑️</span>
-                    <h4 className="text-xs font-bold text-rose-950">
+                    <h4 className="text-xs font-bold text-rose-950 dark:text-rose-100">
                       Delete Floor Zone: &ldquo;{zoneToDelete}&rdquo;
                     </h4>
                   </div>
@@ -1672,7 +1672,7 @@ export function SettingsView({
                       setZoneToDelete(null);
                       setZoneToDeleteDropdown('');
                     }}
-                    className="text-xs text-rose-700 hover:text-rose-950 font-bold cursor-pointer"
+                    className="text-xs text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 font-bold cursor-pointer"
                   >
                     Cancel ✕
                   </button>
@@ -1680,7 +1680,7 @@ export function SettingsView({
 
                 {tables.filter((t) => (t.section || 'Main AC Hall') === zoneToDelete).length > 0 ? (
                   <div className="space-y-2">
-                    <p className="text-xs text-rose-900 leading-relaxed">
+                    <p className="text-xs text-rose-900 dark:text-rose-200 leading-relaxed">
                       This zone currently has <strong>{tables.filter((t) => (t.section || 'Main AC Hall') === zoneToDelete).length} table(s)</strong> assigned to it ({tables.filter((t) => (t.section || 'Main AC Hall') === zoneToDelete).map((t) => t.tableNumber).join(', ')}).
                       Select where to reassign these tables:
                     </p>
@@ -1708,7 +1708,7 @@ export function SettingsView({
                           setZoneToDelete(null);
                           setZoneToDeleteDropdown('');
                         }}
-                        className="rounded-xl border border-slate-300 bg-white text-foreground/80 px-3 py-2 text-xs font-bold hover:bg-slate-100 transition-colors cursor-pointer"
+                        className="rounded-xl border border-border bg-card text-foreground px-3 py-2 text-xs font-bold hover:bg-muted transition-colors cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1716,7 +1716,7 @@ export function SettingsView({
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs text-rose-900">
+                    <p className="text-xs text-rose-900 dark:text-rose-200">
                       This zone has <strong>0 tables</strong>. Confirm permanent deletion?
                     </p>
                     <div className="flex items-center gap-2">
@@ -1734,7 +1734,7 @@ export function SettingsView({
                           setZoneToDelete(null);
                           setZoneToDeleteDropdown('');
                         }}
-                        className="rounded-xl border border-slate-300 bg-white text-foreground/80 px-3 py-1.5 text-xs font-bold hover:bg-slate-100 transition-colors cursor-pointer"
+                        className="rounded-xl border border-border bg-card text-foreground px-3 py-1.5 text-xs font-bold hover:bg-muted transition-colors cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1745,7 +1745,7 @@ export function SettingsView({
             )}
 
             {/* Quick Rename Zone Across Tables */}
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-emerald-200/50">
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-emerald-200/50 dark:border-emerald-500/20">
               <span className="text-xs font-bold text-foreground/80">Rename Zone:</span>
               <div className="w-48">
                 <CustomDropdown
@@ -1757,7 +1757,7 @@ export function SettingsView({
                   aria-label="Zone to rename"
                 />
               </div>
-              <span className="text-xs text-slate-400">&rarr;</span>
+              <span className="text-xs text-muted-foreground">&rarr;</span>
               <input
                 type="text"
                 value={renameTo}
@@ -1769,15 +1769,15 @@ export function SettingsView({
                 type="button"
                 onClick={handleRenameZone}
                 disabled={!renameFrom || !renameTo.trim()}
-                className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                className="rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
               >
                 Apply Rename
               </button>
             </div>
 
             {/* Dedicated Delete Zone Row */}
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-emerald-200/50">
-              <span className="text-xs font-bold text-rose-800 flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-emerald-200/50 dark:border-emerald-500/20">
+              <span className="text-xs font-bold text-rose-700 dark:text-rose-400 flex items-center gap-1">
                 <span>🗑️</span> Delete Zone:
               </span>
               <div className="w-56">
@@ -2010,9 +2010,9 @@ export function SettingsView({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground bg-white border border-slate-200/80 px-3 py-2 rounded-xl">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground bg-muted/50 border border-border px-3 py-2 rounded-xl">
                 <span>Indian Statutory GST: <strong>5% SAC 996331</strong> (F&amp;B Service)</span>
-                <span className="text-emerald-700 font-bold">Auto-applied</span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold">Auto-applied</span>
               </div>
 
               <button type="submit" disabled={readOnly || menu.length === 0} className={btnCls}>
@@ -2024,7 +2024,7 @@ export function SettingsView({
           {/* ========================================================================= */}
           {/* SUB-SECTION 3: MASTER RESTAURANT MENU DISHES CATALOG & DELETION */}
           {/* ========================================================================= */}
-          <div className="space-y-4 pt-6 border-t border-slate-200">
+          <div className="space-y-4 pt-6 border-t border-border">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2.5">
@@ -2036,7 +2036,7 @@ export function SettingsView({
                       <h3 className="font-display text-base font-black text-foreground">
                         Menu Dishes Master &amp; Dietary Catalog
                       </h3>
-                      <span className="rounded-full bg-slate-100 border border-slate-300 px-2 py-0.5 text-[10px] font-black text-foreground/80">
+                      <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-black text-foreground">
                         {allDishes.length} Total
                       </span>
                     </div>
@@ -2051,7 +2051,7 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => setIsAddCategoryOpen((prev) => !prev)}
-                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-foreground/80 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
+                  className="rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <span>📁</span>
                   <span>{isAddCategoryOpen ? 'Cancel' : '+ New Category'}</span>
@@ -2061,15 +2061,15 @@ export function SettingsView({
 
             {/* Collapsible Add Category Card */}
             {isAddCategoryOpen && (
-              <form onSubmit={handleAddCategory} className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3 animate-in fade-in-50 duration-200">
+              <form onSubmit={handleAddCategory} className="rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/25 p-4 space-y-3 animate-in fade-in-50 duration-200">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                  <h4 className="text-xs font-bold text-emerald-950 dark:text-emerald-100 flex items-center gap-1.5">
                     <span>✨</span> Create New Menu Category
                   </h4>
                   <button
                     type="button"
                     onClick={() => setIsAddCategoryOpen(false)}
-                    className="text-xs text-slate-400 hover:text-foreground/80"
+                    className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     ✕
                   </button>
@@ -2081,7 +2081,7 @@ export function SettingsView({
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
                     placeholder="e.g. Tandoori Starters, Biryani, Italian Breads, Mocktails"
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-foreground shadow-2xs flex-1 min-w-[240px]"
+                    className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground shadow-2xs flex-1 min-w-[240px]"
                   />
                   <button
                     type="submit"
@@ -2095,7 +2095,7 @@ export function SettingsView({
             )}
 
             {/* Live Filter Controls Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-slate-50/90 p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-muted/40 p-4 rounded-2xl border border-border shadow-2xs">
               {/* Left: Dietary Filters */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -2103,8 +2103,8 @@ export function SettingsView({
                   onClick={() => setMenuDietaryFilter('all')}
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                     menuDietaryFilter === 'all'
-                      ? 'bg-slate-950 text-white shadow-xs font-black'
-                      : 'bg-white text-foreground/80 border border-slate-200 hover:bg-slate-100'
+                      ? 'bg-primary text-primary-foreground shadow-xs font-black'
+                      : 'bg-card text-foreground border border-border hover:bg-muted'
                   }`}
                 >
                   All ({allDishes.length})
@@ -2116,7 +2116,7 @@ export function SettingsView({
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     menuDietaryFilter === 'veg'
                       ? 'bg-emerald-700 text-white shadow-xs font-black ring-2 ring-emerald-500/30'
-                      : 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'
+                      : 'bg-card text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
                   }`}
                 >
                   <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block" />
@@ -2129,7 +2129,7 @@ export function SettingsView({
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     menuDietaryFilter === 'non_veg'
                       ? 'bg-rose-700 text-white shadow-xs font-black ring-2 ring-rose-500/30'
-                      : 'bg-white text-rose-800 border border-rose-300 hover:bg-rose-50'
+                      : 'bg-card text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/15'
                   }`}
                 >
                   <span className="h-2 w-2 rounded-full bg-rose-500 inline-block" />
@@ -2142,7 +2142,7 @@ export function SettingsView({
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     menuDietaryFilter === 'egg'
                       ? 'bg-amber-600 text-white shadow-xs font-black ring-2 ring-amber-500/30'
-                      : 'bg-white text-amber-800 border border-amber-300 hover:bg-amber-50'
+                      : 'bg-card text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 hover:bg-amber-50 dark:hover:bg-amber-500/15'
                   }`}
                 >
                   <span className="h-2 w-2 rounded-full bg-amber-500 inline-block" />
@@ -2158,13 +2158,13 @@ export function SettingsView({
                     value={menuSearchQuery}
                     onChange={(e) => setMenuSearchQuery(e.target.value)}
                     placeholder="Search dish or code..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-foreground shadow-2xs focus:outline-none focus:ring-2 focus:ring-slate-950/20"
+                    className="w-full rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground shadow-2xs focus:outline-none focus:ring-2 focus:ring-primary/25"
                   />
                   {menuSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setMenuSearchQuery('')}
-                      className="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-foreground/80 cursor-pointer"
+                      className="absolute right-2.5 top-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       ✕
                     </button>
@@ -2205,7 +2205,7 @@ export function SettingsView({
 
             {/* Menu Items Table */}
             {filteredDishes.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center space-y-2">
+              <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-8 text-center space-y-2">
                 <span className="text-2xl">🍽️</span>
                 <p className="text-xs font-bold text-foreground/80">No dishes match the selected dietary or category filters.</p>
                 <button
@@ -2216,7 +2216,7 @@ export function SettingsView({
                     setMenuStockFilter('all');
                     setMenuSearchQuery('');
                   }}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-foreground/80 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors cursor-pointer"
                 >
                   Reset Filters
                 </button>
@@ -2224,7 +2224,7 @@ export function SettingsView({
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
                 <table className="w-full min-w-[720px] text-left text-xs" aria-label="Menu dishes catalog">
-                  <thead className="border-b border-slate-100 bg-slate-50 font-bold uppercase tracking-wider text-muted-foreground">
+                  <thead className="border-b border-border bg-muted/60 font-bold uppercase tracking-wider text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-4 py-3">Code</th>
                       <th scope="col" className="px-4 py-3">Dish Particulars</th>
@@ -2236,9 +2236,9 @@ export function SettingsView({
                       <th scope="col" className="px-4 py-3 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                  <tbody className="divide-y divide-border font-medium text-foreground">
                     {filteredDishes.map((dish) => (
-                      <tr key={dish.id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr key={dish.id} className="hover:bg-muted/40 transition-colors">
                         <td className="px-4 py-3 font-mono font-bold text-foreground">
                           {dish.itemCode || 'DISH'}
                         </td>
@@ -2250,24 +2250,24 @@ export function SettingsView({
                         </td>
                         <td className="px-4 py-3">
                           {dish.foodType === 'veg' ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-300 px-2 py-0.5 text-[11px] font-bold text-emerald-900 shadow-2xs">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-900 dark:text-emerald-300 shadow-2xs">
                               <span className="h-2 w-2 rounded-full bg-emerald-600 inline-block" />
                               <span>Pure Veg</span>
                             </span>
                           ) : dish.foodType === 'non_veg' ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-300 px-2 py-0.5 text-[11px] font-bold text-rose-900 shadow-2xs">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 dark:bg-rose-500/15 border border-rose-300 dark:border-rose-500/30 px-2 py-0.5 text-[11px] font-bold text-rose-900 dark:text-rose-300 shadow-2xs">
                               <span className="h-2 w-2 rounded-full bg-rose-600 inline-block" />
                               <span>Non-Veg</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 text-[11px] font-bold text-amber-900 shadow-2xs">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-300 shadow-2xs">
                               <span className="h-2 w-2 rounded-full bg-amber-600 inline-block" />
                               <span>Egg</span>
                             </span>
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <span className="rounded-lg bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-foreground/80">
+                          <span className="rounded-lg bg-muted border border-border px-2 py-0.5 text-[11px] font-bold text-foreground">
                             {dish.categoryName}
                           </span>
                         </td>
@@ -2284,8 +2284,8 @@ export function SettingsView({
                             onClick={() => handleToggleDishStock(dish.id, dish.isOutOfStock)}
                             className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer shadow-2xs disabled:opacity-50 ${
                               dish.isOutOfStock
-                                ? 'bg-rose-100 text-rose-900 border border-rose-300 hover:bg-rose-200'
-                                : 'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200'
+                                ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-500/30 hover:bg-rose-200 dark:hover:bg-rose-500/30'
+                                : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 hover:bg-emerald-200 dark:hover:bg-emerald-500/30'
                             }`}
                             title={dish.isOutOfStock ? 'Item is 86 (Out of Stock). Click to mark In Stock.' : 'Item is In Stock. Click to 86.'}
                           >
@@ -2297,7 +2297,7 @@ export function SettingsView({
                             type="button"
                             disabled={readOnly || submitting}
                             onClick={() => handleDeleteDish(dish.id, dish.name)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer disabled:opacity-40"
                             title={`Delete "${dish.name}" from menu`}
                             aria-label={`Delete dish ${dish.name}`}
                           >
@@ -2316,7 +2316,7 @@ export function SettingsView({
           {/* ========================================================================= */}
           {/* SUB-SECTION 4: DINING TABLES MASTER INVENTORY & DELETION                  */}
           {/* ========================================================================= */}
-          <div className="space-y-4 pt-6 border-t border-slate-200">
+          <div className="space-y-4 pt-6 border-t border-border">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="flex items-center gap-2.5">
                 <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-primary-foreground font-bold text-sm shadow-xs">
@@ -2327,7 +2327,7 @@ export function SettingsView({
                     <h3 className="font-display text-base font-black text-foreground">
                       Dining Tables Master &amp; Floor Inventory
                     </h3>
-                    <span className="rounded-full bg-slate-100 border border-slate-300 px-2 py-0.5 text-[10px] font-black text-foreground/80">
+                    <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-black text-foreground">
                       {localTables.length} Tables
                     </span>
                   </div>
@@ -2338,7 +2338,7 @@ export function SettingsView({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-600">Filter Zone:</span>
+                <span className="text-xs font-bold text-muted-foreground">Filter Zone:</span>
                 <div className="w-52">
                   <CustomDropdown
                     size="sm"
@@ -2387,7 +2387,7 @@ export function SettingsView({
                         type="button"
                         disabled={!isVacant || readOnly || submitting}
                         onClick={() => handleDeleteTable(t.id, t.tableNumber)}
-                        className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-700 transition-colors disabled:opacity-20 cursor-pointer"
+                        className="rounded-lg p-1 text-muted-foreground hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300 transition-colors disabled:opacity-20 cursor-pointer"
                         title={isVacant ? `Delete Table ${t.tableNumber}` : 'Cannot delete an occupied table with active order'}
                         aria-label={`Delete table ${t.tableNumber}`}
                       >
@@ -2410,18 +2410,18 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-50 text-indigo-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-extrabold text-sm">
                   💳
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
                   Bank Settlement, Receiver UPI &amp; POS Machines
                 </h2>
                 {isOwner ? (
-                  <span className="rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-xs font-bold text-amber-900 flex items-center gap-1">
+                  <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/30 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1">
                     <span>👑</span> Owner Authority
                   </span>
                 ) : (
-                  <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-600 flex items-center gap-1">
+                  <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-bold text-muted-foreground flex items-center gap-1">
                     <span>🔒</span> Manager View (Protected Financials)
                   </span>
                 )}
@@ -2443,7 +2443,7 @@ export function SettingsView({
 
           {/* If Manager (not Owner), render security barrier note */}
           {!isOwner && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs font-medium text-amber-950 flex items-start gap-3">
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/30 p-4 text-xs font-medium text-amber-950 dark:text-amber-200 flex items-start gap-3">
               <span className="text-base">🔒</span>
               <div>
                 <strong className="font-bold">Protected Financial Policy: </strong>
@@ -2454,7 +2454,7 @@ export function SettingsView({
 
           <div className="grid gap-6 xl:grid-cols-2">
             {/* Bank Receiver UPI VPA Card */}
-            <div className="space-y-4 rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/50 via-white to-slate-50 p-5 sm:p-6 shadow-2xs">
+            <div className="space-y-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50/50 via-white to-slate-50 dark:from-indigo-950/35 dark:via-card dark:to-card p-5 sm:p-6 shadow-2xs">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow-xs">
@@ -2465,15 +2465,15 @@ export function SettingsView({
                     <p className="text-xs text-muted-foreground">NPCI Direct Bank Settlement</p>
                   </div>
                 </div>
-                <span className="rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
+                <span className="rounded-full bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:text-emerald-300">
                   ✓ Verified NPCI
                 </span>
               </div>
 
-              <div className="rounded-xl border border-indigo-200 bg-white p-4 space-y-2">
+              <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-card/90 p-4 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground font-semibold">Active Receiver VPA:</span>
-                  <span className="font-mono font-black text-indigo-950 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-lg text-sm">
+                  <span className="font-mono font-black text-indigo-950 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-500/30 px-2.5 py-0.5 rounded-lg text-sm">
                     {upiSettings?.upiId || 'grandazure@icici'}
                   </span>
                 </div>
@@ -2483,7 +2483,7 @@ export function SettingsView({
                     {upiSettings?.upiMerchantName || property.name}
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-foreground pt-1 border-t border-slate-100">
+                <p className="text-[11px] text-muted-foreground pt-1 border-t border-border">
                   Guest QR scans on invoices, restaurant bills, and direct web booking deposits settle directly to this account with zero intermediary delay.
                 </p>
               </div>
@@ -2491,7 +2491,7 @@ export function SettingsView({
               {isOwner && (
                 <form
                   action={updateUpiSetting}
-                  className="space-y-3 pt-2 border-t border-indigo-100"
+                  className="space-y-3 pt-2 border-t border-indigo-200/60 dark:border-indigo-500/20"
                 >
                   <label className="block text-xs font-bold text-foreground/80">
                     Update Receiver UPI ID
@@ -2531,7 +2531,7 @@ export function SettingsView({
                     <p className="text-xs text-muted-foreground">Pine Labs · Paytm · Innoviti Cloud</p>
                   </div>
                 </div>
-                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-foreground/80">
+                <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-foreground">
                   {terminals.length} Connected
                 </span>
               </div>
@@ -2606,7 +2606,7 @@ export function SettingsView({
               {isOwner && (
                 <form
                   action={createPosTerminalSetting}
-                  className="space-y-3 pt-3 border-t border-slate-200"
+                  className="space-y-3 pt-3 border-t border-border"
                 >
                   <input type="hidden" name="back" value="/settings?tab=payments" />
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -2677,13 +2677,13 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-sky-50 text-sky-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 font-extrabold text-sm">
                   🌐
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
                   OTA Channel Manager &amp; External APIs
                 </h2>
-                <span className="rounded-full bg-sky-100 border border-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-800">
+                <span className="rounded-full bg-sky-100 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-500/30 px-2.5 py-0.5 text-xs font-bold text-sky-800 dark:text-sky-300">
                   MakeMyTrip · Booking.com · Agoda · Swiggy · Zomato
                 </span>
               </div>
@@ -2821,8 +2821,8 @@ export function SettingsView({
               </div>
 
               <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                <div className="text-xs font-bold text-slate-800">Inbound Booking Webhook URL:</div>
-                <div className="font-mono text-xs text-indigo-900 bg-indigo-50 border border-indigo-200 p-2.5 rounded-xl break-all select-all">
+                <div className="text-xs font-bold text-foreground">Inbound Booking Webhook URL:</div>
+                <div className="font-mono text-xs text-indigo-900 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 p-2.5 rounded-xl break-all select-all">
                   https://api.grandazure.com/api/hotel/channels/webhook
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
@@ -2830,12 +2830,12 @@ export function SettingsView({
                 </p>
               </div>
 
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-950">
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-emerald-950 dark:text-emerald-100">
                   <span>Rate Parity Engine</span>
-                  <span className="rounded-full bg-emerald-200 px-2 py-0.5 text-[10px]">ACTIVE</span>
+                  <span className="rounded-full bg-emerald-200 dark:bg-emerald-500/25 text-emerald-950 dark:text-emerald-200 px-2 py-0.5 text-[10px]">ACTIVE</span>
                 </div>
-                <p className="text-[11px] text-emerald-900 leading-relaxed">
+                <p className="text-[11px] text-emerald-900 dark:text-emerald-200 leading-relaxed">
                   Automatic inventory lock: When the last available room is sold at the front desk, all connected OTAs are instantly closed within 850 milliseconds to eliminate overbooking risks.
                 </p>
               </div>
@@ -2852,13 +2852,13 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-purple-50 text-purple-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 font-extrabold text-sm">
                   👥
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
                   Staff Directory &amp; Role-Based Permissions
                 </h2>
-                <span className="rounded-full bg-purple-100 border border-purple-200 px-2.5 py-0.5 text-xs font-bold text-purple-800">
+                <span className="rounded-full bg-purple-100 dark:bg-purple-500/20 border border-purple-200 dark:border-purple-500/30 px-2.5 py-0.5 text-xs font-bold text-purple-800 dark:text-purple-300">
                   {safeUsers.length} Team Members Configured
                 </span>
               </div>
@@ -2961,7 +2961,7 @@ export function SettingsView({
                 <div className="rounded-xl border border-border bg-card p-3 space-y-1">
                   <div className="font-bold text-foreground flex items-center justify-between">
                     <span>Housekeeping</span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px]">Operations Only</span>
+                    <span className="rounded-full bg-muted text-muted-foreground border border-border px-2 py-0.5 text-[10px]">Operations Only</span>
                   </div>
                   <p className="text-muted-foreground text-[11px]">
                     Can view room status, toggle Ready / Cleaning / Maintenance, return keys. Zero access to billing, guests, or management.
@@ -2971,7 +2971,7 @@ export function SettingsView({
                 <div className="rounded-xl border border-border bg-card p-3 space-y-1">
                   <div className="font-bold text-foreground flex items-center justify-between">
                     <span>Front Desk</span>
-                    <span className="rounded-full bg-blue-100 text-blue-800 px-2 py-0.5 text-[10px]">Front Office Execution</span>
+                    <span className="rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 px-2 py-0.5 text-[10px]">Front Office Execution</span>
                   </div>
                   <p className="text-muted-foreground text-[11px]">
                     Check-in, check-out, tape chart, guest master, billing folios, F&amp;B POS orders, BoI Form C. No configuration access.
@@ -2981,7 +2981,7 @@ export function SettingsView({
                 <div className="rounded-xl border border-border bg-card p-3 space-y-1">
                   <div className="font-bold text-foreground flex items-center justify-between">
                     <span>General Manager</span>
-                    <span className="rounded-full bg-purple-100 text-purple-800 px-2 py-0.5 text-[10px]">Operational Management</span>
+                    <span className="rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 px-2 py-0.5 text-[10px]">Operational Management</span>
                   </div>
                   <p className="text-muted-foreground text-[11px]">
                     Full access to Settings Hub: add rooms, set rates, dining zones, menu dishes, OTA APIs, staff invites, Night Audit.
@@ -2991,7 +2991,7 @@ export function SettingsView({
                 <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/10 p-3 space-y-1">
                   <div className="font-bold text-amber-950 dark:text-amber-200 flex items-center justify-between">
                     <span>Property Owner</span>
-                    <span className="rounded-full bg-amber-200 text-amber-950 px-2 py-0.5 text-[10px] font-extrabold">Full Authority</span>
+                    <span className="rounded-full bg-amber-200 dark:bg-amber-500/30 text-amber-950 dark:text-amber-200 px-2 py-0.5 text-[10px] font-extrabold">Full Authority</span>
                   </div>
                   <p className="text-amber-900 dark:text-amber-200/80 text-[11px]">
                     All Manager powers PLUS Bank UPI Receiver VPA, EDC POS Card machines, Owner Income P&amp;L Board Pack, and Multi-Hotel chain.
@@ -3072,13 +3072,13 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-teal-50 text-teal-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 font-extrabold text-sm">
                   ⚖️
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
                   Statutory BoI &amp; Indian Legal Mandates
                 </h2>
-                <span className="rounded-full bg-teal-100 border border-teal-200 px-2.5 py-0.5 text-xs font-bold text-teal-800">
+                <span className="rounded-full bg-teal-100 dark:bg-teal-500/20 border border-teal-200 dark:border-teal-500/30 px-2.5 py-0.5 text-xs font-bold text-teal-800 dark:text-teal-300">
                   BoI Form C · Police Midnight Beat · Dual GST
                 </span>
               </div>
@@ -3185,13 +3185,13 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-rose-50 text-rose-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-extrabold text-sm">
                   📣
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
                   Marketing, Loyalty Program &amp; Guest Retention
                 </h2>
-                <span className="rounded-full bg-rose-100 border border-rose-200 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+                <span className="rounded-full bg-rose-100 dark:bg-rose-500/20 border border-rose-200 dark:border-rose-500/30 px-2.5 py-0.5 text-xs font-bold text-rose-800 dark:text-rose-300">
                   Silver · Gold · Platinum Tiers Active
                 </span>
               </div>
@@ -3322,7 +3322,7 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 text-amber-700 font-extrabold text-sm">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 font-extrabold text-sm">
                   🔑
                 </span>
                 <h2 className="font-display text-xl font-bold text-foreground">
@@ -3330,10 +3330,10 @@ export function SettingsView({
                 </h2>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold border ${
                   keySystemSettings?.keySystemMode === 'brass_only'
-                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                    ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'
                     : keySystemSettings?.keySystemMode === 'rfid_only'
-                    ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                    : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/30'
+                    : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30'
                 }`}>
                   {keySystemSettings?.keySystemMode === 'brass_only'
                     ? '🗝️ Boutique Heritage (Brass Only)'
@@ -3368,7 +3368,7 @@ export function SettingsView({
                 <label className={`block rounded-xl border p-3 cursor-pointer transition-all ${
                   (keySystemSettings?.keySystemMode || 'hybrid') === 'hybrid'
                     ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20 ring-1 ring-indigo-500'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
+                    : 'border-border bg-card hover:border-muted-foreground/40'
                 }`}>
                   <div className="flex items-start gap-3">
                     <input
@@ -3390,7 +3390,7 @@ export function SettingsView({
                 <label className={`block rounded-xl border p-3 cursor-pointer transition-all ${
                   keySystemSettings?.keySystemMode === 'brass_only'
                     ? 'border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 ring-1 ring-amber-500'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
+                    : 'border-border bg-card hover:border-muted-foreground/40'
                 }`}>
                   <div className="flex items-start gap-3">
                     <input
@@ -3412,7 +3412,7 @@ export function SettingsView({
                 <label className={`block rounded-xl border p-3 cursor-pointer transition-all ${
                   keySystemSettings?.keySystemMode === 'rfid_only'
                     ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20 ring-1 ring-indigo-500'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
+                    : 'border-border bg-card hover:border-muted-foreground/40'
                 }`}>
                   <div className="flex items-start gap-3">
                     <input
@@ -3432,7 +3432,7 @@ export function SettingsView({
                 </label>
               </div>
 
-              <div className="pt-2 border-t border-slate-200">
+              <div className="pt-2 border-t border-border">
                 <label className="flex items-center gap-2.5 text-xs font-semibold text-foreground/80 cursor-pointer">
                   <input
                     type="checkbox"
@@ -3458,38 +3458,38 @@ export function SettingsView({
               <h3 className="text-sm font-bold text-foreground">Access Key Inventory &amp; Custody</h3>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-border bg-card p-3.5 space-y-1">
-                  <div className="text-[11px] font-bold text-amber-700 uppercase">🗝️ Brass Keychains</div>
+                  <div className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase">🗝️ Brass Keychains</div>
                   <div className="font-mono text-2xl font-black text-foreground">
                     {keycards.filter((k: any) => k.keyType === 'physical_brass').length}
                   </div>
-                  <p className="text-[10px] text-slate-400">Pigeonhole tag cabinet</p>
+                  <p className="text-[10px] text-muted-foreground">Pigeonhole tag cabinet</p>
                 </div>
                 <div className="rounded-xl border border-border bg-card p-3.5 space-y-1">
-                  <div className="text-[11px] font-bold text-indigo-700 uppercase">💳 RFID Smart Cards</div>
+                  <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 uppercase">💳 RFID Smart Cards</div>
                   <div className="font-mono text-2xl font-black text-foreground">
                     {keycards.filter((k: any) => k.keyType === 'rfid_mifare').length}
                   </div>
-                  <p className="text-[10px] text-slate-400">MIFARE / 13.56MHz</p>
+                  <p className="text-[10px] text-muted-foreground">MIFARE / 13.56MHz</p>
                 </div>
                 <div className="rounded-xl border border-border bg-card p-3.5 space-y-1">
-                  <div className="text-[11px] font-bold text-emerald-700 uppercase">In Slot / Cabinet</div>
-                  <div className="font-mono text-2xl font-black text-emerald-600">
+                  <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">In Slot / Cabinet</div>
+                  <div className="font-mono text-2xl font-black text-emerald-600 dark:text-emerald-400">
                     {keycards.filter((k: any) => k.status === 'in_slot').length}
                   </div>
-                  <p className="text-[10px] text-slate-400">Available at front desk</p>
+                  <p className="text-[10px] text-muted-foreground">Available at front desk</p>
                 </div>
                 <div className="rounded-xl border border-border bg-card p-3.5 space-y-1">
-                  <div className="text-[11px] font-bold text-blue-700 uppercase">With Guests</div>
-                  <div className="font-mono text-2xl font-black text-blue-600">
+                  <div className="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase">With Guests</div>
+                  <div className="font-mono text-2xl font-black text-blue-600 dark:text-blue-400">
                     {keycards.filter((k: any) => k.status === 'issued_to_guest').length}
                   </div>
-                  <p className="text-[10px] text-slate-400">Active checked-in stays</p>
+                  <p className="text-[10px] text-muted-foreground">Active checked-in stays</p>
                 </div>
               </div>
 
               <div className="rounded-xl border border-border bg-card p-4 space-y-2 text-xs">
                 <p className="font-bold text-foreground">Real-World PMS Automation Rules Active:</p>
-                <ul className="space-y-1 text-slate-600 list-disc list-inside text-[11px]">
+                <ul className="space-y-1 text-muted-foreground list-disc list-inside text-[11px]">
                   <li>Automated custody return to slot upon guest checkout or cancellation.</li>
                   <li>Security integrity: keys can only be issued to verified occupants of that specific room.</li>
                   <li>Tamper-proof custody audit logs tracking handovers between guests and front desk.</li>
@@ -3510,7 +3510,7 @@ export function SettingsView({
               <div className="flex items-center gap-2">
                 <span className="text-xl">💵</span>
                 <h2 className="text-lg font-bold text-foreground">Petty Cash Categories &amp; Approved Vendors</h2>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+                <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                   {expenseCategories.length} Categories • {vendors.length} Vendors
                 </span>
               </div>
@@ -3520,7 +3520,7 @@ export function SettingsView({
             </div>
             <Link
               href="/expenses"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition"
             >
               <span>Go to Front Desk Expense Ledger ›</span>
             </Link>
@@ -3534,7 +3534,7 @@ export function SettingsView({
                 <form action={createExpenseCategorySetting} className="space-y-3">
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
-                      <label className="block text-[11px] font-bold text-slate-600">Category Name *</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Category Name *</label>
                       <input
                         name="name"
                         required
@@ -3543,7 +3543,7 @@ export function SettingsView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Icon Emoji</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Icon Emoji</label>
                       <input
                         name="icon"
                         defaultValue="📦"
@@ -3553,7 +3553,7 @@ export function SettingsView({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Description</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Description</label>
                     <input
                       name="description"
                       placeholder="e.g. Monthly pest fumigation or garden fertilizers"
@@ -3569,19 +3569,19 @@ export function SettingsView({
               {/* Categories List */}
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Categories</h4>
-                <div className="divide-y divide-slate-100 rounded-xl border border-border bg-card overflow-hidden text-xs">
+                <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs">
                   {expenseCategories.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-slate-50/60">
+                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-muted/40">
                       <div className="flex items-center gap-2.5">
                         <span className="text-lg">{c.icon || '📦'}</span>
                         <div>
                           <p className="font-bold text-foreground">{c.name}</p>
-                          <p className="text-[11px] text-slate-400 font-mono">{c.code}</p>
+                          <p className="text-[11px] text-muted-foreground font-mono">{c.code}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         {c.isSystem ? (
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
                             System
                           </span>
                         ) : (
@@ -3589,7 +3589,7 @@ export function SettingsView({
                             type="button"
                             disabled={readOnly}
                             onClick={() => deleteExpenseCategorySetting(c.id)}
-                            className="rounded-md bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition"
+                            className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
                           >
                             Delete
                           </button>
@@ -3608,33 +3608,33 @@ export function SettingsView({
                 <form action={createVendorSetting} className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Vendor / Trade Name *</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Vendor / Trade Name *</label>
                       <input name="name" required placeholder="e.g. Bharat Petroleum, City Dairy" className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Category Tag</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Category Tag</label>
                       <input name="category" placeholder="e.g. Fuel, Dairy, Hardware" className={inputCls} />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Contact Person</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Contact Person</label>
                       <input name="contactPerson" placeholder="e.g. Ramesh Kumar" className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Phone</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Phone</label>
                       <input name="phone" placeholder="+91 98210 11223" className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">GSTIN</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">GSTIN</label>
                       <input name="gstin" placeholder="15 Digits" className={`${inputCls} font-mono`} />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Terms</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Payment Terms</label>
                       <CustomDropdown
                         name="paymentTerms"
                         defaultValue="Cash on Delivery"
@@ -3647,7 +3647,7 @@ export function SettingsView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Supplier Address / Depot</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Supplier Address / Depot</label>
                       <input name="address" placeholder="e.g. Station Road Sector 4" className={inputCls} />
                     </div>
                   </div>
@@ -3661,26 +3661,26 @@ export function SettingsView({
               {/* Vendors List */}
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Registered Approved Suppliers</h4>
-                <div className="divide-y divide-slate-100 rounded-xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
+                <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
                   {vendors.map((v) => (
-                    <div key={v.id} className="flex items-center justify-between p-3 hover:bg-slate-50/60">
+                    <div key={v.id} className="flex items-center justify-between p-3 hover:bg-muted/40">
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-foreground">{v.name}</p>
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
                             {v.category}
                           </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
                           {v.contactPerson && `${v.contactPerson} • `}{v.phone && `${v.phone} • `}Terms: {v.paymentTerms}
                         </p>
-                        {v.gstin && <p className="text-[10px] font-mono text-slate-400">GST: {v.gstin}</p>}
+                        {v.gstin && <p className="text-[10px] font-mono text-muted-foreground">GST: {v.gstin}</p>}
                       </div>
                       <button
                         type="button"
                         disabled={readOnly}
                         onClick={() => deleteVendorSetting(v.id)}
-                        className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition shrink-0"
+                        className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition shrink-0 cursor-pointer"
                       >
                         Deactivate
                       </button>
@@ -3692,7 +3692,7 @@ export function SettingsView({
           </div>
 
           {/* Recurring Common Expense Items Catalog */}
-          <div className="border-t border-slate-200/80 pt-6 space-y-5">
+          <div className="border-t border-border pt-6 space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -3702,7 +3702,7 @@ export function SettingsView({
                   Pre-configure common recurring operational items (GenSet Diesel, Dairy Milk, Thermal Paper, Spares) for 1-click entry on front desk vouchers.
                 </p>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+              <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                 {commonExpenses.length} Items Configured
               </span>
             </div>
@@ -3713,7 +3713,7 @@ export function SettingsView({
                 <h4 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Common Expense Template</h4>
                 <form action={createCommonExpenseSetting} className="space-y-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Item Name *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Item Name *</label>
                     <input
                       name="name"
                       required
@@ -3724,7 +3724,7 @@ export function SettingsView({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Expense Category *</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Expense Category *</label>
                       <CustomDropdown
                         name="categoryCode"
                         defaultValue={expenseCategories[0]?.code || 'DIESEL_GENSET'}
@@ -3736,7 +3736,7 @@ export function SettingsView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Default Amount (₹ INR)</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Default Amount (₹ INR)</label>
                       <input
                         name="defaultAmount"
                         type="number"
@@ -3751,7 +3751,7 @@ export function SettingsView({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Default Supplier / Vendor</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Default Supplier / Vendor</label>
                       <input
                         name="defaultVendorName"
                         list="settings-vendor-suggestions"
@@ -3765,7 +3765,7 @@ export function SettingsView({
                       </datalist>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Disbursed Mode</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Disbursed Mode</label>
                       <CustomDropdown
                         name="defaultPaymentMode"
                         defaultValue="CASH_DRAWER"
@@ -3780,7 +3780,7 @@ export function SettingsView({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Standard Purpose / Description</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Standard Purpose / Description</label>
                     <input
                       name="description"
                       placeholder="e.g. Backup generator diesel refilling during power outages"
@@ -3797,17 +3797,17 @@ export function SettingsView({
               {/* List of Configured Common Expense Items */}
               <div className="space-y-2 lg:col-span-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Standard Items</h4>
-                <div className="divide-y divide-slate-100 rounded-xl border border-border bg-card overflow-hidden text-xs max-h-96 overflow-y-auto">
+                <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-96 overflow-y-auto">
                   {commonExpenses.map((ci) => {
                     const cat = expenseCategories.find((c) => c.code === ci.categoryCode);
                     return (
-                      <div key={ci.id} className="flex items-center justify-between p-3.5 hover:bg-slate-50/60">
+                      <div key={ci.id} className="flex items-center justify-between p-3.5 hover:bg-muted/40">
                         <div className="flex items-start gap-3">
                           <span className="text-2xl mt-0.5">{cat?.icon || '🏷️'}</span>
                           <div>
                             <div className="flex items-center gap-2">
                               <p className="font-bold text-foreground text-[13px]">{ci.name}</p>
-                              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                              <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
                                 {cat?.name || ci.categoryCode}
                               </span>
                             </div>
@@ -3823,13 +3823,13 @@ export function SettingsView({
                             <p className="font-mono font-bold text-foreground text-sm">
                               ₹{ci.defaultAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </p>
-                            <p className="text-[10px] text-slate-400">Default rate</p>
+                            <p className="text-[10px] text-muted-foreground">Default rate</p>
                           </div>
                           <button
                             type="button"
                             disabled={readOnly}
                             onClick={() => deleteCommonExpenseSetting(ci.id)}
-                            className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition"
+                            className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
                           >
                             Remove
                           </button>
@@ -3838,7 +3838,7 @@ export function SettingsView({
                     );
                   })}
                   {commonExpenses.length === 0 && (
-                    <div className="p-8 text-center text-xs text-slate-400">
+                    <div className="p-8 text-center text-xs text-muted-foreground">
                       No common expense items configured yet. Add recurring items above.
                     </div>
                   )}
@@ -3859,7 +3859,7 @@ export function SettingsView({
               <div className="flex items-center gap-2">
                 <span className="text-xl">🎉</span>
                 <h2 className="text-lg font-bold text-foreground">Banquet Venues &amp; Event Lawns Configuration</h2>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+                <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                   {venues.length} Configured Venues
                 </span>
               </div>
@@ -3869,7 +3869,7 @@ export function SettingsView({
             </div>
             <Link
               href="/banquets"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition"
             >
               <span>Go to Live Banquet Calendar &amp; BEO ›</span>
             </Link>
@@ -3881,13 +3881,13 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Banquet / Event Space</h3>
               <form action={createVenueSetting} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Venue Space Name *</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Venue Space Name *</label>
                   <input name="name" required placeholder="e.g. Royal Palms Wedding Lawn" className={inputCls} />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Venue Type</label>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Venue Type</label>
                     <CustomDropdown
                       name="type"
                       defaultValue="BANQUET_HALL"
@@ -3901,18 +3901,18 @@ export function SettingsView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Max Pax Capacity *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Max Pax Capacity *</label>
                     <input name="maxPax" type="number" min="5" defaultValue="150" className={inputCls} />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Base Session Rental Rate (₹ INR) *</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Base Session Rental Rate (₹ INR) *</label>
                   <input name="baseRentalRate" type="number" min="0" defaultValue="45000" className={inputCls} />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Key Amenities (Comma-separated)</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Key Amenities (Comma-separated)</label>
                   <input
                     name="amenities"
                     placeholder="Central AC, Stage, Projector, Sound System, Valet"
@@ -3936,17 +3936,17 @@ export function SettingsView({
                     <div>
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-foreground text-sm">{v.name}</span>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
+                        <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
                           {v.type.replace('_', ' ')}
                         </span>
                       </div>
-                      <div className="mt-2 flex items-center justify-between text-slate-600">
+                      <div className="mt-2 flex items-center justify-between text-muted-foreground">
                         <span>Max Capacity: <strong>{v.maxPax} Pax</strong></span>
                         <span>Base Rental: <strong>₹{v.baseRentalRate.toLocaleString('en-IN')}</strong></span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1">
                         {v.amenities.map((a: string, idx: number) => (
-                          <span key={idx} className="rounded bg-slate-50 px-1.5 py-0.5 text-[10px] text-muted-foreground border border-slate-200/60">
+                          <span key={idx} className="rounded bg-muted/50 px-1.5 py-0.5 text-[10px] text-foreground/80 border border-border">
                             {a}
                           </span>
                         ))}
@@ -4001,10 +4001,10 @@ export function SettingsView({
               <div className="flex items-center gap-2">
                 <span className="text-xl">📦</span>
                 <h2 className="text-lg font-bold text-foreground">Stores &amp; Kitchen Raw Material Catalog</h2>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+                <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                   {rawMaterials.length} Active SKUs
                 </span>
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
                   {rawMaterials.filter((m) => m.currentStock <= m.minimumAlertStock).length} Low Stock
                 </span>
               </div>
@@ -4014,7 +4014,7 @@ export function SettingsView({
             </div>
             <Link
               href="/inventory"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition"
             >
               <span>Go to Live Stores &amp; Stock Ledger ›</span>
             </Link>
@@ -4051,12 +4051,12 @@ export function SettingsView({
                 className="space-y-3"
               >
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Item Name *</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Item Name *</label>
                   <input name="name" required placeholder="e.g. Basmati Rice XXL, Amul Butter, Dental Kit" className={inputCls} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Category</label>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Category</label>
                     <CustomDropdown
                       name="category"
                       defaultValue={inventoryCategories[0]?.name || 'Dry Groceries & Staples'}
@@ -4077,7 +4077,7 @@ export function SettingsView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit</label>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Unit</label>
                     <CustomDropdown
                       name="unit"
                       defaultValue="kg"
@@ -4097,11 +4097,11 @@ export function SettingsView({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Storage Location</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Storage Location</label>
                     <input name="storageLocation" placeholder="e.g. Main Dry Store, Chiller" defaultValue="Main Store" className={inputCls} />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Default Supplier</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Default Supplier</label>
                     <input name="defaultVendorName" list="settings-inventory-vendors" placeholder="e.g. Metro Cash & Carry" className={inputCls} />
                     <datalist id="settings-inventory-vendors">
                       {vendors.map((v) => (
@@ -4113,15 +4113,15 @@ export function SettingsView({
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Current Stock</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Current Stock</label>
                     <input name="currentStock" type="number" step="0.01" defaultValue="20" className={inputCls} />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Min Alert</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Min Alert</label>
                     <input name="minimumAlertStock" type="number" step="0.01" defaultValue="5" className={inputCls} />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Cost/Unit (₹)</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Cost/Unit (₹)</label>
                     <input name="costPerUnit" type="number" step="0.01" defaultValue="120" className={inputCls} />
                   </div>
                 </div>
@@ -4134,25 +4134,25 @@ export function SettingsView({
             {/* List */}
             <div className="col-span-2 space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Raw Materials &amp; Store SKUs</h4>
-              <div className="divide-y divide-slate-100 rounded-xl border border-border bg-card overflow-hidden text-xs max-h-96 overflow-y-auto">
+              <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-96 overflow-y-auto">
                 {rawMaterials.map((m) => {
                   const isLow = m.currentStock <= m.minimumAlertStock;
                   return (
-                    <div key={m.id} className="flex items-center justify-between p-3.5 hover:bg-slate-50/60 transition">
+                    <div key={m.id} className="flex items-center justify-between p-3.5 hover:bg-muted/40 transition">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-foreground text-sm">{m.name}</p>
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
                             {m.category}
                           </span>
                           {isLow && (
-                            <span className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 animate-pulse">
+                            <span className="rounded-md bg-rose-100 dark:bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:text-rose-300 animate-pulse">
                               Low Stock Alert
                             </span>
                           )}
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                          Stock: <strong className="text-slate-800">{m.currentStock} {m.unit}</strong> • Reorder at: ≤{m.minimumAlertStock} {m.unit}
+                          Stock: <strong className="text-foreground">{m.currentStock} {m.unit}</strong> • Reorder at: ≤{m.minimumAlertStock} {m.unit}
                           {m.storageLocation && ` • Loc: ${m.storageLocation}`}
                           {m.defaultVendorName && ` • Vendor: ${m.defaultVendorName}`}
                         </p>
@@ -4160,13 +4160,13 @@ export function SettingsView({
                       <div className="flex items-center gap-3 shrink-0">
                         <div className="text-right">
                           <p className="font-mono font-bold text-foreground">₹{m.costPerUnit}/{m.unit}</p>
-                          <p className="text-[10px] text-slate-400">Total: ₹{(m.currentStock * m.costPerUnit).toFixed(0)}</p>
+                          <p className="text-[10px] text-muted-foreground">Total: ₹{(m.currentStock * m.costPerUnit).toFixed(0)}</p>
                         </div>
                         <button
                           type="button"
                           disabled={readOnly}
                           onClick={() => setEditingSku(m)}
-                          className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-foreground/80 hover:bg-slate-200 transition"
+                          className="rounded-md bg-muted border border-border px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/70 transition cursor-pointer"
                         >
                           Edit
                         </button>
@@ -4193,7 +4193,7 @@ export function SettingsView({
                   );
                 })}
                 {rawMaterials.length === 0 && (
-                  <div className="p-8 text-center text-xs text-slate-400">
+                  <div className="p-8 text-center text-xs text-muted-foreground">
                     No store raw material SKUs configured. Add one on the left.
                   </div>
                 )}
@@ -4202,7 +4202,7 @@ export function SettingsView({
           </div>
 
           {/* Store Categories Management (CRUD) */}
-          <div className="border-t border-slate-200/80 pt-6 space-y-5">
+          <div className="border-t border-border pt-6 space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -4212,7 +4212,7 @@ export function SettingsView({
                   Configure department store categories (Groceries, Housekeeping Amenities, Linens, Pool Chemicals, Bar Stock).
                 </p>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+              <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                 {inventoryCategories.length} Categories Active
               </span>
             </div>
@@ -4244,16 +4244,16 @@ export function SettingsView({
                 >
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
-                      <label className="block text-[11px] font-bold text-slate-600">Category Name *</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Category Name *</label>
                       <input name="name" required placeholder="e.g. Pool Chemicals, Bakery" className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600">Icon</label>
+                      <label className="block text-[11px] font-bold text-foreground/80">Icon</label>
                       <input name="icon" defaultValue="📦" className={`${inputCls} text-center`} />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Description</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Description</label>
                     <input name="description" placeholder="e.g. Swimming pool water treatment salts & chlorine" className={inputCls} />
                   </div>
                   <button type="submit" disabled={readOnly} className={btnCls}>
@@ -4265,19 +4265,19 @@ export function SettingsView({
               {/* List */}
               <div className="space-y-2 lg:col-span-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Store Categories</h4>
-                <div className="divide-y divide-slate-100 rounded-xl border border-border bg-card overflow-hidden text-xs max-h-72 overflow-y-auto">
+                <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-72 overflow-y-auto">
                   {inventoryCategories.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-slate-50/60">
+                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-muted/40">
                       <div className="flex items-center gap-2.5">
                         <span className="text-xl">{c.icon || '📦'}</span>
                         <div>
                           <p className="font-bold text-foreground">{c.name}</p>
-                          <p className="text-[11px] text-slate-400 font-mono">{c.code} {c.description ? `• ${c.description}` : ''}</p>
+                          <p className="text-[11px] text-muted-foreground font-mono">{c.code} {c.description ? `• ${c.description}` : ''}</p>
                         </div>
                       </div>
                       <div>
                         {c.isSystem ? (
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
                             System
                           </span>
                         ) : (
@@ -4351,13 +4351,13 @@ export function SettingsView({
                   className="mt-4 space-y-3 text-xs"
                 >
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Item Name *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Item Name *</label>
                     <input name="name" defaultValue={editingSku.name} required className={inputCls} />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Category</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Category</label>
                       <CustomDropdown
                         name="category"
                         defaultValue={editingSku.category}
@@ -4378,7 +4378,7 @@ export function SettingsView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Unit</label>
                       <CustomDropdown
                         name="unit"
                         defaultValue={editingSku.unit}
@@ -4398,35 +4398,35 @@ export function SettingsView({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Storage Location</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Storage Location</label>
                       <input name="storageLocation" defaultValue={editingSku.storageLocation || 'Main Store'} className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Default Supplier</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Default Supplier</label>
                       <input name="defaultVendorName" defaultValue={editingSku.defaultVendorName || ''} className={inputCls} />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Current Stock</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Current Stock</label>
                       <input name="currentStock" type="number" step="0.01" defaultValue={editingSku.currentStock} className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Reorder Threshold</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Reorder Threshold</label>
                       <input name="minimumAlertStock" type="number" step="0.01" defaultValue={editingSku.minimumAlertStock} className={inputCls} />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit Cost (₹)</label>
+                      <label className="block text-[11px] font-bold text-foreground/80 mb-1">Unit Cost (₹)</label>
                       <input name="costPerUnit" type="number" step="0.01" defaultValue={editingSku.costPerUnit} className={inputCls} />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
                     <button
                       type="button"
                       onClick={() => setEditingSku(null)}
-                      className="rounded-xl px-4 py-2 font-bold text-slate-600 hover:bg-slate-100"
+                      className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -4451,7 +4451,7 @@ export function SettingsView({
               <div className="flex items-center gap-2">
                 <span className="text-xl">💼</span>
                 <h2 className="text-lg font-bold text-foreground">Corporate Accounts &amp; Travel Agencies (BTC)</h2>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+                <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                   {corporateAccounts.length} B2B Accounts
                 </span>
               </div>
@@ -4461,7 +4461,7 @@ export function SettingsView({
             </div>
             <Link
               href="/corporate"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition"
             >
               <span>Go to City Ledger &amp; Aging Summary ›</span>
             </Link>
@@ -4497,30 +4497,30 @@ export function SettingsView({
                 className="space-y-3"
               >
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Company / Agency Name *</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Company / Agency Name *</label>
                   <input name="companyName" required placeholder="e.g. Infosys Ltd, TCS" className={inputCls} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">GSTIN</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">GSTIN</label>
                     <input name="gstin" placeholder="15 Digits" className={`${inputCls} font-mono`} />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">PAN</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">PAN</label>
                     <input name="panNumber" placeholder="10 Digits" className={`${inputCls} font-mono`} />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Contact Person</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Contact Person</label>
                   <input name="contactPerson" placeholder="e.g. Rajiv Menon" className={inputCls} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Credit Limit (₹)</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Credit Limit (₹)</label>
                     <input name="creditLimit" type="number" defaultValue="200000" className={inputCls} />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Terms (Days)</label>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Terms (Days)</label>
                     <CustomDropdown
                       name="creditPeriodDays"
                       defaultValue="30"
@@ -4542,19 +4542,19 @@ export function SettingsView({
             {/* List */}
             <div className="col-span-2 space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Active Corporate Accounts</h4>
-              <div className="divide-y divide-slate-100 rounded-xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
+              <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
                 {corporateAccounts.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between p-3 hover:bg-slate-50/60">
+                  <div key={a.id} className="flex items-center justify-between p-3 hover:bg-muted/40">
                     <div>
                       <p className="font-bold text-foreground">{a.companyName}</p>
                       <p className="text-[11px] text-muted-foreground">
                         {a.contactPerson && `${a.contactPerson} • `}Terms: {a.creditPeriodDays} Days
                       </p>
-                      {a.gstin && <p className="text-[10px] font-mono text-slate-400">GST: {a.gstin}</p>}
+                      {a.gstin && <p className="text-[10px] font-mono text-muted-foreground">GST: {a.gstin}</p>}
                     </div>
                     <div className="text-right">
                       <p className="font-mono font-bold text-foreground">Limit: ₹{a.creditLimit.toLocaleString('en-IN')}</p>
-                      <p className="font-mono text-rose-600 font-bold">Due: ₹{a.currentBalance.toLocaleString('en-IN')}</p>
+                      <p className="font-mono text-rose-600 dark:text-rose-400 font-bold">Due: ₹{a.currentBalance.toLocaleString('en-IN')}</p>
                     </div>
                   </div>
                 ))}
@@ -4574,7 +4574,7 @@ export function SettingsView({
               <div className="flex items-center gap-2">
                 <span className="text-xl">🛎️</span>
                 <h2 className="text-lg font-bold text-foreground">In-Room Digital Guest Concierge Configuration</h2>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-foreground/80">
+                <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
                   Guest QR Portal
                 </span>
               </div>
@@ -4586,7 +4586,7 @@ export function SettingsView({
               href="/guest-portal?room=204"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition"
             >
               <span>Preview Live In-Room Concierge (Room 204) ›</span>
             </a>
@@ -4599,7 +4599,7 @@ export function SettingsView({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">📶 Guest Wi-Fi Network</h3>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Wi-Fi Network Name (SSID) *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Wi-Fi Network Name (SSID) *</label>
                     <input
                       name="wifiSsid"
                       required
@@ -4608,7 +4608,7 @@ export function SettingsView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Wi-Fi Password *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Wi-Fi Password *</label>
                     <input
                       name="wifiPassword"
                       required
@@ -4624,7 +4624,7 @@ export function SettingsView({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">💬 Front Desk Contact &amp; WhatsApp</h3>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Reception Phone Helpline *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Reception Phone Helpline *</label>
                     <input
                       name="receptionPhone"
                       required
@@ -4633,7 +4633,7 @@ export function SettingsView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600">Front Desk WhatsApp Direct *</label>
+                    <label className="block text-[11px] font-bold text-foreground/80">Front Desk WhatsApp Direct *</label>
                     <input
                       name="receptionWhatsapp"
                       required
@@ -4650,7 +4650,7 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">🏨 Hotel Operating Hours &amp; Review Link</h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Breakfast Buffet Hours</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Breakfast Buffet Hours</label>
                   <input
                     name="breakfastTiming"
                     defaultValue={conciergeSettings?.breakfastTiming || '7:00 AM - 10:30 AM (Coral Cafe)'}
@@ -4658,7 +4658,7 @@ export function SettingsView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Swimming Pool Hours</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Swimming Pool Hours</label>
                   <input
                     name="poolTiming"
                     defaultValue={conciergeSettings?.poolTiming || '6:00 AM - 8:00 PM'}
@@ -4666,7 +4666,7 @@ export function SettingsView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600">Fitness Gym Hours</label>
+                  <label className="block text-[11px] font-bold text-foreground/80">Fitness Gym Hours</label>
                   <input
                     name="gymTiming"
                     defaultValue={conciergeSettings?.gymTiming || '24 Hours (Keycard Access)'}
@@ -4676,7 +4676,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600">Google Maps 5-Star Review Link</label>
+                <label className="block text-[11px] font-bold text-foreground/80">Google Maps 5-Star Review Link</label>
                 <input
                   name="googleReviewUrl"
                   defaultValue={conciergeSettings?.googleReviewUrl || 'https://maps.google.com'}
@@ -4710,7 +4710,7 @@ export function SettingsView({
             </div>
             <a
               href="/night-audit"
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-colors"
             >
               <span>Go to Live Night Audit Center</span>
               <span>→</span>
@@ -4732,7 +4732,7 @@ export function SettingsView({
                     defaultChecked={nightAuditSchedule?.autoAuditEnabled}
                     className="sr-only peer"
                   />
-                  <div className="w-11 h-6 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="w-11 h-6 bg-muted border border-border peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                 </label>
               </div>
 
@@ -4747,7 +4747,7 @@ export function SettingsView({
               </div>
 
               {nightAuditSchedule?.autoAuditLastRunAt && (
-                <div className="text-[11px] text-muted-foreground pt-2 border-t border-slate-200/60">
+                <div className="text-[11px] text-muted-foreground pt-2 border-t border-border">
                   Last automated audit executed at: <span className="font-semibold text-foreground/80">{new Date(nightAuditSchedule.autoAuditLastRunAt).toLocaleString()}</span>
                 </div>
               )}
@@ -4777,7 +4777,7 @@ export function SettingsView({
             </div>
             <a
               href="/income"
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-colors"
             >
               <span>View Financial Income &amp; Analytics</span>
               <span>→</span>
@@ -4790,7 +4790,7 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Ledger Account</h3>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Account Code *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Account Code *</label>
                 <input
                   name="accountCode"
                   required
@@ -4800,7 +4800,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Account Name *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Account Name *</label>
                 <input
                   name="accountName"
                   required
@@ -4810,7 +4810,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Account Type *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Account Type *</label>
                 <CustomDropdown
                   name="accountType"
                   defaultValue="EXPENSE"
@@ -4825,7 +4825,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Sub-Category (Optional)</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Sub-Category (Optional)</label>
                 <input
                   name="subCategory"
                   placeholder="e.g. Operating Expenses, Bank Accounts"
@@ -4839,33 +4839,33 @@ export function SettingsView({
             </form>
 
             {/* Configured Accounts Table */}
-            <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="bg-slate-100/70 px-4 py-3 border-b border-slate-200 text-xs font-bold text-foreground/80">
+            <div className="lg:col-span-2 rounded-2xl border border-border bg-card overflow-hidden">
+              <div className="bg-muted/70 px-4 py-3 border-b border-border text-xs font-bold text-foreground">
                 Active Chart of Accounts ({chartOfAccounts.length} accounts configured)
               </div>
-              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              <div className="max-h-96 overflow-y-auto divide-y divide-border">
                 {chartOfAccounts.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">No accounts configured yet.</div>
+                  <div className="p-6 text-center text-xs text-muted-foreground">No accounts configured yet.</div>
                 ) : (
                   chartOfAccounts.map((acc) => (
-                    <div key={acc.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50 text-xs">
+                    <div key={acc.id} className="p-3.5 flex items-center justify-between hover:bg-muted/40 text-xs transition-colors">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-foreground bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">{acc.accountCode}</span>
-                          <span className="font-semibold text-slate-800">{acc.accountName}</span>
+                          <span className="font-mono font-bold text-foreground bg-muted border border-border px-1.5 py-0.5 rounded text-[11px]">{acc.accountCode}</span>
+                          <span className="font-semibold text-foreground">{acc.accountName}</span>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            acc.accountType === 'ASSET' ? 'bg-blue-100 text-blue-800' :
-                            acc.accountType === 'LIABILITY' ? 'bg-amber-100 text-amber-800' :
-                            acc.accountType === 'REVENUE' ? 'bg-emerald-100 text-emerald-800' :
-                            acc.accountType === 'EXPENSE' ? 'bg-rose-100 text-rose-800' : 'bg-purple-100 text-purple-800'
+                            acc.accountType === 'ASSET' ? 'bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300' :
+                            acc.accountType === 'LIABILITY' ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300' :
+                            acc.accountType === 'REVENUE' ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300' :
+                            acc.accountType === 'EXPENSE' ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300' : 'bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300'
                           }`}>
                             {acc.accountType}
                           </span>
                           {acc.isSystem && (
-                            <span className="text-[10px] bg-slate-100 text-muted-foreground px-1.5 py-0.5 rounded font-mono">SYSTEM</span>
+                            <span className="text-[10px] bg-muted border border-border text-muted-foreground px-1.5 py-0.5 rounded font-mono">SYSTEM</span>
                           )}
                         </div>
-                        {acc.subCategory && <div className="text-[11px] text-slate-400">{acc.subCategory}</div>}
+                        {acc.subCategory && <div className="text-[11px] text-muted-foreground">{acc.subCategory}</div>}
                       </div>
 
                       <div className="flex items-center gap-3">
@@ -4878,7 +4878,7 @@ export function SettingsView({
                             <button
                               type="submit"
                               disabled={readOnly}
-                              className="text-rose-600 hover:text-rose-800 font-bold text-[11px] px-2 py-1 rounded hover:bg-rose-50"
+                              className="text-rose-600 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 font-bold text-[11px] px-2 py-1 rounded hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
                             >
                               Delete
                             </button>
@@ -4911,7 +4911,7 @@ export function SettingsView({
             </div>
             <a
               href="/inventory"
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-colors"
             >
               <span>View Stores &amp; Raw Materials</span>
               <span>→</span>
@@ -4924,7 +4924,7 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Link Dish Ingredient BOM</h3>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Select Menu Dish *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Select Menu Dish *</label>
                 <CustomDropdown
                   name="menuItemId"
                   required
@@ -4939,7 +4939,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Select Raw Material Ingredient *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Select Raw Material Ingredient *</label>
                 <CustomDropdown
                   name="rawMaterialId"
                   required
@@ -4952,7 +4952,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Portion Quantity Required *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Portion Quantity Required *</label>
                 <input
                   name="quantityPerPortion"
                   type="number"
@@ -4961,7 +4961,7 @@ export function SettingsView({
                   defaultValue="0.25"
                   className={inputCls}
                 />
-                <span className="text-[10px] text-slate-400">e.g. 0.25 for 250g or 0.1 for 100ml</span>
+                <span className="text-[10px] text-muted-foreground">e.g. 0.25 for 250g or 0.1 for 100ml</span>
               </div>
 
               <button type="submit" disabled={readOnly} className={btnCls}>
@@ -4970,36 +4970,36 @@ export function SettingsView({
             </form>
 
             {/* Recipes Margin Overview Table */}
-            <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="bg-slate-100/70 px-4 py-3 border-b border-slate-200 text-xs font-bold text-foreground/80 flex justify-between">
+            <div className="lg:col-span-2 rounded-2xl border border-border bg-card overflow-hidden">
+              <div className="bg-muted/70 px-4 py-3 border-b border-border text-xs font-bold text-foreground flex justify-between">
                 <span>Dishes &amp; Theoretical Costing Analysis ({recipesOverview.length} items)</span>
                 <span className="text-[11px] text-muted-foreground">Gross Margin % = (Price - Cost) / Price</span>
               </div>
-              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              <div className="max-h-96 overflow-y-auto divide-y divide-border">
                 {recipesOverview.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">No dish recipe BOMs mapped yet.</div>
+                  <div className="p-6 text-center text-xs text-muted-foreground">No dish recipe BOMs mapped yet.</div>
                 ) : (
                   recipesOverview.map((item) => (
-                    <div key={item.menuItemId} className="p-3.5 flex items-center justify-between hover:bg-slate-50 text-xs">
+                    <div key={item.menuItemId} className="p-3.5 flex items-center justify-between hover:bg-muted/40 text-xs transition-colors">
                       <div>
                         <div className="font-semibold text-foreground">{item.itemName}</div>
                         <div className="text-[11px] text-muted-foreground">
-                          {item.categoryName || 'General'} · <span className="font-mono text-indigo-600 font-semibold">{item.ingredientsCount} raw ingredients linked</span>
+                          {item.categoryName || 'General'} · <span className="font-mono text-indigo-600 dark:text-indigo-400 font-semibold">{item.ingredientsCount} raw ingredients linked</span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-4 text-right">
                         <div>
-                          <div className="text-[11px] text-slate-400">Theoretical Cost</div>
+                          <div className="text-[11px] text-muted-foreground">Theoretical Cost</div>
                           <div className="font-mono font-bold text-foreground/80">{money(item.theoreticalCost, currency)}</div>
                         </div>
                         <div>
-                          <div className="text-[11px] text-slate-400">Selling Price</div>
+                          <div className="text-[11px] text-muted-foreground">Selling Price</div>
                           <div className="font-mono font-bold text-foreground">{money(item.sellingPrice, currency)}</div>
                         </div>
                         <div className={`px-2 py-1 rounded-full text-[11px] font-bold ${
-                          item.grossMarginPercent >= 65 ? 'bg-emerald-100 text-emerald-800' :
-                          item.grossMarginPercent >= 45 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                          item.grossMarginPercent >= 65 ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300' :
+                          item.grossMarginPercent >= 45 ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300' : 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300'
                         }`}>
                           {item.grossMarginPercent}% Margin
                         </div>
@@ -5036,7 +5036,7 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Minibar Item</h3>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Item Name *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Item Name *</label>
                 <input
                   name="itemName"
                   required
@@ -5046,7 +5046,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Category *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Category *</label>
                 <CustomDropdown
                   name="category"
                   defaultValue="BEVERAGE"
@@ -5060,7 +5060,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Unit Tariff (INR) *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Unit Tariff (INR) *</label>
                 <input
                   name="unitPrice"
                   type="number"
@@ -5077,13 +5077,13 @@ export function SettingsView({
             </form>
 
             {/* Configured Minibar Items */}
-            <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="bg-slate-100/70 px-4 py-3 border-b border-slate-200 text-xs font-bold text-foreground/80">
+            <div className="lg:col-span-2 rounded-2xl border border-border bg-card overflow-hidden">
+              <div className="bg-muted/70 px-4 py-3 border-b border-border text-xs font-bold text-foreground">
                 Active Minibar Catalog ({minibarCatalog.length} items)
               </div>
-              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              <div className="max-h-96 overflow-y-auto divide-y divide-border">
                 {minibarCatalog.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">No minibar items configured.</div>
+                  <div className="p-6 text-center text-xs text-muted-foreground">No minibar items configured.</div>
                 ) : (
                   minibarCatalog.map((item) => (
                     <div key={item.id} className="p-3.5 hover:bg-muted/30 text-xs space-y-2">
@@ -5160,7 +5160,7 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Dynamic Pricing Rule</h3>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Rule Name *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Rule Name *</label>
                 <input
                   name="ruleName"
                   required
@@ -5170,7 +5170,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Rule Type *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Rule Type *</label>
                 <CustomDropdown
                   name="ruleType"
                   defaultValue="OCCUPANCY_SURGE"
@@ -5184,7 +5184,7 @@ export function SettingsView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Min Occupancy %</label>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Min Occupancy %</label>
                   <input
                     name="conditionMinOccupancy"
                     type="number"
@@ -5194,7 +5194,7 @@ export function SettingsView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Max Occupancy %</label>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Max Occupancy %</label>
                   <input
                     name="conditionMaxOccupancy"
                     type="number"
@@ -5206,7 +5206,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Price Multiplier *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Price Multiplier *</label>
                 <input
                   name="priceMultiplier"
                   type="number"
@@ -5215,7 +5215,7 @@ export function SettingsView({
                   defaultValue="1.15"
                   className={inputCls}
                 />
-                <span className="text-[10px] text-slate-400">1.15 = +15% price increase · 0.85 = 15% discount</span>
+                <span className="text-[10px] text-muted-foreground">1.15 = +15% price increase · 0.85 = 15% discount</span>
               </div>
 
               <button type="submit" disabled={readOnly} className={btnCls}>
@@ -5224,13 +5224,13 @@ export function SettingsView({
             </form>
 
             {/* Active Pricing Rules List */}
-            <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="bg-slate-100/70 px-4 py-3 border-b border-slate-200 text-xs font-bold text-foreground/80">
+            <div className="lg:col-span-2 rounded-2xl border border-border bg-card overflow-hidden">
+              <div className="bg-muted/70 px-4 py-3 border-b border-border text-xs font-bold text-foreground">
                 Configured Dynamic Tariff Rules ({dynamicPricingRules.length} rules)
               </div>
-              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              <div className="max-h-96 overflow-y-auto divide-y divide-border">
                 {dynamicPricingRules.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">No dynamic pricing rules configured.</div>
+                  <div className="p-6 text-center text-xs text-muted-foreground">No dynamic pricing rules configured.</div>
                 ) : (
                   dynamicPricingRules.map((r) => (
                     <div key={r.id} className="p-3.5 hover:bg-muted/30 text-xs space-y-2">
@@ -5310,7 +5310,7 @@ export function SettingsView({
             </div>
             <a
               href="/housekeeping"
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-colors"
             >
               <span>Go to Housekeeping Live Board</span>
               <span>→</span>
@@ -5323,7 +5323,7 @@ export function SettingsView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Log Room Turnaround</h3>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Select Room *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Select Room *</label>
                 <CustomDropdown
                   name="roomId"
                   required
@@ -5336,7 +5336,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Cleanliness Status *</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Target Cleanliness Status *</label>
                 <CustomDropdown
                   name="toStatus"
                   defaultValue="available"
@@ -5349,7 +5349,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Attendant / Inspector Name</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Attendant / Inspector Name</label>
                 <input
                   name="attendantName"
                   placeholder="e.g. Ramesh Kumar (Supervisor)"
@@ -5358,7 +5358,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Inspection Notes</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Inspection Notes</label>
                 <input
                   name="inspectionNotes"
                   placeholder="e.g. Fresh linen laid, bath amenities replenished"
@@ -5367,7 +5367,7 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Maintenance Issue (If any)</label>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Maintenance Issue (If any)</label>
                 <input
                   name="maintenanceIssue"
                   placeholder="e.g. Washroom exhaust fan noisy"
@@ -5381,33 +5381,33 @@ export function SettingsView({
             </form>
 
             {/* Recent Turnaround Logs Table */}
-            <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="bg-slate-100/70 px-4 py-3 border-b border-slate-200 text-xs font-bold text-foreground/80">
+            <div className="lg:col-span-2 rounded-2xl border border-border bg-card overflow-hidden">
+              <div className="bg-muted/70 px-4 py-3 border-b border-border text-xs font-bold text-foreground">
                 Recent Room Inspections &amp; Turnaround History ({housekeepingLogs.length} events)
               </div>
-              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              <div className="max-h-96 overflow-y-auto divide-y divide-border">
                 {housekeepingLogs.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">No housekeeping logs recorded yet.</div>
+                  <div className="p-6 text-center text-xs text-muted-foreground">No housekeeping logs recorded yet.</div>
                 ) : (
                   housekeepingLogs.map((log) => (
-                    <div key={log.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50 text-xs">
+                    <div key={log.id} className="p-3.5 flex items-center justify-between hover:bg-muted/40 text-xs transition-colors">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-foreground bg-slate-100 px-2 py-0.5 rounded">Room {log.roomNumber}</span>
-                          <span className="text-slate-400">→</span>
-                          <span className="font-semibold text-emerald-700 capitalize">{log.toStatus}</span>
-                          <span className="text-[10px] text-slate-400">by {log.attendantName}</span>
+                          <span className="font-bold text-foreground bg-muted border border-border px-2 py-0.5 rounded">Room {log.roomNumber}</span>
+                          <span className="text-muted-foreground">→</span>
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400 capitalize">{log.toStatus}</span>
+                          <span className="text-[10px] text-muted-foreground">by {log.attendantName}</span>
                         </div>
-                        {log.inspectionNotes && <div className="text-[11px] text-slate-600">{log.inspectionNotes}</div>}
+                        {log.inspectionNotes && <div className="text-[11px] text-muted-foreground">{log.inspectionNotes}</div>}
                         {log.maintenanceIssue && (
-                          <div className="text-[11px] font-bold text-amber-700 flex items-center gap-1">
+                          <div className="text-[11px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1">
                             <span>⚠️ Issue:</span>
                             <span>{log.maintenanceIssue}</span>
                           </div>
                         )}
                       </div>
 
-                      <div className="text-[10px] text-slate-400 text-right">
+                      <div className="text-[10px] text-muted-foreground text-right">
                         {new Date(log.loggedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </div>
