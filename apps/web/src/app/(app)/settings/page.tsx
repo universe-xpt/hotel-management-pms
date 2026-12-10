@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
-import { FEATURES } from '@erp/shared';
-import { Banner, PageHeader } from '@/components/ui';
+import { PageHeader } from '@/components/ui';
 import { api, getMe, getEntitlements } from '@/lib/api';
 import {
   SettingsView,
@@ -20,6 +19,7 @@ export default async function SettingsHubPage({
     me,
     { tab, error, ok },
     ent,
+    propertyProfile,
     rooms,
     types,
     tables,
@@ -31,6 +31,8 @@ export default async function SettingsHubPage({
     users,
     keycards,
     keySystemSettings,
+    complianceSettings,
+    marketingSettings,
     expenseCategories,
     vendors,
     venues,
@@ -49,6 +51,7 @@ export default async function SettingsHubPage({
     getMe(),
     searchParams,
     getEntitlements(),
+    api<any>('/properties/current').catch(() => null),
     api<RoomRecord[]>('/hotel/rooms').catch(() => []),
     api<RoomTypeRecord[]>('/hotel/room-types').catch(() => []),
     api<TableDto[]>('/hotel/restaurant/tables').catch(() => []),
@@ -64,6 +67,28 @@ export default async function SettingsHubPage({
     api<{ keySystemMode: 'brass_only' | 'rfid_only' | 'hybrid'; enableMobileQr: boolean }>(
       '/hotel/keycards/settings',
     ).catch(() => ({ keySystemMode: 'hybrid' as const, enableMobileQr: true })),
+    api<{ boiHotelCode: string; policeJurisdiction: string; rule114bCashLimit: number }>(
+      '/hotel/compliance/settings',
+    ).catch(() => ({
+      boiHotelCode: 'BOI-MH-MUM-4821',
+      policeJurisdiction: 'Marine Drive Police Station, Zone 1',
+      rule114bCashLimit: 50000,
+    })),
+    api<{
+      loyaltySilverPct: number;
+      loyaltyGoldPct: number;
+      loyaltyPlatinumPct: number;
+      loyaltyPointsPer100: number;
+      reviewDelay: string;
+      googleReviewUrl: string;
+    }>('/hotel/marketing/settings').catch(() => ({
+      loyaltySilverPct: 5,
+      loyaltyGoldPct: 10,
+      loyaltyPlatinumPct: 15,
+      loyaltyPointsPer100: 10,
+      reviewDelay: '2_hours',
+      googleReviewUrl: 'https://g.page/r/grandazure/review',
+    })),
     api<any[]>('/hotel/expenses/categories').catch(() => []),
     api<any[]>('/hotel/expenses/vendors').catch(() => []),
     api<any[]>('/hotel/banquets/venues').catch(() => []),
@@ -110,12 +135,13 @@ export default async function SettingsHubPage({
         eyebrow="Administrative Control Center"
         description="Unified configuration console to manage rooms, dining floor plans, bank UPI settlements, OTA channel distribution, and staff roles."
       />
-      <Banner error={error} ok={ok} />
 
       <SettingsView
         initialTab={tab || 'all'}
+        initialOk={ok ?? null}
+        initialError={error ?? null}
         role={me.role}
-        property={me.property}
+        property={propertyProfile ? { ...me.property, ...propertyProfile } : me.property}
         rooms={rooms}
         types={types}
         tables={tables}
@@ -127,6 +153,8 @@ export default async function SettingsHubPage({
         users={staffList}
         keycards={keycards}
         keySystemSettings={keySystemSettings}
+        complianceSettings={complianceSettings}
+        marketingSettings={marketingSettings}
         expenseCategories={expenseCategories}
         vendors={vendors}
         venues={venues}

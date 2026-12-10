@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, HttpException, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpException, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
@@ -9,6 +9,14 @@ import { DbService } from '../db/db.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 
 const createPropertySchema = z.object({ name: z.string().trim().min(2).max(120) });
+
+const updatePropertySchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  timezone: z.string().trim().min(2).max(60).optional(),
+  currency: z.string().trim().min(3).max(8).optional(),
+  gstin: z.string().trim().max(15).optional().nullable(),
+  fssaiLicenseNumber: z.string().trim().max(20).optional().nullable(),
+});
 
 @Controller('properties')
 export class PropertiesController {
@@ -28,6 +36,69 @@ export class PropertiesController {
         [user.id],
       )
     ).rows);
+  }
+
+  @Get('current')
+  @RequirePermission(PERMISSIONS.ROOM_READ)
+  getCurrent(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const row = (
+        await c.query(
+          `select id, name, timezone, currency, gstin, fssai_license_number as "fssaiLicenseNumber"
+           from properties where id = $1 and tenant_id = $2`,
+          [user.propertyId, user.tenantId],
+        )
+      ).rows[0];
+      if (!row) throw new ConflictException({ code: 'PROPERTY_UNAVAILABLE', message: 'Active property not found.' });
+      return row;
+    });
+  }
+
+  @Patch('current')
+  @RequirePermission(PERMISSIONS.ROOM_CONFIGURATION_WRITE)
+  async updateCurrent(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(updatePropertySchema)) body: z.infer<typeof updatePropertySchema>,
+  ) {
+    const cleanGstin = body.gstin?.trim() ? body.gstin.trim().toUpperCase() : null;
+    if (cleanGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(cleanGstin)) {
+      throw new BadRequestException({ code: 'INVALID_GSTIN', message: 'Enter a valid 15-character GSTIN (e.g. 27AAACG1234F1Z8).' });
+    }
+    const cleanFssai = body.fssaiLicenseNumber?.trim() || null;
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updated = (
+        await c.query(
+          `update properties
+           set name = $3,
+               timezone = coalesce($4, timezone),
+               currency = coalesce($5, currency),
+               gstin = $6,
+               fssai_license_number = $7
+           where id = $1 and tenant_id = $2
+           returning id, name, timezone, currency, gstin, fssai_license_number as "fssaiLicenseNumber"`,
+          [
+            user.propertyId,
+            user.tenantId,
+            body.name,
+            body.timezone || null,
+            body.currency?.toUpperCase() || null,
+            cleanGstin,
+            cleanFssai,
+          ],
+        )
+      ).rows[0];
+      if (!updated) throw new ConflictException({ code: 'PROPERTY_UNAVAILABLE', message: 'Active property not found.' });
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'property.update',
+        entity: 'property',
+        entityId: user.propertyId,
+        meta: { name: updated.name, gstin: updated.gstin },
+      });
+      return updated;
+    });
   }
 
   @Post()

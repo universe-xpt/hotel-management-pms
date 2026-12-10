@@ -7,7 +7,11 @@ import {
   setActiveAccentColor,
 } from '@/lib/theme';
 
-export function ThemeSettingsSection() {
+interface ThemeSettingsSectionProps {
+  onNotify?: (text: string) => void;
+}
+
+export function ThemeSettingsSection({ onNotify }: ThemeSettingsSectionProps = {}) {
   const [activeAccent, setActiveAccent] = useState<string>('crimson');
   const [customHex, setCustomHex] = useState<string>('#dc2626');
   const [isDark, setIsDark] = useState(false);
@@ -43,6 +47,8 @@ export function ThemeSettingsSection() {
     if (idOrHex.startsWith('#')) {
       setCustomHex(idOrHex);
     }
+    const presetName = ACCENT_COLORS.find((c) => c.id === idOrHex)?.name;
+    onNotify?.(`Accent color updated to ${presetName || idOrHex}`);
   };
 
   const handleToggleMode = (targetDark: boolean) => {
@@ -62,6 +68,7 @@ export function ThemeSettingsSection() {
     }
     // Re-apply accent token on mode switch
     setActiveAccentColor(activeAccent);
+    onNotify?.(`Appearance switched to ${targetDark ? 'Dark' : 'Light'} Mode`);
   };
 
   if (!mounted) {

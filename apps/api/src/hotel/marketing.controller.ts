@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { z } from 'zod';
 import {
   CreateMarketingCampaignInput,
   FEATURES,
@@ -24,6 +25,15 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 
+const updateMarketingSettingsSchema = z.object({
+  loyaltySilverPct: z.coerce.number().min(0).max(50).optional(),
+  loyaltyGoldPct: z.coerce.number().min(0).max(60).optional(),
+  loyaltyPlatinumPct: z.coerce.number().min(0).max(75).optional(),
+  loyaltyPointsPer100: z.coerce.number().int().min(1).max(500).optional(),
+  reviewDelay: z.enum(['instant', '2_hours', 'next_day']).optional(),
+  googleReviewUrl: z.string().trim().max(300).optional(),
+});
+
 @Controller('hotel/marketing')
 @RequireFeature(FEATURES.HOTEL_LOYALTY)
 @Roles('owner', 'manager', 'frontdesk')
@@ -32,6 +42,95 @@ export class MarketingController {
     private readonly db: DbService,
     private readonly audit: AuditService,
   ) {}
+
+  @Get('settings')
+  @Roles('owner', 'manager')
+  async getSettings(@CurrentUser() user: AuthUser) {
+    const defaults = {
+      loyaltySilverPct: 5,
+      loyaltyGoldPct: 10,
+      loyaltyPlatinumPct: 15,
+      loyaltyPointsPer100: 10,
+      reviewDelay: '2_hours',
+      googleReviewUrl: 'https://g.page/r/grandazure/review',
+    };
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      try {
+        const row = (
+          await c.query(
+            `select loyalty_silver_pct::float8 as "loyaltySilverPct",
+                    loyalty_gold_pct::float8 as "loyaltyGoldPct",
+                    loyalty_platinum_pct::float8 as "loyaltyPlatinumPct",
+                    loyalty_points_per_100 as "loyaltyPointsPer100",
+                    review_delay as "reviewDelay",
+                    google_review_url as "googleReviewUrl"
+             from properties
+             where id = $1 and tenant_id = $2`,
+            [user.propertyId, user.tenantId],
+          )
+        ).rows[0];
+        return row ?? defaults;
+      } catch (err: any) {
+        if (err?.code === '42703') return defaults;
+        throw err;
+      }
+    });
+  }
+
+  @Patch('settings')
+  @Roles('owner', 'manager')
+  async updateSettings(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(updateMarketingSettingsSchema)) b: z.infer<typeof updateMarketingSettingsSchema>,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      try {
+        const row = (
+          await c.query(
+            `update properties
+             set loyalty_silver_pct = coalesce($3, loyalty_silver_pct),
+                 loyalty_gold_pct = coalesce($4, loyalty_gold_pct),
+                 loyalty_platinum_pct = coalesce($5, loyalty_platinum_pct),
+                 loyalty_points_per_100 = coalesce($6, loyalty_points_per_100),
+                 review_delay = coalesce($7, review_delay),
+                 google_review_url = coalesce($8, google_review_url)
+             where id = $1 and tenant_id = $2
+             returning loyalty_silver_pct::float8 as "loyaltySilverPct",
+                       loyalty_gold_pct::float8 as "loyaltyGoldPct",
+                       loyalty_platinum_pct::float8 as "loyaltyPlatinumPct",
+                       loyalty_points_per_100 as "loyaltyPointsPer100",
+                       review_delay as "reviewDelay",
+                       google_review_url as "googleReviewUrl"`,
+            [
+              user.propertyId,
+              user.tenantId,
+              b.loyaltySilverPct ?? null,
+              b.loyaltyGoldPct ?? null,
+              b.loyaltyPlatinumPct ?? null,
+              b.loyaltyPointsPer100 ?? null,
+              b.reviewDelay ?? null,
+              b.googleReviewUrl ?? null,
+            ],
+          )
+        ).rows[0];
+        if (!row) throw new NotFoundException('Property not found.');
+        await this.audit.log(c, {
+          tenantId: user.tenantId,
+          userId: user.id,
+          action: 'marketing.settings_update',
+          entity: 'property',
+          entityId: user.propertyId,
+          meta: row,
+        });
+        return row;
+      } catch (err: any) {
+        if (err?.code === '42703') {
+          throw new BadRequestException('Database migration 054 is pending; run db:migrate to persist marketing settings.');
+        }
+        throw err;
+      }
+    });
+  }
 
   @Get('overview')
   async getOverview(@CurrentUser() user: AuthUser) {

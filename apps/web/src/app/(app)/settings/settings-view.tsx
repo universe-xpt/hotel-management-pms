@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ThemeSettingsSection } from '@/components/theme-settings-section';
@@ -10,19 +10,29 @@ import {
   btnDangerCls,
   inputCls,
   CustomDropdown,
+  CustomTimePicker,
   type DropdownOption,
   EmptyState,
 } from '@/components/ui';
 import { getRoomTypeTheme } from '@/lib/room-types';
 import {
   createRoomSetting,
+  updateRoomSetting,
   createRoomTypeSetting,
   updateRoomTypeSetting,
+  updatePropertyProfileSetting,
   updateUpiSetting,
   updateKeySystemSetting,
   createPosTerminalSetting,
+  setDefaultPosTerminalSetting,
+  pingPosTerminalSetting,
+  deletePosTerminalSetting,
   saveChannelConnectionSetting,
   onboardStaffSetting,
+  toggleStaffStatusSetting,
+  deleteStaffSetting,
+  updateComplianceSetting,
+  updateMarketingSetting,
   createExpenseCategorySetting,
   deleteExpenseCategorySetting,
   createVendorSetting,
@@ -30,6 +40,7 @@ import {
   createCommonExpenseSetting,
   deleteCommonExpenseSetting,
   createVenueSetting,
+  updateVenueSetting,
   deleteVenueSetting,
   updateConciergeSetting,
   updateNightAuditScheduleSetting,
@@ -37,8 +48,10 @@ import {
   deleteChartOfAccountSetting,
   configureRecipeBOMSetting,
   createMinibarItemSetting,
+  updateMinibarItemSetting,
   deleteMinibarItemSetting,
   createDynamicPricingRuleSetting,
+  updateDynamicPricingRuleSetting,
   deleteDynamicPricingRuleSetting,
   logHousekeepingTurnaroundSetting,
 } from './actions';
@@ -54,6 +67,8 @@ import {
   createRestaurantTableAction,
   updateRestaurantTableAction,
   deleteRestaurantTableAction,
+  createRestaurantOutletAction,
+  deleteRestaurantOutletAction,
   createMenuCategoryAction,
   createMenuItemAction,
   deleteMenuItemAction,
@@ -77,6 +92,7 @@ export interface RoomRecord {
   status: string;
   baseRate?: number | null;
   hourlyRate?: number | null;
+  lockType?: string | null;
 }
 
 export interface OutletDto {
@@ -117,13 +133,42 @@ export interface MenuCategoryDto {
   items?: MenuItemDto[];
 }
 
+const TAB_ACTION_LINKS: Record<string, { href: string; label: string }> = {
+  property: { href: '/dashboard', label: "Go to Front Desk" },
+  theme: { href: '/dashboard', label: 'Preview on Dashboard' },
+  rooms: { href: '/rooms', label: 'Go to Rooms Rack' },
+  restaurant: { href: '/restaurant', label: 'Go to Restaurant POS' },
+  payments: { href: '/billing', label: 'Go to Bills & Payments' },
+  channels: { href: '/channel-manager', label: 'Go to OTAs' },
+  staff: { href: '/staff', label: 'Go to Staff Directory' },
+  compliance: { href: '/compliance', label: 'Go to BoI Portal' },
+  marketing: { href: '/marketing', label: 'Go to Loyalty CRM' },
+  keycards: { href: '/keycards', label: 'Go to Room Keys' },
+  expenses: { href: '/expenses', label: 'Go to Petty Cash' },
+  banquets: { href: '/banquets', label: 'Go to Banquets' },
+  inventory: { href: '/inventory', label: 'Go to Stores Stock' },
+  corporate: { href: '/corporate', label: 'Go to City Ledger' },
+  concierge: { href: '/guest-portal?room=204', label: 'Open Guest Portal' },
+  nightaudit: { href: '/night-audit', label: 'Go to Night Audit' },
+  accounting: { href: '/income', label: 'Go to Income & GL' },
+  recipes: { href: '/restaurant', label: 'Go to Restaurant POS' },
+  minibar: { href: '/rooms', label: 'Go to Rooms Rack' },
+  pricing: { href: '/room-calendar', label: 'Go to Room Calendar' },
+  housekeeping: { href: '/housekeeping', label: 'Go to Housekeeping' },
+};
+
 interface SettingsViewProps {
   initialTab: string;
+  initialOk?: string | null;
+  initialError?: string | null;
   role: string;
   property: {
     id: string;
     name: string;
     currency: string;
+    timezone?: string;
+    gstin?: string | null;
+    fssaiLicenseNumber?: string | null;
     slug?: string;
   };
   rooms: RoomRecord[];
@@ -147,6 +192,19 @@ interface SettingsViewProps {
   keySystemSettings?: {
     keySystemMode: 'brass_only' | 'rfid_only' | 'hybrid';
     enableMobileQr: boolean;
+  };
+  complianceSettings?: {
+    boiHotelCode: string;
+    policeJurisdiction: string;
+    rule114bCashLimit: number;
+  };
+  marketingSettings?: {
+    loyaltySilverPct: number;
+    loyaltyGoldPct: number;
+    loyaltyPlatinumPct: number;
+    loyaltyPointsPer100: number;
+    reviewDelay: string;
+    googleReviewUrl: string;
   };
   expenseCategories?: {
     id: string;
@@ -283,6 +341,8 @@ interface SettingsViewProps {
 
 export function SettingsView({
   initialTab,
+  initialOk = null,
+  initialError = null,
   role,
   property,
   rooms,
@@ -296,6 +356,19 @@ export function SettingsView({
   users,
   keycards,
   keySystemSettings,
+  complianceSettings = {
+    boiHotelCode: 'BOI-MH-MUM-4821',
+    policeJurisdiction: 'Marine Drive Police Station, Zone 1',
+    rule114bCashLimit: 50000,
+  },
+  marketingSettings = {
+    loyaltySilverPct: 5,
+    loyaltyGoldPct: 10,
+    loyaltyPlatinumPct: 15,
+    loyaltyPointsPer100: 10,
+    reviewDelay: '2_hours',
+    googleReviewUrl: 'https://g.page/r/grandazure/review',
+  },
   expenseCategories = [],
   vendors = [],
   venues = [],
@@ -314,7 +387,89 @@ export function SettingsView({
 }: SettingsViewProps) {
   const router = useRouter();
   const [tab, setTab] = useState(initialTab || 'all');
-  const [msg, setMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    type: 'ok' | 'error';
+    text: string;
+    href?: string;
+    linkLabel?: string;
+  } | null>(null);
+  const isToastPausedRef = useRef(false);
+
+  const showToast = (next: {
+    type: 'ok' | 'error';
+    text: string;
+    tabKey?: string;
+    href?: string;
+    linkLabel?: string;
+  }) => {
+    const resolvedTab = next.tabKey || (tab !== 'all' ? tab : initialTab !== 'all' ? initialTab : 'property');
+    const link = next.href
+      ? { href: next.href, label: next.linkLabel || 'Open Page' }
+      : TAB_ACTION_LINKS[resolvedTab] || { href: '/dashboard', label: "Go to Front Desk" };
+    setToast({
+      id: Date.now() + Math.random(),
+      type: next.type,
+      text: next.text,
+      href: next.type === 'ok' ? link.href : undefined,
+      linkLabel: next.type === 'ok' ? link.label : undefined,
+    });
+  };
+
+  // Compatibility wrapper so all setMsg calls open the 3s floating popup
+  const setMsg = (next: { type: 'ok' | 'error'; text: string } | null, tabKey?: string) => {
+    if (!next) {
+      setToast(null);
+      return;
+    }
+    showToast({ ...next, tabKey });
+  };
+
+  // Show popup on Server Action redirect (?ok=... or ?error=...) and strip params from URL
+  useEffect(() => {
+    if (!initialOk && !initialError) return;
+    const text = initialError || initialOk || '';
+    showToast({
+      type: initialError ? 'error' : 'ok',
+      text,
+      tabKey: initialTab && initialTab !== 'all' ? initialTab : 'property',
+    });
+
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        let changed = false;
+        if (url.searchParams.has('ok')) {
+          url.searchParams.delete('ok');
+          changed = true;
+        }
+        if (url.searchParams.has('error')) {
+          url.searchParams.delete('error');
+          changed = true;
+        }
+        if (changed) {
+          const qs = url.searchParams.toString();
+          window.history.replaceState(window.history.state, '', url.pathname + (qs ? `?${qs}` : '') + url.hash);
+        }
+      } catch {}
+    }
+  }, [initialOk, initialError, initialTab]);
+
+  // Auto-dismiss floating popup after 3 seconds (pauses on hover)
+  useEffect(() => {
+    if (!toast) return;
+    let remaining = 3000;
+    const interval = 100;
+    const timer = setInterval(() => {
+      if (isToastPausedRef.current) return;
+      remaining -= interval;
+      if (remaining <= 0) {
+        clearInterval(timer);
+        setToast(null);
+      }
+    }, interval);
+    return () => clearInterval(timer);
+  }, [toast?.id]);
 
   // Floor zone state
   const existingZones = Array.from(
@@ -421,13 +576,13 @@ export function SettingsView({
             items: (cat.items || []).filter((item) => item.id !== dishId),
           }))
         );
-        setMsg({ type: 'ok', text: `Dish "${dishName}" removed from menu successfully.` });
+        setMsg({ type: 'ok', text: `Dish "${dishName}" removed from menu successfully.` }, 'restaurant');
         router.refresh();
       } else {
-        setMsg({ type: 'error', text: res.error || 'Failed to delete dish.' });
+        setMsg({ type: 'error', text: res.error || 'Failed to delete dish.' }, 'restaurant');
       }
     } catch {
-      setMsg({ type: 'error', text: 'An unexpected error occurred while deleting dish.' });
+      setMsg({ type: 'error', text: 'An unexpected error occurred while deleting dish.' }, 'restaurant');
     } finally {
       setSubmitting(false);
     }
@@ -450,13 +605,13 @@ export function SettingsView({
         setMsg({
           type: 'ok',
           text: `Dish marked as ${nextOutOfStock ? '86 (Out of Stock)' : 'In Stock'}.`,
-        });
+        }, 'restaurant');
         router.refresh();
       } else {
-        setMsg({ type: 'error', text: res.error || 'Failed to update stock.' });
+        setMsg({ type: 'error', text: res.error || 'Failed to update stock.' }, 'restaurant');
       }
     } catch {
-      setMsg({ type: 'error', text: 'Error updating stock.' });
+      setMsg({ type: 'error', text: 'Error updating stock.' }, 'restaurant');
     } finally {
       setSubmitting(false);
     }
@@ -469,13 +624,13 @@ export function SettingsView({
       const res = await deleteRestaurantTableAction(tableId);
       if (res.ok) {
         setLocalTables((prev) => prev.filter((t) => t.id !== tableId));
-        setMsg({ type: 'ok', text: `Table "${tableNumber}" removed successfully.` });
+        setMsg({ type: 'ok', text: `Table "${tableNumber}" removed successfully.` }, 'restaurant');
         router.refresh();
       } else {
-        setMsg({ type: 'error', text: res.error || 'Failed to delete table.' });
+        setMsg({ type: 'error', text: res.error || 'Failed to delete table.' }, 'restaurant');
       }
     } catch {
-      setMsg({ type: 'error', text: 'Error deleting table.' });
+      setMsg({ type: 'error', text: 'Error deleting table.' }, 'restaurant');
     } finally {
       setSubmitting(false);
     }
@@ -491,15 +646,15 @@ export function SettingsView({
         sortOrder: localMenu.length + 1,
       });
       if (res.ok) {
-        setMsg({ type: 'ok', text: `Category "${newCategoryName.trim()}" created successfully.` });
+        setMsg({ type: 'ok', text: `Category "${newCategoryName.trim()}" created successfully.` }, 'restaurant');
         setNewCategoryName('');
         setIsAddCategoryOpen(false);
         router.refresh();
       } else {
-        setMsg({ type: 'error', text: res.error || 'Failed to create category.' });
+        setMsg({ type: 'error', text: res.error || 'Failed to create category.' }, 'restaurant');
       }
     } catch {
-      setMsg({ type: 'error', text: 'Error creating category.' });
+      setMsg({ type: 'error', text: 'Error creating category.' }, 'restaurant');
     } finally {
       setSubmitting(false);
     }
@@ -539,7 +694,7 @@ export function SettingsView({
     const trimmed = newZoneName.trim();
     if (!trimmed) return;
     if (zones.includes(trimmed)) {
-      setMsg({ type: 'error', text: `Floor zone "${trimmed}" already exists.` });
+      setMsg({ type: 'error', text: `Floor zone "${trimmed}" already exists.` }, 'restaurant');
       return;
     }
     setZones((prev) => [...prev, trimmed]);
@@ -552,7 +707,7 @@ export function SettingsView({
       localStorage.setItem(czKey, JSON.stringify(Array.from(new Set([...existingCustom, trimmed]))));
       localStorage.setItem(rzKey, JSON.stringify(existingRemoved.filter((z) => z !== trimmed)));
     } catch {}
-    setMsg({ type: 'ok', text: `Added new floor zone: "${trimmed}". You can now assign tables to it.` });
+    setMsg({ type: 'ok', text: `Added new floor zone: "${trimmed}". You can now assign tables to it.` }, 'restaurant');
   };
 
   const handleRenameZone = async () => {
@@ -581,10 +736,10 @@ export function SettingsView({
       setMsg({
         type: 'ok',
         text: `Successfully renamed zone "${renameFrom}" to "${targetTo}" across ${tablesInZone.length} table(s).`,
-      });
+      }, 'restaurant');
       router.refresh();
     } catch (err: any) {
-      setMsg({ type: 'error', text: err?.message || 'Failed to rename floor zone.' });
+      setMsg({ type: 'error', text: err?.message || 'Failed to rename floor zone.' }, 'restaurant');
     }
   };
 
@@ -625,10 +780,10 @@ export function SettingsView({
           tablesInZone.length > 0
             ? `Floor zone "${targetZone}" deleted and ${tablesInZone.length} table(s) moved to "${destination}".`
             : `Floor zone "${targetZone}" deleted successfully.`,
-      });
+      }, 'restaurant');
       router.refresh();
     } catch (err: any) {
-      setMsg({ type: 'error', text: err?.message || 'Failed to delete floor zone.' });
+      setMsg({ type: 'error', text: err?.message || 'Failed to delete floor zone.' }, 'restaurant');
     } finally {
       setSubmitting(false);
     }
@@ -639,6 +794,7 @@ export function SettingsView({
   const tabsList = [
     { id: 'all', label: 'All Modules Overview', icon: '⚡', count: null },
     { id: 'theme', label: 'Theme & Accent Color', icon: '🎨', count: 'Bundled Notes' },
+    { id: 'property', label: 'Hotel Profile & Tax IDs', icon: '🏛️', count: property.gstin ? 'GSTIN Set' : 'Setup' },
     { id: 'rooms', label: 'Rooms & Rates', icon: '🏨', count: `${rooms.length} Rooms` },
     { id: 'restaurant', label: 'Restaurant & F&B', icon: '🍽️', count: `${tables.length} Tables` },
     { id: 'payments', label: 'Bank UPI & Hardware', icon: '💳', count: isOwner ? 'Owner' : 'Protected' },
@@ -713,26 +869,58 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* In-view Notification Message */}
-      {msg && (
+      {/* Floating 3-Second Auto-Dismiss Action Popup with Direct Page Link */}
+      {toast && (
         <div
-          className={`flex items-start justify-between gap-3 rounded-2xl border p-4 text-sm font-semibold transition-all ${
-            msg.type === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-              : 'border-rose-200 bg-rose-50 text-rose-950'
+          key={toast.id}
+          role="status"
+          aria-live="polite"
+          onMouseEnter={() => {
+            isToastPausedRef.current = true;
+          }}
+          onMouseLeave={() => {
+            isToastPausedRef.current = false;
+          }}
+          className={`fixed bottom-5 right-5 z-[120] w-[calc(100vw-2rem)] max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur-md transition-all animate-in fade-in slide-in-from-bottom-4 duration-200 ${
+            toast.type === 'ok'
+              ? 'border-emerald-300/90 bg-white/95 text-slate-900 dark:border-emerald-500/40 dark:bg-[#141418]/95 dark:text-white'
+              : 'border-rose-300/90 bg-white/95 text-rose-950 dark:border-rose-500/40 dark:bg-[#1a1114]/95 dark:text-rose-100'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <span>{msg.type === 'ok' ? '✓' : '⚠️'}</span>
-            <span>{msg.text}</span>
+          <div className="flex items-start gap-3">
+            <span
+              className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black ${
+                toast.type === 'ok'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {toast.type === 'ok' ? '✓' : '!'}
+            </span>
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-xs sm:text-sm font-semibold leading-snug">{toast.text}</p>
+              {toast.type === 'ok' && toast.href && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={toast.href}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground shadow-2xs hover:opacity-90 transition-opacity"
+                  >
+                    <span>{toast.linkLabel || 'Open Page'}</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                  <span className="text-[10px] font-medium text-muted-foreground">Auto-hides in 3s</span>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Close popup notification"
+              className="rounded-lg p-1 text-xs font-bold text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setMsg(null)}
-            className="text-xs opacity-60 hover:opacity-100"
-          >
-            ✕
-          </button>
         </div>
       )}
 
@@ -766,7 +954,108 @@ export function SettingsView({
       {/* 00. BRANDING & THEME CUSTOMIZER */}
       {/* ========================================================================= */}
       {(tab === 'all' || tab === 'theme') && (
-        <ThemeSettingsSection />
+        <ThemeSettingsSection
+          onNotify={(text) => showToast({ type: 'ok', text, tabKey: 'theme' })}
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* 00B. HOTEL IDENTITY & STATUTORY TAX PROFILE */}
+      {/* ========================================================================= */}
+      {(tab === 'all' || tab === 'property') && (
+        <section className="space-y-6 rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs text-card-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary/10 text-primary font-extrabold text-sm">
+                  🏛️
+                </span>
+                <h2 className="font-display text-xl font-bold text-foreground">
+                  Hotel Property Identity &amp; Statutory Tax IDs
+                </h2>
+                <span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-0.5 text-xs font-bold text-primary">
+                  {property.currency || 'INR'} · {property.timezone || 'Asia/Kolkata'}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Configure official hotel trade name, GSTIN (for tax invoices &amp; GSTR-1/Tally exports), FSSAI license number (for dining bills), timezone, and billing currency.
+              </p>
+            </div>
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs"
+            >
+              <span>Go to Front Desk</span>
+              <span>&rarr;</span>
+            </Link>
+          </div>
+
+          <form action={updatePropertyProfileSetting} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6">
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Hotel / Property Name *</label>
+              <input
+                name="name"
+                required
+                defaultValue={property.name}
+                placeholder="e.g. Grand Azure Hotel"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Registered GSTIN (15 Digits)</label>
+              <input
+                name="gstin"
+                defaultValue={property.gstin || ''}
+                maxLength={15}
+                placeholder="e.g. 27AAACG1234F1Z8"
+                className={`${inputCls} font-mono uppercase`}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">FSSAI License No. (14 Digits)</label>
+              <input
+                name="fssaiLicenseNumber"
+                defaultValue={property.fssaiLicenseNumber || ''}
+                maxLength={20}
+                placeholder="e.g. 10022021000123"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Timezone</label>
+              <CustomDropdown
+                name="timezone"
+                defaultValue={property.timezone || 'Asia/Kolkata'}
+                options={[
+                  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST +05:30)' },
+                  { value: 'Asia/Dubai', label: 'Asia/Dubai (GST +04:00)' },
+                  { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT +08:00)' },
+                  { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+                  { value: 'America/New_York', label: 'America/New_York (EST/EDT)' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Currency</label>
+              <CustomDropdown
+                name="currency"
+                defaultValue={property.currency || 'INR'}
+                options={[
+                  { value: 'INR', label: 'INR (₹ Indian Rupee)' },
+                  { value: 'USD', label: 'USD ($ US Dollar)' },
+                  { value: 'EUR', label: 'EUR (€ Euro)' },
+                  { value: 'AED', label: 'AED (UAE Dirham)' },
+                  { value: 'GBP', label: 'GBP (£ Pound)' },
+                ]}
+              />
+            </div>
+            <div className="flex items-end">
+              <button type="submit" disabled={readOnly} className={`${btnCls} w-full`}>
+                Save Property Profile
+              </button>
+            </div>
+          </form>
+        </section>
       )}
 
       {/* ========================================================================= */}
@@ -1113,6 +1402,94 @@ export function SettingsView({
               </div>
             </div>
           )}
+
+          {/* Configured Individual Rooms List & Inline Edit */}
+          {rooms.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-foreground">Configured Rooms ({rooms.length})</h3>
+                <span className="text-[11px] text-muted-foreground">Expand any room to update number, floor, category, or rate overrides</span>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {rooms.map((rm) => {
+                  const typeObj = types.find((t) => t.id === rm.roomTypeId);
+                  return (
+                    <details
+                      key={rm.id}
+                      className="group rounded-2xl border border-border bg-card p-3.5 shadow-2xs transition-colors"
+                    >
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-foreground">Room {rm.number}</span>
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                              Floor {rm.floor}
+                            </span>
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary capitalize">
+                              {rm.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                            {typeObj?.name || 'Standard'} ·{' '}
+                            {rm.baseRate != null
+                              ? `${money(rm.baseRate, currency)} override`
+                              : `${money(typeObj?.baseRate ?? 0, currency)} default`}
+                          </p>
+                        </div>
+                        <span className="text-xs font-semibold text-muted-foreground group-open:rotate-180 transition-transform">
+                          ▼
+                        </span>
+                      </summary>
+                      <form action={updateRoomSetting} className="mt-3 grid gap-2.5 border-t border-border pt-3 sm:grid-cols-2 text-xs">
+                        <input type="hidden" name="id" value={rm.id} />
+                        <div>
+                          <label className="block text-[11px] font-bold text-foreground/80 mb-1">Room Number</label>
+                          <input name="number" required defaultValue={rm.number} className={inputCls} />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-foreground/80 mb-1">Floor</label>
+                          <input name="floor" type="number" min="-5" max="200" defaultValue={rm.floor} className={inputCls} />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-bold text-foreground/80 mb-1">Room Type</label>
+                          <CustomDropdown
+                            name="roomTypeId"
+                            size="sm"
+                            defaultValue={rm.roomTypeId}
+                            options={types.map((t) => ({ value: t.id, label: `${t.name} (${money(t.baseRate, currency)})` }))}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-foreground/80 mb-1">Nightly Override</label>
+                          <input name="baseRate" type="number" step="0.01" defaultValue={rm.baseRate ?? ''} placeholder="Inherit" className={inputCls} />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-foreground/80 mb-1">Hourly Override</label>
+                          <input name="hourlyRate" type="number" step="0.01" defaultValue={rm.hourlyRate ?? ''} placeholder="Inherit" className={inputCls} />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-bold text-foreground/80 mb-1">Door Lock Hardware</label>
+                          <CustomDropdown
+                            name="lockType"
+                            size="sm"
+                            defaultValue={rm.lockType || 'both'}
+                            options={[
+                              { value: 'both', label: 'Dual Lock (Smart + Brass)' },
+                              { value: 'rfid_card', label: 'RFID Card Only' },
+                              { value: 'brass_key', label: 'Brass Key Only' },
+                            ]}
+                          />
+                        </div>
+                        <button type="submit" disabled={readOnly} className={`${btnGhostCls} sm:col-span-2 text-xs`}>
+                          Save Room Changes
+                        </button>
+                      </form>
+                    </details>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -1147,6 +1524,116 @@ export function SettingsView({
               <span>🚀 Go to Live Dining POS</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
             </Link>
+          </div>
+
+          {/* Sub-section 0: Dining Outlets Configuration */}
+          <div className="rounded-2xl border border-border bg-muted/20 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>🏪</span> Restaurant &amp; F&amp;B Outlets ({outlets.length})
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Create or deactivate dining outlets (Main Restaurant, Rooftop Bar, Cafe, Room Service).
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget;
+                  const fd = new FormData(form);
+                  const name = String(fd.get('outletName') || '').trim();
+                  const code = String(fd.get('outletCode') || '').trim().toUpperCase() || name.slice(0, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
+                  const outletType = (String(fd.get('outletType') || 'dine_in') as 'dine_in' | 'bar' | 'cafe' | 'room_service' | 'banquet' | 'takeaway');
+                  const serviceChargePercent = Number(fd.get('serviceChargePercent') || 5);
+                  const res = await createRestaurantOutletAction({
+                    name,
+                    code,
+                    outletType,
+                    serviceChargePercent,
+                    isStandalone: false,
+                  });
+                  if (res.ok) {
+                    form.reset();
+                    setMsg({ type: 'ok', text: `Outlet "${name}" created successfully.` }, 'restaurant');
+                    router.refresh();
+                  } else {
+                    setMsg({ type: 'error', text: res.error || 'Failed to create outlet.' }, 'restaurant');
+                  }
+                }}
+                className="grid gap-3 sm:grid-cols-2 rounded-xl border border-border bg-card p-4 text-xs"
+              >
+                <div>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Outlet Name *</label>
+                  <input name="outletName" required placeholder="e.g. Sky Lounge Bar" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Short Code *</label>
+                  <input name="outletCode" required placeholder="e.g. SKY-01" className={`${inputCls} font-mono uppercase`} />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Outlet Type</label>
+                  <CustomDropdown
+                    name="outletType"
+                    size="sm"
+                    defaultValue="dine_in"
+                    options={[
+                      { value: 'dine_in', label: 'Full Service Dine-In' },
+                      { value: 'bar', label: 'Bar & Lounge' },
+                      { value: 'cafe', label: 'Cafe & Bakery' },
+                      { value: 'room_service', label: 'In-Room Dining' },
+                      { value: 'banquet', label: 'Banquet & Events' },
+                      { value: 'takeaway', label: 'Cloud Kitchen / Takeaway' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Service Charge %</label>
+                  <input name="serviceChargePercent" type="number" step="0.5" min="0" max="30" defaultValue="5" className={inputCls} />
+                </div>
+                <button type="submit" disabled={readOnly} className={`${btnCls} sm:col-span-2`}>
+                  + Add Dining Outlet
+                </button>
+              </form>
+
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {outlets.map((o) => (
+                  <div
+                    key={o.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-foreground">{o.name}</p>
+                      <p className="text-[11px] font-mono text-muted-foreground">
+                        {o.code} · {o.outletType.replace('_', ' ').toUpperCase()}
+                      </p>
+                    </div>
+                    {outlets.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={async () => {
+                          if (!confirm(`Deactivate outlet "${o.name}"?`)) return;
+                          const res = await deleteRestaurantOutletAction(o.id);
+                          if (res.ok) {
+                            setMsg({ type: 'ok', text: `Outlet "${o.name}" deactivated.` }, 'restaurant');
+                            router.refresh();
+                          } else {
+                            setMsg({ type: 'error', text: res.error || 'Failed to deactivate outlet.' }, 'restaurant');
+                          }
+                        }}
+                        className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Sub-section 1: Floor Zones Customization */}
@@ -1383,7 +1870,8 @@ export function SettingsView({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                const fd = new FormData(e.currentTarget);
+                const form = e.currentTarget;
+                const fd = new FormData(form);
                 const tableNumber = String(fd.get('tableNumber') || '').trim();
                 const capacity = Number(fd.get('capacity') || 4);
                 const section = String(fd.get('section') || 'Main AC Hall');
@@ -1395,10 +1883,11 @@ export function SettingsView({
                   section,
                 });
                 if (res.ok) {
-                  setMsg({ type: 'ok', text: `Table "${tableNumber}" added successfully.` });
+                  form.reset();
+                  setMsg({ type: 'ok', text: `Table "${tableNumber}" added successfully.` }, 'restaurant');
                   router.refresh();
                 } else {
-                  setMsg({ type: 'error', text: res.error || 'Failed to add table.' });
+                  setMsg({ type: 'error', text: res.error || 'Failed to add table.' }, 'restaurant');
                 }
               }}
               className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6"
@@ -1469,7 +1958,8 @@ export function SettingsView({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                const fd = new FormData(e.currentTarget);
+                const form = e.currentTarget;
+                const fd = new FormData(form);
                 const name = String(fd.get('name') || '').trim();
                 const price = Number(fd.get('price') || 0);
                 const categoryId = String(fd.get('categoryId') || '');
@@ -1478,7 +1968,7 @@ export function SettingsView({
                 const gstRate = 5;
 
                 if (!categoryId) {
-                  setMsg({ type: 'error', text: 'Please create or choose a menu category first.' });
+                  setMsg({ type: 'error', text: 'Please create or choose a menu category first.' }, 'restaurant');
                   return;
                 }
 
@@ -1491,10 +1981,11 @@ export function SettingsView({
                   gstRate,
                 });
                 if (res.ok) {
-                  setMsg({ type: 'ok', text: `Dish "${name}" added to menu successfully!` });
+                  form.reset();
+                  setMsg({ type: 'ok', text: `Dish "${name}" added to menu successfully!` }, 'restaurant');
                   router.refresh();
                 } else {
-                  setMsg({ type: 'error', text: res.error || 'Failed to add menu item.' });
+                  setMsg({ type: 'error', text: res.error || 'Failed to add menu item.' }, 'restaurant');
                 }
               }}
               className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6"
@@ -2101,24 +2592,58 @@ export function SettingsView({
                   terminals.map((term: any) => (
                     <div
                       key={term.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-xs shadow-2xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3 text-xs shadow-2xs"
                     >
-                      <div>
-                        <div className="font-bold text-foreground flex items-center gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-foreground flex items-center gap-2 flex-wrap">
                           <span>{term.name}</span>
                           {term.isDefault && (
-                            <span className="rounded-full bg-indigo-100 text-indigo-800 px-1.5 py-0.2 text-[9px] font-bold">
+                            <span className="rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300 px-1.5 py-0.5 text-[9px] font-bold">
                               Default
                             </span>
                           )}
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-500/30">
+                            ● Online
+                          </span>
                         </div>
                         <div className="text-muted-foreground text-[11px] font-mono mt-0.5">
                           TID: {term.terminalId} · {term.provider?.toUpperCase()} · {term.connectionType}
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                        ● Online
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => pingPosTerminalSetting(term.id)}
+                          className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                        >
+                          Ping
+                        </button>
+                        {isOwner && !term.isDefault && (
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => setDefaultPosTerminalSetting(term.id, term.name)}
+                            className="rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition cursor-pointer"
+                          >
+                            Set Default
+                          </button>
+                        )}
+                        {isOwner && (
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => {
+                              if (confirm(`Deactivate POS terminal "${term.name}"?`)) {
+                                deletePosTerminalSetting(term.id, term.name);
+                              }
+                            }}
+                            className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))
                 ) : (
@@ -2513,18 +3038,79 @@ export function SettingsView({
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-1">
-                  <div className="font-bold text-amber-950 flex items-center justify-between">
+                <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/10 p-3 space-y-1">
+                  <div className="font-bold text-amber-950 dark:text-amber-200 flex items-center justify-between">
                     <span>Property Owner</span>
                     <span className="rounded-full bg-amber-200 text-amber-950 px-2 py-0.5 text-[10px] font-extrabold">Full Authority</span>
                   </div>
-                  <p className="text-amber-900 text-[11px]">
+                  <p className="text-amber-900 dark:text-amber-200/80 text-[11px]">
                     All Manager powers PLUS Bank UPI Receiver VPA, EDC POS Card machines, Owner Income P&amp;L Board Pack, and Multi-Hotel chain.
                   </p>
                 </div>
               </div>
             </div>
           </div>
+
+          {/* Configured Team Members & Quick Access Toggles */}
+          {safeUsers.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-foreground">Active Staff Accounts ({safeUsers.length})</h3>
+                <span className="text-[11px] text-muted-foreground">Suspend/activate logins or remove team access</span>
+              </div>
+              <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
+                {safeUsers.map((u: any) => {
+                  const canManageMember = isOwner || (u.role !== 'owner' && u.role !== 'manager');
+                  return (
+                    <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-foreground">{u.fullName}</span>
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
+                            {u.role}
+                          </span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            u.isActive !== false
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          }`}>
+                            {u.isActive !== false ? 'Active' : 'Suspended'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {u.email} {u.department ? `· ${u.department}` : ''} {u.shift ? `· ${u.shift}` : ''}
+                        </p>
+                      </div>
+                      {canManageMember && u.role !== 'owner' && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => toggleStaffStatusSetting(u.id, u.fullName)}
+                            className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                          >
+                            {u.isActive !== false ? 'Suspend' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => {
+                              if (confirm(`Remove staff member "${u.fullName}" from this property?`)) {
+                                deleteStaffSetting(u.id, u.fullName);
+                              }
+                            }}
+                            className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -2562,7 +3148,7 @@ export function SettingsView({
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
+            <form action={updateComplianceSetting} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
               <h3 className="text-sm font-bold text-foreground">Indian Compliance Configurations</h3>
               <div className="space-y-3">
                 <div>
@@ -2570,7 +3156,9 @@ export function SettingsView({
                     Bureau of Immigration (BoI) Hotel Code
                   </label>
                   <input
-                    defaultValue="BOI-MH-MUM-4821"
+                    name="boiHotelCode"
+                    required
+                    defaultValue={complianceSettings?.boiHotelCode || 'BOI-MH-MUM-4821'}
                     className={inputCls}
                     placeholder="BoI registration code"
                   />
@@ -2580,7 +3168,9 @@ export function SettingsView({
                     Local Police Station Jurisdiction
                   </label>
                   <input
-                    defaultValue="Marine Drive Police Station, Zone 1"
+                    name="policeJurisdiction"
+                    required
+                    defaultValue={complianceSettings?.policeJurisdiction || 'Marine Drive Police Station, Zone 1'}
                     className={inputCls}
                     placeholder="Police jurisdiction"
                   />
@@ -2590,29 +3180,33 @@ export function SettingsView({
                     Rule 114B PAN Cash Payment Limit (₹)
                   </label>
                   <input
+                    name="rule114bCashLimit"
                     type="number"
-                    defaultValue="50000"
+                    min="1000"
+                    max="500000"
+                    required
+                    defaultValue={complianceSettings?.rule114bCashLimit ?? 50000}
                     className={inputCls}
                     placeholder="50000"
                   />
                 </div>
                 <button
-                  type="button"
-                  onClick={() => setMsg({ type: 'ok', text: 'Compliance settings updated.' })}
+                  type="submit"
+                  disabled={readOnly}
                   className={btnCls}
                 >
                   Save Statutory Settings
                 </button>
               </div>
-            </div>
+            </form>
 
             <div className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
-              <h3 className="text-sm font-bold text-foreground">Mandatory GST HSN/SAC Mapping</h3>
+              <h3 className="text-sm font-bold text-foreground">Mandatory GST HSN/SAC Mapping (56th GST Council)</h3>
               <div className="space-y-2 text-xs">
                 <div className="rounded-xl border border-border bg-card p-3">
                   <div className="font-bold text-foreground">SAC 996311: Room Accommodation</div>
                   <p className="text-muted-foreground text-[11px] mt-0.5">
-                    12% GST when declared tariff &le; ₹7,500/night; 18% GST when declared tariff &gt; ₹7,500/night.
+                    5% GST (without ITC) when declared tariff &le; ₹7,500/night; 18% GST (with ITC) when declared tariff &gt; ₹7,500/night.
                   </p>
                 </div>
                 <div className="rounded-xl border border-border bg-card p-3">
@@ -2624,7 +3218,7 @@ export function SettingsView({
                 <div className="rounded-xl border border-border bg-card p-3">
                   <div className="font-bold text-foreground">Dual GST Engine (CGST + SGST vs IGST)</div>
                   <p className="text-muted-foreground text-[11px] mt-0.5">
-                    Automatically splits intra-state stays into 2.5%/6%/9% CGST + SGST, or 5%/12%/18% IGST for interstate guests.
+                    Automatically splits intra-state stays into 2.5%/9% CGST + SGST, or 5%/18% IGST for interstate guests.
                   </p>
                 </div>
               </div>
@@ -2667,40 +3261,68 @@ export function SettingsView({
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
+            <form action={updateMarketingSetting} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
               <h3 className="text-sm font-bold text-foreground">Loyalty Tier Discount Settings</h3>
               <div className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label className="text-[11px] font-bold text-foreground/80">Silver Tier (%)</label>
-                    <input defaultValue="5" type="number" min="0" max="30" className={`${inputCls} mt-1`} />
+                    <input
+                      name="loyaltySilverPct"
+                      defaultValue={marketingSettings?.loyaltySilverPct ?? 5}
+                      type="number"
+                      min="0"
+                      max="30"
+                      className={`${inputCls} mt-1`}
+                    />
                   </div>
                   <div>
                     <label className="text-[11px] font-bold text-foreground/80">Gold Tier (%)</label>
-                    <input defaultValue="10" type="number" min="0" max="40" className={`${inputCls} mt-1`} />
+                    <input
+                      name="loyaltyGoldPct"
+                      defaultValue={marketingSettings?.loyaltyGoldPct ?? 10}
+                      type="number"
+                      min="0"
+                      max="40"
+                      className={`${inputCls} mt-1`}
+                    />
                   </div>
                   <div>
                     <label className="text-[11px] font-bold text-foreground/80">Platinum Tier (%)</label>
-                    <input defaultValue="15" type="number" min="0" max="50" className={`${inputCls} mt-1`} />
+                    <input
+                      name="loyaltyPlatinumPct"
+                      defaultValue={marketingSettings?.loyaltyPlatinumPct ?? 15}
+                      type="number"
+                      min="0"
+                      max="50"
+                      className={`${inputCls} mt-1`}
+                    />
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-foreground/80 mb-1">
                     Loyalty Points per ₹100 Spent
                   </label>
-                  <input defaultValue="10" type="number" className={inputCls} />
+                  <input
+                    name="loyaltyPointsPer100"
+                    defaultValue={marketingSettings?.loyaltyPointsPer100 ?? 10}
+                    type="number"
+                    min="1"
+                    max="500"
+                    className={inputCls}
+                  />
                 </div>
                 <button
-                  type="button"
-                  onClick={() => setMsg({ type: 'ok', text: 'Loyalty configuration saved.' })}
+                  type="submit"
+                  disabled={readOnly}
                   className={btnCls}
                 >
                   Save Loyalty Rules
                 </button>
               </div>
-            </div>
+            </form>
 
-            <div className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
+            <form action={updateMarketingSetting} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
               <h3 className="text-sm font-bold text-foreground">WhatsApp Automation Engine</h3>
               <div className="space-y-3">
                 <div>
@@ -2708,7 +3330,8 @@ export function SettingsView({
                     Send Google Review Link After Checkout
                   </label>
                   <CustomDropdown
-                    defaultValue="2_hours"
+                    name="reviewDelay"
+                    defaultValue={marketingSettings?.reviewDelay || '2_hours'}
                     options={[
                       { value: 'instant', label: 'Immediately on checkout settlement' },
                       { value: '2_hours', label: '2 hours after departure (Recommended)' },
@@ -2722,20 +3345,21 @@ export function SettingsView({
                     Google Business Review URL
                   </label>
                   <input
-                    defaultValue="https://g.page/r/grandazure/review"
+                    name="googleReviewUrl"
+                    defaultValue={marketingSettings?.googleReviewUrl || 'https://g.page/r/grandazure/review'}
                     className={inputCls}
                     placeholder="https://g.page/r/yourhotel/review"
                   />
                 </div>
                 <button
-                  type="button"
-                  onClick={() => setMsg({ type: 'ok', text: 'WhatsApp automation triggers updated.' })}
+                  type="submit"
+                  disabled={readOnly}
                   className={btnCls}
                 >
                   Save WhatsApp Automation
                 </button>
               </div>
-            </div>
+            </form>
           </div>
         </section>
       )}
@@ -3378,14 +4002,35 @@ export function SettingsView({
                         ))}
                       </div>
                     </div>
-                    <div className="pt-3 border-t border-slate-100 flex justify-end">
+                    <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
+                      <details className="flex-1">
+                        <summary className="inline-flex cursor-pointer list-none rounded-md bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/70 transition">
+                          ✏️ Edit Space
+                        </summary>
+                        <form action={updateVenueSetting} className="mt-3 space-y-2 border-t border-border pt-3">
+                          <input type="hidden" name="id" value={v.id} />
+                          <input name="name" required defaultValue={v.name} placeholder="Space Name" className={inputCls} />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input name="maxPax" type="number" min="5" defaultValue={v.maxPax} className={inputCls} />
+                            <input name="baseRentalRate" type="number" min="0" defaultValue={v.baseRentalRate} className={inputCls} />
+                          </div>
+                          <input name="amenities" defaultValue={v.amenities.join(', ')} placeholder="Amenities comma separated" className={inputCls} />
+                          <button type="submit" disabled={readOnly} className={`${btnGhostCls} w-full text-[11px]`}>
+                            Save Venue Changes
+                          </button>
+                        </form>
+                      </details>
                       <button
                         type="button"
                         disabled={readOnly}
-                        onClick={() => deleteVenueSetting(v.id)}
-                        className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition"
+                        onClick={() => {
+                          if (confirm(`Deactivate banquet space "${v.name}"?`)) {
+                            deleteVenueSetting(v.id);
+                          }
+                        }}
+                        className="shrink-0 rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
                       >
-                        Deactivate Space
+                        Deactivate
                       </button>
                     </div>
                   </div>
@@ -3432,9 +4077,11 @@ export function SettingsView({
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  await createRawMaterialAction({
-                    name: String(fd.get('name') || '').trim(),
+                  const form = e.currentTarget;
+                  const fd = new FormData(form);
+                  const skuName = String(fd.get('name') || '').trim();
+                  const res = await createRawMaterialAction({
+                    name: skuName,
                     category: String(fd.get('category') || (inventoryCategories[0]?.name || 'Dry Groceries & Staples')),
                     unit: String(fd.get('unit') || 'kg'),
                     currentStock: parseFloat(String(fd.get('currentStock') || 0)),
@@ -3443,8 +4090,13 @@ export function SettingsView({
                     storageLocation: String(fd.get('storageLocation') || 'Main Store').trim(),
                     defaultVendorName: String(fd.get('defaultVendorName') || '').trim() || undefined,
                   });
-                  e.currentTarget.reset();
-                  router.refresh();
+                  if (res.ok) {
+                    form.reset();
+                    setMsg({ type: 'ok', text: `Store item "${skuName}" registered successfully.` }, 'inventory');
+                    router.refresh();
+                  } else {
+                    setMsg({ type: 'error', text: res.error || 'Failed to register store item.' }, 'inventory');
+                  }
                 }}
                 className="space-y-3"
               >
@@ -3573,11 +4225,16 @@ export function SettingsView({
                           disabled={readOnly}
                           onClick={async () => {
                             if (confirm(`Delete store item "${m.name}"?`)) {
-                              await deleteRawMaterialAction(m.id);
-                              router.refresh();
+                              const res = await deleteRawMaterialAction(m.id);
+                              if (res.ok) {
+                                setMsg({ type: 'ok', text: `Store item "${m.name}" deleted.` }, 'inventory');
+                                router.refresh();
+                              } else {
+                                setMsg({ type: 'error', text: res.error || 'Failed to delete store item.' }, 'inventory');
+                              }
                             }
                           }}
-                          className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition"
+                          className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
                         >
                           Delete
                         </button>
@@ -3617,14 +4274,21 @@ export function SettingsView({
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    const fd = new FormData(e.currentTarget);
-                    await createInventoryCategoryAction({
-                      name: String(fd.get('name') || '').trim(),
+                    const form = e.currentTarget;
+                    const fd = new FormData(form);
+                    const catName = String(fd.get('name') || '').trim();
+                    const res = await createInventoryCategoryAction({
+                      name: catName,
                       icon: String(fd.get('icon') || '📦').trim(),
                       description: String(fd.get('description') || '').trim() || undefined,
                     });
-                    e.currentTarget.reset();
-                    router.refresh();
+                    if (res.ok) {
+                      form.reset();
+                      setMsg({ type: 'ok', text: `Store category "${catName}" added.` }, 'inventory');
+                      router.refresh();
+                    } else {
+                      setMsg({ type: 'error', text: res.error || 'Failed to add category.' }, 'inventory');
+                    }
                   }}
                   className="space-y-3"
                 >
@@ -3672,11 +4336,16 @@ export function SettingsView({
                             disabled={readOnly}
                             onClick={async () => {
                               if (confirm(`Delete category "${c.name}"?`)) {
-                                await deleteInventoryCategoryAction(c.id);
-                                router.refresh();
+                                const res = await deleteInventoryCategoryAction(c.id);
+                                if (res.ok) {
+                                  setMsg({ type: 'ok', text: `Category "${c.name}" deleted.` }, 'inventory');
+                                  router.refresh();
+                                } else {
+                                  setMsg({ type: 'error', text: res.error || 'Failed to delete category.' }, 'inventory');
+                                }
                               }
                             }}
-                            className="rounded-md bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition"
+                            className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
                           >
                             Delete
                           </button>
@@ -3692,15 +4361,15 @@ export function SettingsView({
           {/* Edit SKU Modal */}
           {editingSku && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
-              <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-                  <h3 className="text-base font-bold text-foreground dark:text-white flex items-center gap-2">
+              <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground max-h-[92vh] overflow-y-auto">
+                <div className="flex items-center justify-between border-b border-border pb-3">
+                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                     <span>✏️</span> Edit Store Material SKU: {editingSku.name}
                   </h3>
                   <button
                     type="button"
                     onClick={() => setEditingSku(null)}
-                    className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+                    className="text-muted-foreground hover:text-foreground text-lg font-bold cursor-pointer"
                   >
                     ✕
                   </button>
@@ -3710,8 +4379,9 @@ export function SettingsView({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.currentTarget);
-                    await updateRawMaterialAction(editingSku.id, {
-                      name: String(fd.get('name') || '').trim(),
+                    const updatedName = String(fd.get('name') || '').trim();
+                    const res = await updateRawMaterialAction(editingSku.id, {
+                      name: updatedName,
                       category: String(fd.get('category') || editingSku.category),
                       unit: String(fd.get('unit') || editingSku.unit),
                       currentStock: parseFloat(String(fd.get('currentStock') || editingSku.currentStock)),
@@ -3720,8 +4390,13 @@ export function SettingsView({
                       storageLocation: String(fd.get('storageLocation') || '').trim() || undefined,
                       defaultVendorName: String(fd.get('defaultVendorName') || '').trim() || undefined,
                     });
-                    setEditingSku(null);
-                    router.refresh();
+                    if (res.ok) {
+                      setEditingSku(null);
+                      setMsg({ type: 'ok', text: `Store item "${updatedName}" updated successfully.` }, 'inventory');
+                      router.refresh();
+                    } else {
+                      setMsg({ type: 'error', text: res.error || 'Failed to update store item.' }, 'inventory');
+                    }
                   }}
                   className="mt-4 space-y-3 text-xs"
                 >
@@ -3849,9 +4524,11 @@ export function SettingsView({
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  await createCorporateAccountAction({
-                    companyName: String(fd.get('companyName') || '').trim(),
+                  const form = e.currentTarget;
+                  const fd = new FormData(form);
+                  const companyName = String(fd.get('companyName') || '').trim();
+                  const res = await createCorporateAccountAction({
+                    companyName,
                     gstin: String(fd.get('gstin') || '').trim().toUpperCase() || undefined,
                     panNumber: String(fd.get('panNumber') || '').trim().toUpperCase() || undefined,
                     contactPerson: String(fd.get('contactPerson') || '').trim() || undefined,
@@ -3859,7 +4536,13 @@ export function SettingsView({
                     creditPeriodDays: parseInt(String(fd.get('creditPeriodDays') || 30)),
                     billingAddress: { address: String(fd.get('address') || '').trim() },
                   });
-                  router.refresh();
+                  if (res.ok) {
+                    form.reset();
+                    setMsg({ type: 'ok', text: `Corporate account "${companyName}" registered.` }, 'corporate');
+                    router.refresh();
+                  } else {
+                    setMsg({ type: 'error', text: res.error || 'Failed to register corporate account.' }, 'corporate');
+                  }
                 }}
                 className="space-y-3"
               >
@@ -4104,17 +4787,12 @@ export function SettingsView({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Scheduled Execution Time *</label>
-                <CustomDropdown
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">Scheduled Execution Time *</label>
+                <CustomTimePicker
                   name="autoAuditTime"
                   defaultValue={nightAuditSchedule?.autoAuditTime || '02:00'}
-                  options={[
-                    { value: '00:00', label: '12:00 AM Midnight' },
-                    { value: '01:00', label: '01:00 AM Early Morning' },
-                    { value: '02:00', label: '02:00 AM (Recommended Standard)' },
-                    { value: '03:00', label: '03:00 AM' },
-                    { value: '04:00', label: '04:00 AM' },
-                  ]}
+                  required
+                  aria-label="Scheduled Night Audit Execution Time"
                 />
               </div>
 
@@ -4458,27 +5136,48 @@ export function SettingsView({
                   <div className="p-6 text-center text-xs text-slate-400">No minibar items configured.</div>
                 ) : (
                   minibarCatalog.map((item) => (
-                    <div key={item.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50 text-xs">
-                      <div>
-                        <div className="font-semibold text-foreground">{item.itemName}</div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-slate-100 px-2 py-0.5 rounded-full">
-                          {item.category}
-                        </span>
-                      </div>
+                    <div key={item.id} className="p-3.5 hover:bg-muted/30 text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-foreground">{item.itemName}</div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                            {item.category}
+                          </span>
+                        </div>
 
-                      <div className="flex items-center gap-4">
-                        <span className="font-mono font-bold text-foreground">{money(item.unitPrice, currency)}</span>
-                        <form action={deleteMinibarItemSetting}>
-                          <input type="hidden" name="id" value={item.id} />
-                          <button
-                            type="submit"
-                            disabled={readOnly}
-                            className="text-rose-600 hover:text-rose-800 font-bold text-[11px] px-2 py-1 rounded hover:bg-rose-50"
-                          >
-                            Remove
-                          </button>
-                        </form>
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono font-bold text-foreground">{money(item.unitPrice, currency)}</span>
+                          <form action={deleteMinibarItemSetting}>
+                            <input type="hidden" name="id" value={item.id} />
+                            <button
+                              type="submit"
+                              disabled={readOnly}
+                              className="text-rose-600 dark:text-rose-400 hover:text-rose-800 font-bold text-[11px] px-2 py-1 rounded hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </form>
+                        </div>
                       </div>
+                      <details>
+                        <summary className="cursor-pointer list-none text-[11px] font-bold text-primary hover:underline">
+                          ✏️ Edit item / price
+                        </summary>
+                        <form action={updateMinibarItemSetting} className="mt-2 grid gap-2 sm:grid-cols-4 items-end">
+                          <input type="hidden" name="id" value={item.id} />
+                          <div className="sm:col-span-2">
+                            <input name="itemName" required defaultValue={item.itemName} className={inputCls} />
+                          </div>
+                          <div>
+                            <input name="unitPrice" type="number" step="0.01" required defaultValue={item.unitPrice} className={inputCls} />
+                          </div>
+                          <div>
+                            <button type="submit" disabled={readOnly} className={`${btnGhostCls} w-full text-[11px]`}>
+                              Save
+                            </button>
+                          </div>
+                        </form>
+                      </details>
                     </div>
                   ))
                 )}
@@ -4584,33 +5283,57 @@ export function SettingsView({
                   <div className="p-6 text-center text-xs text-slate-400">No dynamic pricing rules configured.</div>
                 ) : (
                   dynamicPricingRules.map((r) => (
-                    <div key={r.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50 text-xs">
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-foreground">{r.ruleName}</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {r.ruleType.replace('_', ' ')} ·
-                          {r.conditionMinOccupancy && ` Trigger when occupancy ≥ ${r.conditionMinOccupancy}%`}
-                          {r.conditionMaxOccupancy && ` Trigger when occupancy ≤ ${r.conditionMaxOccupancy}%`}
+                    <div key={r.id} className="p-3.5 hover:bg-muted/30 text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="font-semibold text-foreground">{r.ruleName}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {r.ruleType.replace('_', ' ')}
+                            {r.conditionMinOccupancy != null && ` · Trigger when occupancy ≥ ${r.conditionMinOccupancy}%`}
+                            {r.conditionMaxOccupancy != null && ` · Trigger when occupancy ≤ ${r.conditionMaxOccupancy}%`}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className={`px-2.5 py-1 rounded-full font-mono font-bold text-xs ${
+                            r.priceMultiplier >= 1.0
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                          }`}>
+                            {r.priceMultiplier}x Multiplier
+                          </span>
+                          <form action={deleteDynamicPricingRuleSetting}>
+                            <input type="hidden" name="id" value={r.id} />
+                            <button
+                              type="submit"
+                              disabled={readOnly}
+                              className="text-rose-600 dark:text-rose-400 hover:text-rose-800 font-bold text-[11px] px-2 py-1 rounded hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </form>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className={`px-2.5 py-1 rounded-full font-mono font-bold text-xs ${
-                          r.priceMultiplier >= 1.0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {r.priceMultiplier}x Multiplier
-                        </span>
-                        <form action={deleteDynamicPricingRuleSetting}>
+                      <details>
+                        <summary className="cursor-pointer list-none text-[11px] font-bold text-primary hover:underline">
+                          ✏️ Edit pricing rule
+                        </summary>
+                        <form action={updateDynamicPricingRuleSetting} className="mt-2 grid gap-2 sm:grid-cols-4 items-end">
                           <input type="hidden" name="id" value={r.id} />
-                          <button
-                            type="submit"
-                            disabled={readOnly}
-                            className="text-rose-600 hover:text-rose-800 font-bold text-[11px] px-2 py-1 rounded hover:bg-rose-50"
-                          >
-                            Delete
-                          </button>
+                          <input type="hidden" name="isActive" value={r.isActive ? 'true' : 'false'} />
+                          <div className="sm:col-span-2">
+                            <input name="ruleName" required defaultValue={r.ruleName} className={inputCls} />
+                          </div>
+                          <div>
+                            <input name="priceMultiplier" type="number" step="0.05" required defaultValue={r.priceMultiplier} className={inputCls} />
+                          </div>
+                          <div>
+                            <button type="submit" disabled={readOnly} className={`${btnGhostCls} w-full text-[11px]`}>
+                              Save
+                            </button>
+                          </div>
                         </form>
-                      </div>
+                      </details>
                     </div>
                   ))
                 )}

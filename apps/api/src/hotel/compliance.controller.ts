@@ -1,21 +1,31 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
+import { z } from 'zod';
 import { CreateFormCInput, FEATURES, PERMISSIONS, createFormCSchema } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { RequirePermission } from '../common/permission-guard';
+import { Roles } from '../common/roles';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 import { randomBytes, createHash } from 'node:crypto';
+
+const updateComplianceSettingsSchema = z.object({
+  boiHotelCode: z.string().trim().min(2).max(60),
+  policeJurisdiction: z.string().trim().min(2).max(160),
+  rule114bCashLimit: z.coerce.number().min(1000).max(500000),
+});
 
 @Controller('hotel/compliance')
 @RequireFeature(FEATURES.HOTEL_COMPLIANCE)
@@ -24,6 +34,75 @@ export class ComplianceController {
     private readonly db: DbService,
     private readonly audit: AuditService,
   ) {}
+
+  @Get('settings')
+  @RequirePermission(PERMISSIONS.FORM_C_MANAGE)
+  async getSettings(@CurrentUser() user: AuthUser) {
+    const defaults = {
+      boiHotelCode: 'BOI-MH-MUM-4821',
+      policeJurisdiction: 'Marine Drive Police Station, Zone 1',
+      rule114bCashLimit: 50000,
+    };
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      try {
+        const row = (
+          await c.query(
+            `SELECT boi_hotel_code AS "boiHotelCode",
+                    police_jurisdiction AS "policeJurisdiction",
+                    rule114b_cash_limit::float8 AS "rule114bCashLimit"
+             FROM properties
+             WHERE id = $1 AND tenant_id = $2`,
+            [user.propertyId, user.tenantId],
+          )
+        ).rows[0];
+        return row ?? defaults;
+      } catch (err: any) {
+        if (err?.code === '42703') return defaults;
+        throw err;
+      }
+    });
+  }
+
+  @Patch('settings')
+  @Roles('owner', 'manager')
+  @RequirePermission(PERMISSIONS.POLICE_REPORT_EXPORT)
+  async updateSettings(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(updateComplianceSettingsSchema)) b: z.infer<typeof updateComplianceSettingsSchema>,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      try {
+        const row = (
+          await c.query(
+            `UPDATE properties
+             SET boi_hotel_code = $3,
+                 police_jurisdiction = $4,
+                 rule114b_cash_limit = $5
+             WHERE id = $1 AND tenant_id = $2
+             RETURNING boi_hotel_code AS "boiHotelCode",
+                       police_jurisdiction AS "policeJurisdiction",
+                       rule114b_cash_limit::float8 AS "rule114bCashLimit"`,
+            [user.propertyId, user.tenantId, b.boiHotelCode, b.policeJurisdiction, b.rule114bCashLimit],
+          )
+        ).rows[0];
+        if (!row) throw new NotFoundException('Property not found.');
+        await this.audit.log(c, {
+          tenantId: user.tenantId,
+          userId: user.id,
+          action: 'compliance.settings_update',
+          entity: 'property',
+          entityId: user.propertyId,
+          meta: row,
+        });
+        return row;
+      } catch (err: any) {
+        if (err?.code === '42703') {
+          throw new BadRequestException('Database migration 054 is pending; run db:migrate to persist compliance settings.');
+        }
+        throw err;
+      }
+    });
+  }
 
   @Get('form-c')
   @RequirePermission(PERMISSIONS.FORM_C_MANAGE)

@@ -197,7 +197,7 @@ export async function saveChannelConnectionSetting(fd: FormData) {
   }
   revalidatePath('/settings');
   revalidatePath('/channel-manager');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   if (error) {
     redirect(`/settings?tab=channels&error=${encodeURIComponent(error)}`);
   }
@@ -609,12 +609,38 @@ export async function createDynamicPricingRuleSetting(fd: FormData) {
     error = errorMessage(e);
   }
   revalidatePath('/settings');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   revalidatePath('/rooms');
   if (error) {
     redirect(`/settings?tab=pricing&error=${encodeURIComponent(error)}`);
   }
   redirect('/settings?tab=pricing&ok=Dynamic+pricing+rule+configured+successfully');
+}
+
+export async function updateDynamicPricingRuleSetting(fd: FormData) {
+  let error: string | null = null;
+  const id = String(fd.get('id') ?? '');
+  const ruleName = String(fd.get('ruleName') ?? '').trim();
+  const conditionMinOccupancy = fd.get('conditionMinOccupancy') ? parseFloat(String(fd.get('conditionMinOccupancy'))) : undefined;
+  const conditionMaxOccupancy = fd.get('conditionMaxOccupancy') ? parseFloat(String(fd.get('conditionMaxOccupancy'))) : undefined;
+  const priceMultiplier = parseFloat(String(fd.get('priceMultiplier') ?? '1.0'));
+  const isActive = fd.get('isActive') === 'true' || fd.get('isActive') === 'on';
+
+  try {
+    await api(`/hotel/rooms/pricing-rules/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ruleName, conditionMinOccupancy, conditionMaxOccupancy, priceMultiplier, isActive }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/room-calendar');
+  revalidatePath('/rooms');
+  if (error) {
+    redirect(`/settings?tab=pricing&error=${encodeURIComponent(error)}`);
+  }
+  redirect('/settings?tab=pricing&ok=Pricing+rule+updated+successfully');
 }
 
 export async function deleteDynamicPricingRuleSetting(fd: FormData) {
@@ -656,5 +682,265 @@ export async function logHousekeepingTurnaroundSetting(fd: FormData) {
     redirect(`/settings?tab=housekeeping&error=${encodeURIComponent(error)}`);
   }
   redirect('/settings?tab=housekeeping&ok=Room+turnaround+status+logged+successfully');
+}
+
+// --- Property Identity & Statutory Tax Profile ---
+export async function updatePropertyProfileSetting(fd: FormData) {
+  let error: string | null = null;
+  const name = String(fd.get('name') ?? '').trim();
+  const timezone = String(fd.get('timezone') ?? 'Asia/Kolkata').trim();
+  const currency = String(fd.get('currency') ?? 'INR').trim().toUpperCase();
+  const gstin = String(fd.get('gstin') ?? '').trim().toUpperCase();
+  const fssaiLicenseNumber = String(fd.get('fssaiLicenseNumber') ?? '').trim();
+
+  try {
+    await api('/properties/current', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name,
+        timezone,
+        currency,
+        gstin: gstin || null,
+        fssaiLicenseNumber: fssaiLicenseNumber || null,
+      }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/dashboard');
+  revalidatePath('/billing');
+  revalidatePath('/restaurant');
+  if (error) {
+    redirect(`/settings?tab=property&error=${encodeURIComponent(error)}`);
+  }
+  redirect('/settings?tab=property&ok=Hotel+profile+and+tax+IDs+updated+successfully');
+}
+
+// --- Individual Room Update ---
+export async function updateRoomSetting(fd: FormData) {
+  let error: string | null = null;
+  const id = String(fd.get('id') ?? '');
+  const roomTypeId = String(fd.get('roomTypeId') ?? '');
+  const number = String(fd.get('number') ?? '').trim();
+  const floor = Number(fd.get('floor') ?? 1);
+  const baseRateStr = String(fd.get('baseRate') ?? '').trim();
+  const hourlyRateStr = String(fd.get('hourlyRate') ?? '').trim();
+  const lockType = String(fd.get('lockType') ?? 'both').trim();
+
+  try {
+    await api(`/hotel/rooms/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        roomTypeId,
+        number,
+        floor,
+        baseRate: baseRateStr === '' ? null : Number(baseRateStr),
+        hourlyRate: hourlyRateStr === '' ? null : Number(hourlyRateStr),
+        lockType,
+      }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/rooms');
+  revalidatePath('/dashboard');
+  revalidatePath('/room-calendar');
+  if (error) {
+    redirect(`/settings?tab=rooms&error=${encodeURIComponent(error)}`);
+  }
+  redirect(`/settings?tab=rooms&ok=${encodeURIComponent(`Room ${number} updated successfully`)}`);
+}
+
+// --- POS Terminals Update / Ping / Delete ---
+export async function setDefaultPosTerminalSetting(id: string, name: string) {
+  let error: string | null = null;
+  try {
+    await api(`/hotel/pos/terminals/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isDefault: true }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/billing');
+  if (error) {
+    redirect(`/settings?tab=payments&error=${encodeURIComponent(error)}`);
+  }
+  redirect(`/settings?tab=payments&ok=${encodeURIComponent(`${name} set as primary terminal`)}`);
+}
+
+export async function pingPosTerminalSetting(id: string) {
+  let error: string | null = null;
+  let message = 'POS terminal online.';
+  try {
+    const res = await api<any>(`/hotel/pos/terminals/${id}/ping`, { method: 'POST' });
+    message = res?.message || `Terminal online (${res?.latencyMs ?? 15}ms).`;
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  if (error) {
+    redirect(`/settings?tab=payments&error=${encodeURIComponent(error)}`);
+  }
+  redirect(`/settings?tab=payments&ok=${encodeURIComponent(message)}`);
+}
+
+export async function deletePosTerminalSetting(id: string, name: string) {
+  let error: string | null = null;
+  try {
+    await api(`/hotel/pos/terminals/${id}`, { method: 'DELETE' });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/billing');
+  if (error) {
+    redirect(`/settings?tab=payments&error=${encodeURIComponent(error)}`);
+  }
+  redirect(`/settings?tab=payments&ok=${encodeURIComponent(`Terminal ${name} deactivated`)}`);
+}
+
+// --- Staff Status Toggle & Remove ---
+export async function toggleStaffStatusSetting(id: string, fullName: string) {
+  let error: string | null = null;
+  let statusText = 'updated';
+  try {
+    const res = await api<any>(`/users/${id}/status`, { method: 'PATCH' });
+    statusText = res?.isActive ? 'activated' : 'suspended';
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/staff');
+  if (error) {
+    redirect(`/settings?tab=staff&error=${encodeURIComponent(error)}`);
+  }
+  redirect(`/settings?tab=staff&ok=${encodeURIComponent(`${fullName} access ${statusText}`)}`);
+}
+
+export async function deleteStaffSetting(id: string, fullName: string) {
+  let error: string | null = null;
+  try {
+    await api(`/users/${id}`, { method: 'DELETE' });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/staff');
+  if (error) {
+    redirect(`/settings?tab=staff&error=${encodeURIComponent(error)}`);
+  }
+  redirect(`/settings?tab=staff&ok=${encodeURIComponent(`${fullName} removed from property staff`)}`);
+}
+
+// --- Statutory Compliance Settings ---
+export async function updateComplianceSetting(fd: FormData) {
+  let error: string | null = null;
+  const boiHotelCode = String(fd.get('boiHotelCode') ?? '').trim();
+  const policeJurisdiction = String(fd.get('policeJurisdiction') ?? '').trim();
+  const rule114bCashLimit = Number(fd.get('rule114bCashLimit') ?? 50000);
+
+  try {
+    await api('/hotel/compliance/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ boiHotelCode, policeJurisdiction, rule114bCashLimit }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/compliance');
+  if (error) {
+    redirect(`/settings?tab=compliance&error=${encodeURIComponent(error)}`);
+  }
+  redirect('/settings?tab=compliance&ok=Statutory+compliance+settings+saved+successfully');
+}
+
+// --- Marketing & Loyalty Settings ---
+export async function updateMarketingSetting(fd: FormData) {
+  let error: string | null = null;
+  const loyaltySilverPct = fd.get('loyaltySilverPct');
+  const loyaltyGoldPct = fd.get('loyaltyGoldPct');
+  const loyaltyPlatinumPct = fd.get('loyaltyPlatinumPct');
+  const loyaltyPointsPer100 = fd.get('loyaltyPointsPer100');
+  const reviewDelay = fd.get('reviewDelay');
+  const googleReviewUrl = fd.get('googleReviewUrl');
+
+  const payload: Record<string, any> = {};
+  if (loyaltySilverPct !== null) payload.loyaltySilverPct = Number(loyaltySilverPct);
+  if (loyaltyGoldPct !== null) payload.loyaltyGoldPct = Number(loyaltyGoldPct);
+  if (loyaltyPlatinumPct !== null) payload.loyaltyPlatinumPct = Number(loyaltyPlatinumPct);
+  if (loyaltyPointsPer100 !== null) payload.loyaltyPointsPer100 = Number(loyaltyPointsPer100);
+  if (reviewDelay !== null) payload.reviewDelay = String(reviewDelay);
+  if (googleReviewUrl !== null) payload.googleReviewUrl = String(googleReviewUrl).trim();
+
+  try {
+    await api('/hotel/marketing/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/marketing');
+  if (error) {
+    redirect(`/settings?tab=marketing&error=${encodeURIComponent(error)}`);
+  }
+  redirect('/settings?tab=marketing&ok=Marketing+and+loyalty+settings+saved+successfully');
+}
+
+// --- Banquet Venue Edit ---
+export async function updateVenueSetting(fd: FormData) {
+  let error: string | null = null;
+  const id = String(fd.get('id') ?? '');
+  const name = String(fd.get('name') ?? '').trim();
+  const type = String(fd.get('type') ?? 'BANQUET_HALL').trim();
+  const maxPax = Number(fd.get('maxPax') ?? 100);
+  const baseRentalRate = Number(fd.get('baseRentalRate') ?? 0);
+  const amenitiesStr = String(fd.get('amenities') ?? '').trim();
+  const amenities = amenitiesStr ? amenitiesStr.split(',').map((s) => s.trim()).filter(Boolean) : [];
+
+  try {
+    await api(`/hotel/banquets/venues/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name, type, maxPax, baseRentalRate, amenities }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/banquets');
+  if (error) {
+    redirect(`/settings?tab=banquets&error=${encodeURIComponent(error)}`);
+  }
+  redirect('/settings?tab=banquets&ok=Banquet+venue+updated+successfully');
+}
+
+// --- Minibar Item Edit ---
+export async function updateMinibarItemSetting(fd: FormData) {
+  let error: string | null = null;
+  const id = String(fd.get('id') ?? '');
+  const itemName = String(fd.get('itemName') ?? '').trim();
+  const category = String(fd.get('category') ?? 'BEVERAGE').trim();
+  const unitPrice = parseFloat(String(fd.get('unitPrice') ?? '0'));
+
+  try {
+    await api(`/hotel/rooms/minibar/catalog/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ itemName, category, unitPrice }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/rooms');
+  if (error) {
+    redirect(`/settings?tab=minibar&error=${encodeURIComponent(error)}`);
+  }
+  redirect('/settings?tab=minibar&ok=Minibar+item+updated+successfully');
 }
 
