@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ThemeSettingsSection } from '@/components/theme-settings-section';
@@ -822,6 +823,7 @@ export function SettingsView({
   const totalMenuItems = menu.reduce((acc, cat) => acc + (cat.items?.length || 0), 0);
 
   return (
+    <>
     <div className="space-y-8">
       {/* Executive Overview Banner */}
       <div className="rounded-3xl border border-slate-200/90 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
@@ -871,83 +873,6 @@ export function SettingsView({
           </div>
         </div>
       </div>
-
-      {/* Floating Top-Center 3-Second Auto-Dismiss Action Popup with Direct Page Link */}
-      {toast && (
-        <div
-          key={toast.id}
-          role="status"
-          aria-live="polite"
-          onMouseEnter={() => {
-            isToastPausedRef.current = true;
-          }}
-          onMouseLeave={() => {
-            isToastPausedRef.current = false;
-          }}
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-[120] w-[calc(100vw-1.5rem)] max-w-lg overflow-hidden rounded-2xl border shadow-[0_20px_50px_-12px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-all animate-in fade-in slide-in-from-top-4 duration-200 ${
-            toast.type === 'ok'
-              ? 'border-emerald-300/90 bg-white/95 text-slate-900 ring-1 ring-emerald-500/20 dark:border-emerald-500/40 dark:bg-[#141418]/95 dark:text-white dark:ring-emerald-400/20'
-              : 'border-rose-300/90 bg-white/95 text-rose-950 ring-1 ring-rose-500/20 dark:border-rose-500/40 dark:bg-[#1a1114]/95 dark:text-rose-100 dark:ring-rose-400/20'
-          }`}
-        >
-          <div className="flex items-start gap-3.5 p-4">
-            <span
-              className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black shadow-2xs ${
-                toast.type === 'ok'
-                  ? 'bg-emerald-500/15 text-emerald-600 ring-1 ring-emerald-500/25 dark:bg-emerald-500/20 dark:text-emerald-300'
-                  : 'bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/25 dark:bg-rose-500/20 dark:text-rose-300'
-              }`}
-            >
-              {toast.type === 'ok' ? '✓' : '⚠️'}
-            </span>
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`text-[10px] font-black uppercase tracking-wider ${
-                    toast.type === 'ok'
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  {toast.type === 'ok' ? 'Saved & Synced' : 'Action Error'}
-                </span>
-                <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
-                  Auto-hides in {Math.max(1, Math.ceil((toastProgress / 100) * 3))}s
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm font-bold leading-snug text-foreground">{toast.text}</p>
-              {toast.type === 'ok' && toast.href && (
-                <div className="pt-0.5 flex flex-wrap items-center gap-2">
-                  <Link
-                    href={toast.href}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
-                  >
-                    <span>{toast.linkLabel || 'Open Page'}</span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Close popup notification"
-              className="rounded-xl p-1.5 text-xs font-bold text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-          {/* Smooth 3-second countdown bar */}
-          <div className="h-1 w-full bg-muted/40">
-            <div
-              className={`h-full transition-[width] duration-75 ease-linear ${
-                toast.type === 'ok' ? 'bg-emerald-500' : 'bg-rose-500'
-              }`}
-              style={{ width: `${toastProgress}%` }}
-            />
-          </div>
-        </div>
-      )}
 
       {/* Tabs Navigation Bar - Clean, uncluttered, and readable */}
       <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-border" role="tablist" aria-label="Settings tabs">
@@ -5494,6 +5419,89 @@ export function SettingsView({
         </section>
       )}
     </div>
+
+    {typeof document !== 'undefined' &&
+      toast &&
+      createPortal(
+        <div
+          key={toast.id}
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-0 top-5 z-[9999] flex justify-center px-3 pointer-events-none"
+        >
+          <div
+            onMouseEnter={() => {
+              isToastPausedRef.current = true;
+            }}
+            onMouseLeave={() => {
+              isToastPausedRef.current = false;
+            }}
+            className={`pointer-events-auto w-full max-w-lg overflow-hidden rounded-2xl border shadow-[0_20px_50px_-12px_rgba(0,0,0,0.28)] backdrop-blur-xl animate-in fade-in slide-in-from-top-4 duration-200 ${
+              toast.type === 'ok'
+                ? 'border-emerald-300/90 bg-white/95 text-slate-900 ring-1 ring-emerald-500/20 dark:border-emerald-500/40 dark:bg-[#141418]/95 dark:text-white dark:ring-emerald-400/20'
+                : 'border-rose-300/90 bg-white/95 text-rose-950 ring-1 ring-rose-500/20 dark:border-rose-500/40 dark:bg-[#1a1114]/95 dark:text-rose-100 dark:ring-rose-400/20'
+            }`}
+          >
+            <div className="flex items-start gap-3.5 p-4">
+              <span
+                className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black shadow-2xs ${
+                  toast.type === 'ok'
+                    ? 'bg-emerald-500/15 text-emerald-600 ring-1 ring-emerald-500/25 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : 'bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/25 dark:bg-rose-500/20 dark:text-rose-300'
+                }`}
+              >
+                {toast.type === 'ok' ? '✓' : '⚠️'}
+              </span>
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[10px] font-black uppercase tracking-wider ${
+                      toast.type === 'ok'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {toast.type === 'ok' ? 'Saved & Synced' : 'Action Error'}
+                  </span>
+                  <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
+                    Auto-hides in {Math.max(1, Math.ceil((toastProgress / 100) * 3))}s
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-bold leading-snug text-foreground">{toast.text}</p>
+                {toast.type === 'ok' && toast.href && (
+                  <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                    <Link
+                      href={toast.href}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
+                    >
+                      <span>{toast.linkLabel || 'Open Page'}</span>
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="Close popup notification"
+                className="rounded-xl p-1.5 text-xs font-bold text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="h-1 w-full bg-muted/40">
+              <div
+                className={`h-full transition-[width] duration-75 ease-linear ${
+                  toast.type === 'ok' ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+                style={{ width: `${toastProgress}%` }}
+              />
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
