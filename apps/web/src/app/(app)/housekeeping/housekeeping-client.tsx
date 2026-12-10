@@ -394,7 +394,7 @@ export function HousekeepingClient({
                           <input type="hidden" name="attendantName" value="Floor Attendant" />
                           <button
                             type="submit"
-                            className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5"
+                            className="w-full py-2.5 px-3 rounded-xl bg-primary hover:opacity-90 active:scale-[0.98] text-primary-foreground text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <span>✨</span> Mark Clean & Ready
                           </button>
@@ -423,7 +423,7 @@ export function HousekeepingClient({
                           <input type="hidden" name="inspectionNotes" value="Maintenance repaired & certified clean." />
                           <button
                             type="submit"
-                            className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+                            className="w-full py-2.5 px-3 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <span>✅</span> Repair Done → Set Ready
                           </button>
@@ -529,7 +529,7 @@ export function HousekeepingClient({
                       <button
                         type="button"
                         onClick={() => setClaimItem(item)}
-                        className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
+                        className="w-full py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs cursor-pointer"
                       >
                         Mark Claimed
                       </button>
@@ -584,7 +584,7 @@ export function HousekeepingClient({
                             <button
                               type="button"
                               onClick={() => setClaimItem(item)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                              className="px-2.5 py-1 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-[11px] cursor-pointer"
                             >
                               Mark Claimed
                             </button>
@@ -978,7 +978,7 @@ export function HousekeepingClient({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all"
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-primary hover:opacity-90 text-primary-foreground shadow-xs transition-all cursor-pointer"
                 >
                   Confirm Handover &amp; Claim
                 </button>

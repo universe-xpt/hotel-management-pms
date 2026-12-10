@@ -487,7 +487,7 @@ export function CaptainPosView({
                           <button
                             type="button"
                             onClick={() => updateQuantity(dish, 1)}
-                            className="rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400 transition active:scale-95 shadow-xs"
+                            className="rounded-xl bg-primary px-3.5 py-1.5 text-xs font-black text-primary-foreground hover:opacity-90 transition active:scale-95 shadow-xs cursor-pointer"
                           >
                             + ADD
                           </button>
@@ -559,7 +559,7 @@ export function CaptainPosView({
               type="button"
               disabled={isPunching}
               onClick={handlePunchKot}
-              className="rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-slate-950 shadow-lg hover:bg-amber-400 transition active:scale-95 disabled:opacity-50 flex items-center gap-1.5"
+              className="rounded-xl bg-primary px-5 py-2.5 text-xs font-black text-primary-foreground shadow-lg hover:opacity-90 transition active:scale-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
               {isPunching ? (
                 <>

@@ -139,7 +139,7 @@ export function KotPrintModal({
               type="button"
               disabled={isPrintingDirect}
               onClick={handleDirectEscPosPrint}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 transition active:scale-95 disabled:opacity-50 cursor-pointer"
             >
               <span>⚡</span>
               <span>{isPrintingDirect ? 'Streaming Bytes...' : 'Direct ESC/POS Print (USB/Serial)'}</span>

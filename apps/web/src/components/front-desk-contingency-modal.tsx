@@ -96,7 +96,7 @@ export function FrontDeskContingencyModal({
               onClick={() => window.print()}
               disabled={!data || loading}
               type="button"
-              className={`${btnCls} bg-amber-600 hover:bg-amber-700 text-white text-xs py-1.5 px-3.5`}
+              className={`${btnCls} text-xs py-1.5 px-3.5 min-h-0`}
             >
               🖨️ Print Sheet
             </button>

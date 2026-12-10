@@ -658,7 +658,7 @@ export function SecureDocumentInput({
                 <button
                   type="button"
                   onClick={captureLaptopWebcamFrame}
-                  className="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 text-slate-950 font-bold text-xs shadow-md shadow-teal-500/20 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 py-3 px-5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 font-bold text-xs shadow-md active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span className="text-base">📸</span>
                   <span>Capture & Use ID Photo</span>

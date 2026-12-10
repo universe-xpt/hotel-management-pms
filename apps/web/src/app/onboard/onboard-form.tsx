@@ -713,7 +713,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className={`${btnCls} bg-emerald-700 text-white hover:bg-emerald-600 text-sm font-black px-8 py-3 shadow-md flex items-center gap-2`}
+              className={`${btnCls} text-sm font-black px-8 py-3 shadow-md flex items-center gap-2`}
             >
               {isSubmitting ? (
                 <>

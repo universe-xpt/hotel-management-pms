@@ -189,7 +189,7 @@ export function PosMachineCard({
           <button
             type="button"
             onClick={onOpenManageTerminals}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-950 text-white px-3 py-1.5 text-xs font-bold shadow-xs hover:bg-indigo-900 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary text-primary-foreground px-3 py-1.5 text-xs font-bold shadow-xs hover:opacity-90 transition-all cursor-pointer"
           >
             + Register POS Machine
           </button>
@@ -376,7 +376,7 @@ export function PosMachineCard({
         <button
           type="button"
           onClick={handleInitiateCharge}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-900 text-white px-4 py-3 text-xs font-bold shadow-md hover:from-indigo-800 hover:to-slate-800 transition-all cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-3 text-xs font-bold shadow-md hover:opacity-90 transition-all cursor-pointer"
         >
           <span>💳</span>
           <span>

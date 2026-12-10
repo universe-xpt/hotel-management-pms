@@ -304,7 +304,7 @@ export function UpiQrCard({
           type="button"
           onClick={handleSimulate}
           disabled={isSimulating || !!paymentReceived}
-          className="w-full sm:w-auto flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white py-2 px-3 text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full sm:w-auto flex-1 rounded-xl bg-primary hover:opacity-90 disabled:opacity-60 text-primary-foreground py-2 px-3 text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <span>{isSimulating ? 'Processing…' : '⚡ Simulate Paid'}</span>
         </button>

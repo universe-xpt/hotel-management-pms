@@ -195,7 +195,7 @@ export function RoomServiceGuestView({
           <button
             type="button"
             onClick={() => setConfirmedOrder(null)}
-            className="mt-6 w-full rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-500 transition shadow-lg"
+            className="mt-6 w-full rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:opacity-90 transition shadow-lg cursor-pointer"
           >
             Order More Dishes →
           </button>
@@ -401,7 +401,7 @@ export function RoomServiceGuestView({
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg hover:bg-emerald-500 transition active:scale-95"
+              className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-lg hover:opacity-90 transition active:scale-95 cursor-pointer"
             >
               View Order Cart →
             </button>
@@ -515,7 +515,7 @@ export function RoomServiceGuestView({
                 type="button"
                 disabled={isOrdering}
                 onClick={handlePlaceOrder}
-                className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-xl hover:bg-emerald-500 transition active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full rounded-2xl bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-xl hover:opacity-90 transition active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isOrdering ? (
                   <>

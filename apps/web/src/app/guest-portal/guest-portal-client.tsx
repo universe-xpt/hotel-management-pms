@@ -241,7 +241,7 @@ export function GuestPortalClient({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white py-3 text-xs font-bold shadow-lg transition active:scale-[0.99]"
+                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-primary hover:opacity-90 text-primary-foreground py-3 text-xs font-bold shadow-lg transition active:scale-[0.99] cursor-pointer"
               >
                 <span>💬 Chat with Front Desk on WhatsApp</span>
               </a>
@@ -396,7 +396,7 @@ export function GuestPortalClient({
                 href={googleReviewUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-block mt-2 rounded-xl bg-amber-400 text-slate-950 px-4 py-2 text-xs font-bold shadow-md hover:bg-amber-300 transition"
+                className="inline-block mt-2 rounded-xl bg-primary text-primary-foreground px-4 py-2 text-xs font-bold shadow-md hover:opacity-90 transition"
               >
                 Post Review on Google Maps ›
               </a>

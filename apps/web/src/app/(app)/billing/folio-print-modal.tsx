@@ -331,7 +331,7 @@ export function FolioPrintModal({
             <button
               type="button"
               onClick={handleBrowserPrint}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 px-4 py-2 text-xs font-bold text-slate-950 shadow-md shadow-teal-500/20 transition cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary hover:opacity-90 px-4 py-2 text-xs font-bold text-primary-foreground shadow-md transition cursor-pointer active:scale-95"
             >
               <span>🖨️</span>
               <span>Print {printFormat === 'a4' ? 'A4 Invoice' : `${printFormat} Receipt`}</span>

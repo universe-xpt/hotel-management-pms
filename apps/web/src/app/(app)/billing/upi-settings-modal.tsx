@@ -152,7 +152,7 @@ export function UpiSettingsModal({
               </button>
               <button
                 type="submit"
-                className={`${btnCls} bg-indigo-600 text-white hover:bg-indigo-700 text-xs px-5 py-2.5 font-bold cursor-pointer shadow-md`}
+                className={`${btnCls} text-xs px-5 py-2.5 font-bold cursor-pointer shadow-md`}
               >
                 Save Receiver UPI ID
               </button>

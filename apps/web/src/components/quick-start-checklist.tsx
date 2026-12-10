@@ -161,7 +161,7 @@ export function QuickStartChecklist({
                 className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold text-center block transition-all ${
                   step.isDone
                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-2xs'
+                    : 'bg-primary text-primary-foreground hover:opacity-90 shadow-2xs'
                 }`}
               >
                 {step.actionText}

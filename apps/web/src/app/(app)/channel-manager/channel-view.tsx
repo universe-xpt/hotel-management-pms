@@ -205,7 +205,7 @@ export function ChannelView({
 
             <div className="flex items-end">
               <FormSubmit
-                className={`${btnCls} w-full bg-teal-600 hover:bg-teal-500 font-extrabold text-sm py-2.5 shadow-md`}
+                className={`${btnCls} w-full font-extrabold text-sm py-2.5 shadow-md`}
                 pendingLabel="Ingesting OTA Booking…"
               >
                 📥 Inject OTA Booking Now
@@ -439,7 +439,7 @@ export function ChannelView({
                   Cancel
                 </button>
                 <FormSubmit
-                  className={`${btnCls} bg-teal-600 hover:bg-teal-500 font-extrabold text-sm`}
+                  className={`${btnCls} font-extrabold text-sm`}
                   pendingLabel="Verifying &amp; Saving…"
                 >
                   Save &amp; Connect Channel

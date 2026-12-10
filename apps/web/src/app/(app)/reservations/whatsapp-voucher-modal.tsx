@@ -222,7 +222,7 @@ export function WhatsAppVoucherModal({
             <button
               type="button"
               onClick={handleSend}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary hover:opacity-90 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition active:scale-95 cursor-pointer"
             >
               {sent ? (
                 <>

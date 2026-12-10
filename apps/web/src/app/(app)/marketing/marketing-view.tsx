@@ -683,7 +683,7 @@ export function MarketingView({ initialData }: { initialData: MarketingData }) {
                 <button
                   type="submit"
                   disabled={pending}
-                  className="rounded-xl bg-teal-600 px-4 py-2 font-bold text-white shadow-sm hover:bg-teal-700"
+                  className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer"
                 >
                   {pending ? 'Dispatching...' : 'Dispatch Message'}
                 </button>
@@ -820,7 +820,7 @@ export function MarketingView({ initialData }: { initialData: MarketingData }) {
                 <button
                   type="submit"
                   disabled={pending}
-                  className="rounded-xl bg-teal-600 px-4 py-2 font-bold text-white shadow-sm hover:bg-teal-700"
+                  className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer"
                 >
                   {pending ? 'Saving...' : 'Save Preferences'}
                 </button>
@@ -973,7 +973,7 @@ export function MarketingView({ initialData }: { initialData: MarketingData }) {
                 <button
                   type="submit"
                   disabled={pending}
-                  className="rounded-xl bg-teal-600 px-4 py-2 font-bold text-white shadow-sm hover:bg-teal-700"
+                  className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer"
                 >
                   {pending ? 'Broadcasting...' : 'Broadcast Campaign'}
                 </button>

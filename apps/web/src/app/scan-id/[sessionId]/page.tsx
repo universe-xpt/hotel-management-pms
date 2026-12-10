@@ -326,7 +326,7 @@ export default function MobileScanPage() {
                 onClick={() => {
                   window.location.hostname = 'localhost';
                 }}
-                className="w-full py-1.5 px-3 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer hover:bg-amber-300 transition"
+                className="w-full py-1.5 px-3 rounded-lg bg-primary text-primary-foreground font-bold text-xs cursor-pointer hover:opacity-90 transition"
               >
                 Switch this tab to localhost (Enables Webcam)
               </button>
@@ -366,7 +366,7 @@ export default function MobileScanPage() {
               <button
                 type="button"
                 onClick={startLiveCamera}
-                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 font-bold text-slate-950 text-sm shadow-lg shadow-teal-500/20 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 px-6 rounded-xl bg-primary hover:opacity-90 font-bold text-primary-foreground text-sm shadow-lg active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span className="text-lg">📷</span>
                 <span>Open Live Camera</span>
@@ -420,7 +420,7 @@ export default function MobileScanPage() {
             <button
               type="button"
               onClick={captureFrameFromVideo}
-              className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 font-bold text-slate-950 text-sm shadow-lg shadow-teal-500/25 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 py-3.5 px-6 rounded-xl bg-primary hover:opacity-90 font-bold text-primary-foreground text-sm shadow-lg active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <span className="text-lg">📸</span>
               <span>Snap Photo Now</span>
@@ -467,7 +467,7 @@ export default function MobileScanPage() {
                 type="button"
                 onClick={sendToDeskPc}
                 disabled={isSending}
-                className="flex-[2] py-3 px-4 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 text-slate-950 font-bold text-xs shadow-md shadow-teal-500/20 active:scale-[0.98] transition disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-[2] py-3 px-4 rounded-xl bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md active:scale-[0.98] transition disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {isSending ? (
                   <>

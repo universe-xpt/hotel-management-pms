@@ -1469,7 +1469,7 @@ export function SettingsView({
             {/* CRITICAL: Direct operational link button beside manage */}
             <Link
               href="/restaurant"
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-900 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Go to Live Dining POS</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
@@ -1608,7 +1608,7 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={handleAddZone}
-                  className="rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 transition-colors cursor-pointer"
+                  className="rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-colors cursor-pointer"
                 >
                   + Add Zone
                 </button>
@@ -2086,7 +2086,7 @@ export function SettingsView({
                   <button
                     type="submit"
                     disabled={submitting || !newCategoryName.trim()}
-                    className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                    className="rounded-xl bg-primary hover:opacity-90 text-primary-foreground px-4 py-2 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
                   >
                     {submitting ? 'Creating...' : '+ Save Category'}
                   </button>
@@ -2434,7 +2434,7 @@ export function SettingsView({
             {/* CRITICAL: Direct operational link button beside manage */}
             <Link
               href="/billing"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Go to Live Cashier Folios</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
@@ -2695,7 +2695,7 @@ export function SettingsView({
             {/* CRITICAL: Direct operational link button beside manage */}
             <Link
               href="/channel-manager"
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-sky-900 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Go to Live Channel Manager</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
@@ -2870,7 +2870,7 @@ export function SettingsView({
             {/* CRITICAL: Direct operational link button beside manage */}
             <Link
               href="/staff"
-              className="inline-flex items-center gap-2 rounded-xl bg-purple-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-purple-800 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Go to Staff Directory</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
@@ -3090,7 +3090,7 @@ export function SettingsView({
             {/* CRITICAL: Direct operational link button beside manage */}
             <Link
               href="/compliance"
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-900 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Go to Statutory BoI Portal</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
@@ -3203,7 +3203,7 @@ export function SettingsView({
             {/* CRITICAL: Direct operational link button beside manage */}
             <Link
               href="/marketing"
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-900 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Go to Marketing Hub</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
@@ -3349,7 +3349,7 @@ export function SettingsView({
 
             <Link
               href="/keycards"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-amber-900 transition-all shadow-xs cursor-pointer group"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer group"
             >
               <span>🚀 Open Front Desk Key Cabinet</span>
               <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>

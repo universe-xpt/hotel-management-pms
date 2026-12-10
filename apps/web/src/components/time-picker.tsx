@@ -401,7 +401,7 @@ export function CustomTimePicker({
                   setIsOpen(false);
                   triggerRef.current?.focus();
                 }}
-                className="rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-950 px-3 py-1 transition-opacity hover:opacity-90 cursor-pointer"
+                className="rounded-lg bg-primary text-primary-foreground px-3 py-1 transition-opacity hover:opacity-90 cursor-pointer"
               >
                 Done
               </button>

@@ -511,7 +511,7 @@ export function BulkImporterModal({ type, isOpen, onClose, onSuccess }: BulkImpo
             type="button"
             disabled={parsedRows.length === 0 || isSubmitting}
             onClick={handleExecuteImport}
-            className={`${btnCls} bg-emerald-600 hover:bg-emerald-700 text-white`}
+            className={btnCls}
           >
             {isSubmitting ? (
               <span className="flex items-center gap-2">

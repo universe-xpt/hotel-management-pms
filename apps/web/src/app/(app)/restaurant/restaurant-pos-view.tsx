@@ -1752,7 +1752,7 @@ export function RestaurantPosView({
                                   setActiveTab('pos');
                                 }
                               }}
-                              className="rounded-lg bg-amber-600 px-1.5 sm:px-2 py-1.5 text-[10px] sm:text-[11px] font-bold text-white hover:bg-amber-700 transition-colors cursor-pointer text-center"
+                              className="rounded-lg bg-primary px-1.5 sm:px-2 py-1.5 text-[10px] sm:text-[11px] font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer text-center"
                             >
                               + Round
                             </button>
@@ -2061,7 +2061,7 @@ export function RestaurantPosView({
                         <button
                           type="button"
                           onClick={() => addToCart(item)}
-                          className="rounded-lg bg-amber-500/10 text-amber-800 px-2 py-0.5 text-xs font-bold hover:bg-amber-500 hover:text-white transition-colors cursor-pointer"
+                          className="rounded-lg bg-primary/15 text-primary px-2 py-0.5 text-xs font-bold hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
                         >
                           + Add
                         </button>
@@ -2282,7 +2282,7 @@ export function RestaurantPosView({
                 type="button"
                 disabled={cart.length === 0 || submitting}
                 onClick={handlePunchRound}
-                className="w-full rounded-2xl bg-amber-600 py-3 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50 cursor-pointer transition-all"
+                className="w-full rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 disabled:opacity-50 cursor-pointer transition-all"
               >
                 {submitting ? 'Punching Round...' : `🔥 Punch Round #${(roundAddingKot.roundNumber || 1) + 1} to Kitchen`}
               </button>
@@ -2344,7 +2344,7 @@ export function RestaurantPosView({
                 type="button"
                 disabled={submitting}
                 onClick={() => handleSimulateDeliveryOrder('swiggy')}
-                className="flex items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-orange-700 shadow-xs transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shadow-xs transition-all cursor-pointer"
               >
                 <span>⚡ Simulate Swiggy Order</span>
               </button>
@@ -2498,7 +2498,7 @@ export function RestaurantPosView({
                 <button
                   type="button"
                   onClick={() => handleSimulateDeliveryOrder('swiggy')}
-                  className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-bold text-white hover:bg-orange-700 shadow-xs cursor-pointer"
+                  className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shadow-xs cursor-pointer"
                 >
                   Receive Test Swiggy Order
                 </button>
@@ -2662,7 +2662,7 @@ export function RestaurantPosView({
                             type="button"
                             disabled={submitting}
                             onClick={() => handleUpdateAggregatorStatus(ord.id, 'food_ready')}
-                            className="w-full rounded-2xl bg-purple-700 py-2.5 text-xs font-bold text-white hover:bg-purple-800 shadow-xs cursor-pointer text-center flex items-center justify-center gap-1.5"
+                            className="w-full rounded-2xl bg-primary py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 shadow-xs cursor-pointer text-center flex items-center justify-center gap-1.5"
                           >
                             <span>📦</span>
                             <span>Food Ready &amp; Packed (Alert Delivery Rider)</span>
@@ -2957,7 +2957,7 @@ export function RestaurantPosView({
                         <button
                           type="button"
                           onClick={() => updateKotStatusAction(kot.id, 'preparing')}
-                        className="flex-1 rounded-xl bg-blue-600 py-1.5 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer"
+                        className="flex-1 rounded-xl bg-primary py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 cursor-pointer"
                       >
                         Start Cooking 🍳
                       </button>
@@ -2966,7 +2966,7 @@ export function RestaurantPosView({
                       <button
                         type="button"
                         onClick={() => updateKotStatusAction(kot.id, 'ready')}
-                        className="flex-1 rounded-xl bg-emerald-600 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                        className="flex-1 rounded-xl bg-primary py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 cursor-pointer"
                       >
                         Mark Ready 🔔
                       </button>
@@ -4197,7 +4197,7 @@ export function RestaurantPosView({
                   type="button"
                   disabled={submitting}
                   onClick={() => handleSetupSplit(settlingKot.id)}
-                  className="w-full rounded-2xl bg-amber-600 py-3 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                  className="w-full rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'Creating Splits...' : `Confirm ${splitCount}-Way Split Bill`}
                 </button>
@@ -5323,7 +5323,7 @@ export function RestaurantPosView({
                       setCopiedWebhook('swiggy');
                       setTimeout(() => setCopiedWebhook(null), 2500);
                     }}
-                    className="rounded-xl bg-orange-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-700 shadow-xs cursor-pointer"
+                    className="rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 shadow-xs cursor-pointer"
                   >
                     Copy
                   </button>
@@ -5712,7 +5712,7 @@ export function RestaurantPosView({
                         handleUpdateAggregatorStatus(reviewingIncomingOrder.id, 'accepted', selectedAcceptPrepTime);
                         setReviewingIncomingOrder(null);
                       }}
-                      className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 py-3 text-xs font-black text-white hover:from-emerald-700 hover:to-teal-800 shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-1 rounded-2xl bg-primary py-3 text-xs font-black text-primary-foreground hover:opacity-90 shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <span>✅</span>
                       <span>Accept Order ({selectedAcceptPrepTime}m Prep) &amp; Fire KOT</span>
@@ -5773,7 +5773,7 @@ export function RestaurantPosView({
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer"
+                    className="rounded-xl bg-primary hover:opacity-90 text-primary-foreground px-4 py-2 text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer"
                   >
                     + Add Zone
                   </button>
@@ -5813,7 +5813,7 @@ export function RestaurantPosView({
                               type="button"
                               disabled={submitting}
                               onClick={() => handleRenameFloorZone(sec, zoneRenameInput)}
-                              className="rounded-xl bg-indigo-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-indigo-700 cursor-pointer"
+                              className="rounded-xl bg-primary text-primary-foreground px-3 py-1.5 text-xs font-bold hover:opacity-90 cursor-pointer"
                             >
                               Save
                             </button>

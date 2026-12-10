@@ -611,7 +611,7 @@ export function PlatformAdminView({
                       type="button"
                       onClick={() => handleStatusToggle(t.id, 'suspended')}
                       disabled={isPending}
-                      className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 text-[11px] font-bold transition-all cursor-pointer"
+                      className="rounded-lg bg-primary hover:opacity-90 text-primary-foreground px-3 py-1 text-[11px] font-bold transition-all cursor-pointer"
                     >
                       Reactivate Subscription
                     </button>

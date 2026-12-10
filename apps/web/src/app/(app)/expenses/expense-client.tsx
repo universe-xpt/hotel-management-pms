@@ -685,7 +685,7 @@ export function ExpenseClient({
                     <button
                       type="button"
                       onClick={handleQuickAddVendor}
-                      className="w-full rounded-lg bg-teal-600 py-1.5 text-xs font-bold text-white hover:bg-teal-500"
+                      className="w-full rounded-lg bg-primary py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 cursor-pointer"
                     >
                       Save &amp; Select Vendor
                     </button>

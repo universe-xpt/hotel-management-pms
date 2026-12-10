@@ -1367,7 +1367,7 @@ export function TapeChartView({
             <div className="flex items-center gap-2.5 shrink-0 border-t border-white/10 pt-2.5 md:border-t-0 md:pt-0">
               <Link
                 href={`/reservations?roomId=${selection.roomId}&checkIn=${selection.startDate}&checkOut=${selection.endDate}#new-reservation`}
-                className="flex-1 md:flex-none justify-center rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-slate-950 font-black px-5 py-2.5 text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/25 flex items-center gap-2 whitespace-nowrap min-h-[40px]"
+                className="flex-1 md:flex-none justify-center rounded-xl bg-primary hover:opacity-90 active:scale-95 text-primary-foreground font-black px-5 py-2.5 text-xs sm:text-sm transition-all shadow-md flex items-center gap-2 whitespace-nowrap min-h-[40px]"
               >
                 <span>+ Book Stay Now</span>
                 <span aria-hidden>→</span>

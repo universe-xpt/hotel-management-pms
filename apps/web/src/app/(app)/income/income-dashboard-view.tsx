@@ -270,7 +270,7 @@ export function IncomeDashboardView({
             <button
               type="button"
               onClick={() => applyPeriod('custom', { start: customStart, end: customEnd })}
-              className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1 text-xs font-bold transition-all shadow-xs"
+              className="rounded-lg bg-primary hover:opacity-90 text-primary-foreground px-3.5 py-1 text-xs font-bold transition-all shadow-xs cursor-pointer"
             >
               Apply Range →
             </button>
@@ -1096,7 +1096,7 @@ export function IncomeDashboardView({
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <Link
           href="/upgrade?feature=hotel.accounting_gl"
-          className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 text-xs font-bold shadow-md transition-all active:scale-[0.98]"
+          className="rounded-xl bg-primary hover:opacity-90 text-primary-foreground px-6 py-3 text-xs font-bold shadow-md transition-all active:scale-[0.98] cursor-pointer"
         >
           🚀 Upgrade to Enterprise Chain Plan
         </Link>
@@ -1128,7 +1128,7 @@ export function IncomeDashboardView({
           <button
             type="button"
             onClick={() => window.print()}
-            className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-foreground px-4 py-2 text-xs font-bold shadow-md transition-all"
+            className="rounded-xl bg-primary hover:opacity-90 text-primary-foreground px-4 py-2 text-xs font-bold shadow-md transition-all cursor-pointer"
           >
             🖨️ Print Auditor P&amp;L Board Pack
           </button>

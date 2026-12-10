@@ -644,7 +644,7 @@ export function KeycardsView({
                           <button
                             type="button"
                             onClick={() => handleUpdateKeyStatus(key.id, 'in_slot')}
-                            className="w-full rounded-xl bg-emerald-600 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition-colors shadow-2xs cursor-pointer"
+                            className="w-full rounded-xl bg-primary py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-2xs cursor-pointer"
                           >
                             ✓ Return to Slot
                           </button>
@@ -652,7 +652,7 @@ export function KeycardsView({
                             <button
                               type="button"
                               onClick={() => setHandingKey(key)}
-                              className="w-full rounded-xl bg-slate-900 py-1 text-[11px] font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 transition-colors cursor-pointer shadow-2xs"
+                              className="w-full rounded-xl bg-primary py-1 text-[11px] font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer shadow-2xs"
                             >
                               Hand to Guest →
                             </button>
@@ -662,7 +662,7 @@ export function KeycardsView({
                         <button
                           type="button"
                           onClick={() => handleUpdateKeyStatus(key.id, 'in_slot')}
-                          className="w-full rounded-xl bg-emerald-600 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition-colors shadow-2xs cursor-pointer"
+                          className="w-full rounded-xl bg-primary py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-2xs cursor-pointer"
                         >
                           {key.status === 'lost' ? '✓ Found & Return' : '✓ Return to Slot'}
                         </button>
@@ -724,7 +724,7 @@ export function KeycardsView({
             <button
               type="button"
               onClick={handleConnectSerialEncoder}
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 transition-colors cursor-pointer shadow-xs"
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer shadow-xs"
             >
               {serialConnected ? '✓ Encoder Active' : 'Pair USB RFID Reader'}
             </button>
@@ -941,7 +941,7 @@ export function KeycardsView({
                         onClick={() => {
                           if (matchKey) setMobilePassKey(matchKey);
                         }}
-                        className="w-full rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 transition-colors shadow-2xs cursor-pointer"
+                        className="w-full rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-2xs cursor-pointer"
                       >
                         View Digital Pass QR
                       </button>
@@ -950,7 +950,7 @@ export function KeycardsView({
                         type="button"
                         onClick={() => handleCheckInStay(stay.reservationId, stay.guestName, stay.roomNumber)}
                         disabled={checkingInResId === stay.reservationId}
-                        className="w-full rounded-xl bg-amber-500 hover:bg-amber-400 py-2 text-xs font-bold text-slate-950 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                        className="w-full rounded-xl bg-primary hover:opacity-90 py-2 text-xs font-bold text-primary-foreground transition-all shadow-2xs cursor-pointer disabled:opacity-50"
                       >
                         {checkingInResId === stay.reservationId ? 'Checking In...' : '🛎️ Check In to Activate QR Pass'}
                       </button>
@@ -1077,7 +1077,7 @@ export function KeycardsView({
                       type="button"
                       onClick={() => handleCheckInStay(upcomingStay.reservationId, upcomingStay.guestName, encodingKey.roomNumber)}
                       disabled={checkingInResId === upcomingStay.reservationId}
-                      className="w-full rounded-xl bg-amber-500 hover:bg-amber-400 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="w-full rounded-xl bg-primary hover:opacity-90 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       {checkingInResId === upcomingStay.reservationId ? (
                         <span>⏳ Checking in {upcomingStay.guestName}...</span>
@@ -1103,7 +1103,7 @@ export function KeycardsView({
                       setEncodingKey(null);
                       router.push('/reservations');
                     }}
-                    className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 transition-colors cursor-pointer"
+                    className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer"
                   >
                     Check In Guest for Room {encodingKey.roomNumber} →
                   </button>
@@ -1123,7 +1123,7 @@ export function KeycardsView({
                     type="button"
                     disabled={encodingProgress !== 'idle'}
                     onClick={() => handleExecuteEncodeForStay(checkedInStay)}
-                    className="flex-1 rounded-xl bg-indigo-600 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+                    className="flex-1 rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all shadow-xs cursor-pointer disabled:opacity-50"
                   >
                     Encode Card Now
                   </button>
@@ -1277,7 +1277,7 @@ export function KeycardsView({
                       type="button"
                       onClick={() => handleCheckInStay(upcomingStays[0].reservationId, upcomingStays[0].guestName, handingKey.roomNumber)}
                       disabled={checkingInResId === upcomingStays[0].reservationId}
-                      className="w-full rounded-xl bg-amber-500 hover:bg-amber-400 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="w-full rounded-xl bg-primary hover:opacity-90 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       {checkingInResId === upcomingStays[0].reservationId ? (
                         <span>⏳ Checking in {upcomingStays[0].guestName}...</span>
@@ -1326,7 +1326,7 @@ export function KeycardsView({
                         setHandingKey(null);
                         router.push('/reservations');
                       }}
-                      className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 transition-colors cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <span>🛎️ Go to Reservations &amp; Check In Guest →</span>
                     </button>
@@ -1402,7 +1402,7 @@ export function KeycardsView({
               <button
                 type="button"
                 onClick={() => setMobilePassKey(null)}
-                className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+                className="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 Close Mobile Pass
               </button>
@@ -1489,7 +1489,7 @@ export function KeycardsView({
                           handleUpdateKeyStatus(historyKey.id, 'in_slot');
                           setHistoryKey(null);
                         }}
-                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white transition-colors cursor-pointer shadow-xs"
+                        className="rounded-xl bg-primary hover:opacity-90 px-3 py-1.5 text-xs font-bold text-primary-foreground transition-all cursor-pointer shadow-xs"
                       >
                         ✓ Found &amp; Return
                       </button>
@@ -1586,7 +1586,7 @@ export function KeycardsView({
                 <button
                   type="button"
                   onClick={() => setHistoryKey(null)}
-                  className="rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-bold px-4 py-1.5 text-xs hover:opacity-90 transition-opacity cursor-pointer"
+                  className="rounded-xl bg-primary text-primary-foreground font-bold px-4 py-1.5 text-xs hover:opacity-90 transition-opacity cursor-pointer"
                 >
                   Close
                 </button>

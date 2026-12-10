@@ -498,7 +498,7 @@ export function BookingView({ profile }: { profile: HotelBookingProfile }) {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-300 hover:to-amber-400 transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full rounded-xl bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? 'Confirming Reservation…' : `Confirm Luxury Stay · ${money(grandTotal, profile.tenant.currency)}`}
                 </button>

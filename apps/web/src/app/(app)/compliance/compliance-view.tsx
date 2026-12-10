@@ -314,7 +314,7 @@ export function ComplianceView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className={`${btnCls} min-h-[42px] px-5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 shadow-xs cursor-pointer flex items-center gap-1.5`}
+                  className={`${btnCls} min-h-[42px] px-5 text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5`}
                 >
                   <span>🖨️</span>
                   <span>Print Police Beat Sheet</span>

@@ -143,7 +143,7 @@ export function WhatsAppInvoiceModal({
           <button
             type="button"
             onClick={handleDirectDispatch}
-            className={`${btnCls} bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm flex items-center gap-1.5`}
+            className={`${btnCls} text-xs font-black shadow-sm flex items-center gap-1.5 cursor-pointer`}
           >
             <span>💬 Send WhatsApp Invoice Now</span>
           </button>

@@ -445,7 +445,7 @@ export function SecureDocumentViewer({
               <button
                 type="submit"
                 disabled={isExporting}
-                className="text-xs px-3.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="text-xs px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {isExporting ? 'Verifying & Exporting…' : 'Confirm & Download'}
               </button>

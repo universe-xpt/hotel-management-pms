@@ -721,7 +721,7 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                 <button
                   type="submit"
                   disabled={pending}
-                  className="rounded-xl bg-teal-600 px-4 py-2 font-bold text-white shadow-sm hover:bg-teal-700"
+                  className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer"
                 >
                   {pending ? 'Provisioning...' : 'Provision Account'}
                 </button>

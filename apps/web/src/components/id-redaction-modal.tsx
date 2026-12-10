@@ -774,7 +774,7 @@ export function IdRedactionModal({
               type="button"
               disabled={isProcessing || loadingPdf || !imageBitmapSource}
               onClick={handleBurnAndSave}
-              className={`${btnCls} bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 px-4 shadow-sm cursor-pointer disabled:opacity-50`}
+              className={`${btnCls} font-bold text-xs py-2 px-4 min-h-0 shadow-sm cursor-pointer disabled:opacity-50`}
             >
               {isProcessing ? (
                 <span className="flex items-center gap-2">

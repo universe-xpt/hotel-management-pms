@@ -856,7 +856,7 @@ export function InventoryClient({
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/upgrade?feature=hotel.recipes_bom"
-              className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 text-xs font-bold shadow-md transition-all active:scale-[0.98]"
+              className="rounded-xl bg-primary hover:opacity-90 text-primary-foreground px-6 py-3 text-xs font-bold shadow-md transition-all active:scale-[0.98] cursor-pointer"
             >
               🚀 Upgrade to Enterprise Chain Plan
             </Link>
@@ -879,7 +879,7 @@ export function InventoryClient({
             <button
               type="button"
               onClick={() => setIsRecipeModalOpen(true)}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 shadow-sm"
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shadow-sm cursor-pointer"
             >
               + Link Recipe Ingredient (BOM)
             </button>

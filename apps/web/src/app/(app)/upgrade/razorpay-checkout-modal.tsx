@@ -224,7 +224,7 @@ export function RazorpayCheckoutModal({
             type="button"
             disabled={isProcessing}
             onClick={handlePay}
-            className={`${btnCls} bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-2 px-4 shadow-sm`}
+            className={`${btnCls} font-bold text-xs py-2 px-4 shadow-sm`}
           >
             {isProcessing ? (
               <span className="flex items-center gap-2">
