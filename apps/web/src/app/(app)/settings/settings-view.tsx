@@ -394,6 +394,7 @@ export function SettingsView({
     href?: string;
     linkLabel?: string;
   } | null>(null);
+  const [toastProgress, setToastProgress] = useState(100);
   const isToastPausedRef = useRef(false);
 
   const showToast = (next: {
@@ -458,11 +459,13 @@ export function SettingsView({
   // Auto-dismiss floating popup after 3 seconds (pauses on hover)
   useEffect(() => {
     if (!toast) return;
+    setToastProgress(100);
     let remaining = 3000;
-    const interval = 100;
+    const interval = 50;
     const timer = setInterval(() => {
       if (isToastPausedRef.current) return;
       remaining -= interval;
+      setToastProgress(Math.max(0, (remaining / 3000) * 100));
       if (remaining <= 0) {
         clearInterval(timer);
         setToast(null);
@@ -869,7 +872,7 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Floating 3-Second Auto-Dismiss Action Popup with Direct Page Link */}
+      {/* Floating Top-Center 3-Second Auto-Dismiss Action Popup with Direct Page Link */}
       {toast && (
         <div
           key={toast.id}
@@ -881,34 +884,47 @@ export function SettingsView({
           onMouseLeave={() => {
             isToastPausedRef.current = false;
           }}
-          className={`fixed bottom-5 right-5 z-[120] w-[calc(100vw-2rem)] max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur-md transition-all animate-in fade-in slide-in-from-bottom-4 duration-200 ${
+          className={`fixed top-5 left-1/2 -translate-x-1/2 z-[120] w-[calc(100vw-1.5rem)] max-w-lg overflow-hidden rounded-2xl border shadow-[0_20px_50px_-12px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-all animate-in fade-in slide-in-from-top-4 duration-200 ${
             toast.type === 'ok'
-              ? 'border-emerald-300/90 bg-white/95 text-slate-900 dark:border-emerald-500/40 dark:bg-[#141418]/95 dark:text-white'
-              : 'border-rose-300/90 bg-white/95 text-rose-950 dark:border-rose-500/40 dark:bg-[#1a1114]/95 dark:text-rose-100'
+              ? 'border-emerald-300/90 bg-white/95 text-slate-900 ring-1 ring-emerald-500/20 dark:border-emerald-500/40 dark:bg-[#141418]/95 dark:text-white dark:ring-emerald-400/20'
+              : 'border-rose-300/90 bg-white/95 text-rose-950 ring-1 ring-rose-500/20 dark:border-rose-500/40 dark:bg-[#1a1114]/95 dark:text-rose-100 dark:ring-rose-400/20'
           }`}
         >
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3.5 p-4">
             <span
-              className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black ${
+              className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black shadow-2xs ${
                 toast.type === 'ok'
-                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                  ? 'bg-emerald-500/15 text-emerald-600 ring-1 ring-emerald-500/25 dark:bg-emerald-500/20 dark:text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/25 dark:bg-rose-500/20 dark:text-rose-300'
               }`}
             >
-              {toast.type === 'ok' ? '✓' : '!'}
+              {toast.type === 'ok' ? '✓' : '⚠️'}
             </span>
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-xs sm:text-sm font-semibold leading-snug">{toast.text}</p>
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`text-[10px] font-black uppercase tracking-wider ${
+                    toast.type === 'ok'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  {toast.type === 'ok' ? 'Saved & Synced' : 'Action Error'}
+                </span>
+                <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
+                  Auto-hides in {Math.max(1, Math.ceil((toastProgress / 100) * 3))}s
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm font-bold leading-snug text-foreground">{toast.text}</p>
               {toast.type === 'ok' && toast.href && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="pt-0.5 flex flex-wrap items-center gap-2">
                   <Link
                     href={toast.href}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground shadow-2xs hover:opacity-90 transition-opacity"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
                   >
                     <span>{toast.linkLabel || 'Open Page'}</span>
                     <span aria-hidden="true">→</span>
                   </Link>
-                  <span className="text-[10px] font-medium text-muted-foreground">Auto-hides in 3s</span>
                 </div>
               )}
             </div>
@@ -916,10 +932,19 @@ export function SettingsView({
               type="button"
               onClick={() => setToast(null)}
               aria-label="Close popup notification"
-              className="rounded-lg p-1 text-xs font-bold text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
+              className="rounded-xl p-1.5 text-xs font-bold text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
             >
               ✕
             </button>
+          </div>
+          {/* Smooth 3-second countdown bar */}
+          <div className="h-1 w-full bg-muted/40">
+            <div
+              className={`h-full transition-[width] duration-75 ease-linear ${
+                toast.type === 'ok' ? 'bg-emerald-500' : 'bg-rose-500'
+              }`}
+              style={{ width: `${toastProgress}%` }}
+            />
           </div>
         </div>
       )}

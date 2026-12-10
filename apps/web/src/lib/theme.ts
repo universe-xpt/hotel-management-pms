@@ -136,12 +136,26 @@ export const ACCENT_COLORS: AccentColorOption[] = [
   },
 ];
 
-export function hexToHsl(hexInput: string): string {
-  let hex = hexInput.replace('#', '').trim();
-  if (hex.length === 3) {
-    hex = hex.split('').map((c) => c + c).join('');
+export function normalizeHexColor(hexInput: string): string | null {
+  const cleaned = hexInput.trim().replace(/^#/, '');
+  if (/^[0-9A-Fa-f]{3}$/.test(cleaned)) {
+    const expanded = cleaned
+      .split('')
+      .map((c) => c + c)
+      .join('')
+      .toLowerCase();
+    return `#${expanded}`;
   }
-  if (hex.length !== 6) return '348 83% 47%';
+  if (/^[0-9A-Fa-f]{6}$/.test(cleaned)) {
+    return `#${cleaned.toLowerCase()}`;
+  }
+  return null;
+}
+
+export function hexToHsl(hexInput: string): string {
+  const normalized = normalizeHexColor(hexInput);
+  if (!normalized) return '348 83% 47%';
+  const hex = normalized.slice(1);
 
   const r = parseInt(hex.substring(0, 2), 16) / 255;
   const g = parseInt(hex.substring(2, 4), 16) / 255;
@@ -175,6 +189,17 @@ export function hexToHsl(hexInput: string): string {
   return `${h} ${sPct}% ${lPct}%`;
 }
 
+function getContrastingForegroundHsl(hexInput: string): string {
+  const normalized = normalizeHexColor(hexInput);
+  if (!normalized) return '0 0% 100%';
+  const hex = normalized.slice(1);
+  const r = parseInt(hex.substring(0, 2), 16) / 255;
+  const g = parseInt(hex.substring(2, 4), 16) / 255;
+  const b = parseInt(hex.substring(4, 6), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.62 ? '240 10% 8%' : '0 0% 100%';
+}
+
 export function getActiveAccentColor(): string {
   if (typeof window === 'undefined') return 'crimson';
   try {
@@ -192,18 +217,20 @@ export function setActiveAccentColor(accentIdOrHex: string) {
   if (typeof window === 'undefined') return;
 
   try {
-    if (accentIdOrHex.startsWith('#')) {
+    const normalizedHex = normalizeHexColor(accentIdOrHex);
+    if (normalizedHex) {
       // Custom hex color
-      localStorage.setItem('pms_custom_accent_hex', accentIdOrHex);
+      localStorage.setItem('pms_custom_accent_hex', normalizedHex);
       localStorage.setItem('pms_accent_color', 'custom');
       document.cookie = `pms_accent_color=custom; path=/; max-age=31536000; SameSite=Lax`;
-      document.cookie = `pms_custom_accent_hex=${encodeURIComponent(accentIdOrHex)}; path=/; max-age=31536000; SameSite=Lax`;
-      const hsl = hexToHsl(accentIdOrHex);
+      document.cookie = `pms_custom_accent_hex=${encodeURIComponent(normalizedHex)}; path=/; max-age=31536000; SameSite=Lax`;
+      const hsl = hexToHsl(normalizedHex);
+      const fgHsl = getContrastingForegroundHsl(normalizedHex);
       document.documentElement.style.setProperty('--primary', hsl);
       document.documentElement.style.setProperty('--ring', hsl);
       document.documentElement.style.setProperty('--accent', hsl);
-      document.documentElement.style.setProperty('--primary-foreground', '0 0% 100%');
-      window.dispatchEvent(new CustomEvent('pms-accent-change', { detail: { accent: accentIdOrHex } }));
+      document.documentElement.style.setProperty('--primary-foreground', fgHsl);
+      window.dispatchEvent(new CustomEvent('pms-accent-change', { detail: { accent: normalizedHex } }));
       return;
     }
 

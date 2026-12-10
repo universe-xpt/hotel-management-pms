@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   ACCENT_COLORS,
   getActiveAccentColor,
+  normalizeHexColor,
   setActiveAccentColor,
 } from '@/lib/theme';
 
@@ -14,8 +15,10 @@ interface ThemeSettingsSectionProps {
 export function ThemeSettingsSection({ onNotify }: ThemeSettingsSectionProps = {}) {
   const [activeAccent, setActiveAccent] = useState<string>('crimson');
   const [customHex, setCustomHex] = useState<string>('#dc2626');
+  const [hexError, setHexError] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const colorInputTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -30,25 +33,48 @@ export function ThemeSettingsSection({ onNotify }: ThemeSettingsSectionProps = {
       const custom = e as CustomEvent<{ accent: string }>;
       if (custom.detail?.accent) {
         setActiveAccent(custom.detail.accent);
-        if (custom.detail.accent.startsWith('#')) {
-          setCustomHex(custom.detail.accent);
-        }
       }
     }
     window.addEventListener('pms-accent-change', onAccentChange);
     return () => {
       window.removeEventListener('pms-accent-change', onAccentChange);
+      if (colorInputTimerRef.current) clearTimeout(colorInputTimerRef.current);
     };
   }, []);
 
-  const handleSelectAccent = (idOrHex: string) => {
-    setActiveAccent(idOrHex);
-    setActiveAccentColor(idOrHex);
-    if (idOrHex.startsWith('#')) {
-      setCustomHex(idOrHex);
+  const handleSelectAccent = (idOrHex: string, silent = false) => {
+    setHexError(null);
+    const preset = ACCENT_COLORS.find((c) => c.id === idOrHex);
+    const resolved = preset ? preset.id : normalizeHexColor(idOrHex);
+    if (!resolved) return;
+
+    setActiveAccent(resolved);
+    setActiveAccentColor(resolved);
+    if (resolved.startsWith('#')) {
+      setCustomHex(resolved);
+    } else if (preset) {
+      setCustomHex(preset.hex);
     }
-    const presetName = ACCENT_COLORS.find((c) => c.id === idOrHex)?.name;
-    onNotify?.(`Accent color updated to ${presetName || idOrHex}`);
+    if (!silent) {
+      onNotify?.(`Accent color updated to ${preset?.name || resolved}`);
+    }
+  };
+
+  const applyCustomHexText = (rawValue: string, notify = true) => {
+    const normalized = normalizeHexColor(rawValue);
+    if (!normalized) {
+      if (notify) {
+        setHexError('Enter a valid 3 or 6 digit hex code (e.g. #999 or #dc2626)');
+      }
+      return;
+    }
+    setHexError(null);
+    setCustomHex(normalized);
+    setActiveAccent(normalized);
+    setActiveAccentColor(normalized);
+    if (notify) {
+      onNotify?.(`Custom accent color ${normalized} applied`);
+    }
   };
 
   const handleToggleMode = (targetDark: boolean) => {
@@ -78,7 +104,8 @@ export function ThemeSettingsSection({ onNotify }: ThemeSettingsSectionProps = {
   }
 
   const selectedPreset = ACCENT_COLORS.find((c) => c.id === activeAccent);
-  const currentAccentHex = selectedPreset ? selectedPreset.hex : (activeAccent.startsWith('#') ? activeAccent : '#dc2626');
+  const currentAccentHex = selectedPreset ? selectedPreset.hex : (normalizeHexColor(activeAccent) || '#dc2626');
+  const pickerHex = normalizeHexColor(customHex) || currentAccentHex;
 
   return (
     <section className="space-y-6 rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xs text-card-foreground">
@@ -182,35 +209,62 @@ export function ThemeSettingsSection({ onNotify }: ThemeSettingsSectionProps = {
 
         {/* Custom Color Input */}
         <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-foreground">Custom Color:</span>
-            <input
-              type="color"
-              value={customHex}
-              onChange={(e) => {
-                setCustomHex(e.target.value);
-                handleSelectAccent(e.target.value);
-              }}
-              className="h-8 w-10 cursor-pointer rounded-lg border border-border bg-card p-0.5"
-              title="Pick any custom hex color"
-            />
-            <input
-              type="text"
-              value={customHex}
-              maxLength={7}
-              onChange={(e) => {
-                const val = e.target.value;
-                setCustomHex(val);
-                if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
-                  handleSelectAccent(val);
-                }
-              }}
-              placeholder="#dc2626"
-              className="h-8 w-24 rounded-lg border border-border bg-card px-2.5 font-mono text-xs font-bold text-foreground uppercase outline-none focus:border-primary"
-            />
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-foreground">Custom Color:</span>
+              <input
+                type="color"
+                value={pickerHex}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomHex(val);
+                  handleSelectAccent(val, true);
+                  if (colorInputTimerRef.current) clearTimeout(colorInputTimerRef.current);
+                  colorInputTimerRef.current = setTimeout(() => {
+                    onNotify?.(`Custom accent color ${val} applied`);
+                  }, 450);
+                }}
+                className="h-8 w-10 cursor-pointer rounded-lg border border-border bg-card p-0.5"
+                title="Pick any custom hex color"
+              />
+              <input
+                type="text"
+                value={customHex}
+                maxLength={7}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomHex(val);
+                  const normalized = normalizeHexColor(val);
+                  if (normalized) {
+                    setHexError(null);
+                    setActiveAccent(normalized);
+                    setActiveAccentColor(normalized);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyCustomHexText(customHex, true);
+                  }
+                }}
+                placeholder="#dc2626 or #999"
+                aria-label="Custom hex color code"
+                className="h-8 w-28 rounded-lg border border-border bg-card px-2.5 font-mono text-xs font-bold text-foreground uppercase outline-none focus:border-primary"
+              />
+              <button
+                type="button"
+                onClick={() => applyCustomHexText(customHex, true)}
+                className="h-8 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground shadow-2xs hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                Apply
+              </button>
+            </div>
+            {hexError && (
+              <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">{hexError}</p>
+            )}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Changes apply instantly across all pages and persist automatically.
+            Supports 3 or 6 digit # hex codes; changes apply across all pages automatically.
           </p>
         </div>
       </div>
