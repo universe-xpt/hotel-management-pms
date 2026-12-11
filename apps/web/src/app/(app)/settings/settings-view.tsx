@@ -2635,9 +2635,16 @@ export function SettingsView({
                         defaultValue="pine_labs"
                         options={[
                           { value: 'pine_labs', label: 'Pine Labs Plutus' },
-                          { value: 'paytm', label: 'Paytm EDC POS' },
+                          { value: 'paytm_edc', label: 'Paytm Smart EDC / QR' },
+                          { value: 'razorpay_pos', label: 'Razorpay POS / Dynamic QR' },
+                          { value: 'phonepe_qr', label: 'PhonePe Business QR / Soundbox' },
+                          { value: 'bharatpe_qr', label: 'BharatPe QR / Swipe' },
+                          { value: 'cashfree_qr', label: 'Cashfree Dynamic QR' },
+                          { value: 'mswipe', label: 'Mswipe EDC' },
                           { value: 'innoviti', label: 'Innoviti uniPAY' },
-                          { value: 'generic', label: 'Standard Bank EDC' },
+                          { value: 'ingenico_lan', label: 'Ingenico Lane IP' },
+                          { value: 'static_qr_box', label: 'Standalone Counter QR Box' },
+                          { value: 'generic_ip', label: 'Standard Bank IP EDC' },
                         ]}
                         aria-label="POS provider"
                       />
@@ -2648,8 +2655,11 @@ export function SettingsView({
                         name="connectionType"
                         defaultValue="cloud_lan"
                         options={[
-                          { value: 'cloud_lan', label: 'Cloud LAN / Wi-Fi' },
-                          { value: 'usb_serial', label: 'USB Serial COM' },
+                          { value: 'cloud_lan', label: 'Cloud LAN / Wi-Fi Push' },
+                          { value: 'aggregator_qr', label: 'Payment Aggregator Dynamic QR' },
+                          { value: 'webhook_only', label: 'Standalone QR Box + Webhook' },
+                          { value: 'web_serial', label: 'USB Serial COM' },
+                          { value: 'standalone', label: 'Standalone Manual Slip' },
                         ]}
                         aria-label="Connection type"
                       />

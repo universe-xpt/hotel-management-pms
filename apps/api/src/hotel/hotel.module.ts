@@ -21,6 +21,9 @@ import { KeycardsController } from './keycards.controller';
 import { ExpensesController } from './expenses.controller';
 import { BanquetsController } from './banquets.controller';
 import { AccountingController } from './accounting.controller';
+import { GroupsBillingController } from './groups-billing.controller';
+import { PaymentEventsService } from './payment-events.service';
+import { PaymentWebhooksController } from './payment-webhooks.controller';
 
 @Module({
   imports: [EntitlementsModule],
@@ -44,8 +47,10 @@ import { AccountingController } from './accounting.controller';
     ExpensesController,
     BanquetsController,
     AccountingController,
+    GroupsBillingController,
+    PaymentWebhooksController,
   ],
-  providers: [CustomFieldsService, InvoiceSequenceService],
-  exports: [InvoiceSequenceService],
+  providers: [CustomFieldsService, InvoiceSequenceService, PaymentEventsService],
+  exports: [InvoiceSequenceService, PaymentEventsService],
 })
 export class HotelModule {}

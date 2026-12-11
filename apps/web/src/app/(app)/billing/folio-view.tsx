@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   btnCls,
@@ -12,7 +13,16 @@ import {
 } from '@/components/ui';
 import { FormSubmit } from '@/components/form-submit';
 import { formatStayDates, formatDateTime } from '@/lib/format';
-import { addFolioCharge, collectFolioPayment, issueInvoice } from './actions';
+import {
+  addFolioCharge,
+  claimReceiptToFolioAction,
+  collectFolioPayment,
+  collectSplitPaymentAction,
+  dismissUnclaimedReceiptAction,
+  issueInvoice,
+  simulateUnclaimedReceiptAction,
+  type SplitTenderInput,
+} from './actions';
 import { StayManageModal } from '../reservations/stay-manage-modal';
 import { UpiQrCard } from './upi-qr-card';
 import { UpiSettingsModal } from './upi-settings-modal';
@@ -38,14 +48,33 @@ export interface FolioData {
     ipAddress?: string;
     port?: number;
     isDefault?: boolean;
+    liveMode?: boolean;
     status: string;
   }[];
+  unclaimedReceipts?: {
+    id: string;
+    provider: string;
+    terminalIdCode?: string | null;
+    method: string;
+    amount: number;
+    utrOrRrn?: string | null;
+    payerVpa?: string | null;
+    payerName?: string | null;
+    receivedAt: string;
+  }[];
+  webhookConfig?: {
+    tenantId: string;
+    propertyId: string;
+    webhookKey: string | null;
+  };
   reservation: {
     id: string;
     status: string;
     totalAmount: number;
     checkIn: string;
     checkOut: string;
+    billingGroupId?: string | null;
+    billingGroupName?: string | null;
     roomNumber: string;
     guestName: string;
     guestPhone: string | null;
@@ -85,6 +114,9 @@ export interface FolioData {
       panNumber?: string;
       notes?: string;
       payerName?: string;
+      payerPhone?: string;
+      paymentBatchId?: string;
+      gatewayProvider?: string;
       corporateCompanyName?: string;
       createdAt: string;
       posTerminalId?: string;
@@ -131,7 +163,17 @@ export function FolioView({
   const { reservation, folio } = folioData;
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paymentAmount, setPaymentAmount] = useState(folio.balanceDue > 0 ? folio.balanceDue : 0);
+  const [payerName, setPayerName] = useState('');
   const [allowExtraDeposit, setAllowExtraDeposit] = useState(false);
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitTenders, setSplitTenders] = useState<SplitTenderInput[]>([
+    { method: 'qr_box', amount: Math.round((folio.balanceDue / 2) * 100) / 100 || 0, payerName: '', reference: '' },
+    { method: 'cash', amount: Math.max(0, Math.round((folio.balanceDue - Math.round((folio.balanceDue / 2) * 100) / 100) * 100) / 100), payerName: '', reference: '' },
+  ]);
+  const [splitSaving, setSplitSaving] = useState(false);
+  const [splitError, setSplitError] = useState<string | null>(null);
+  const [unclaimedReceipts, setUnclaimedReceipts] = useState(folioData.unclaimedReceipts ?? []);
+  const [receiptActionBusy, setReceiptActionBusy] = useState(false);
   const [reference, setReference] = useState('');
   const [invoiceType, setInvoiceType] = useState('B2C');
   const [selectedInvoiceForWhatsApp, setSelectedInvoiceForWhatsApp] = useState<any | null>(null);
@@ -144,6 +186,12 @@ export function FolioView({
   const [showManageStay, setShowManageStay] = useState(false);
   const [manageStayTab, setManageStayTab] = useState<'stay' | 'guest' | 'room'>('stay');
 
+  useEffect(() => {
+    setPaymentAmount(folio.balanceDue > 0 ? folio.balanceDue : 0);
+    setAllowExtraDeposit(false);
+    setUnclaimedReceipts(folioData.unclaimedReceipts ?? []);
+  }, [folio.balanceDue, folioData.unclaimedReceipts]);
+
   const isSettled = folio.balanceDue <= 0.01;
   const primaryInvoice = folio.invoices.find((inv) => inv.invoiceType === 'B2C' || inv.invoiceType === 'B2B');
   const hasIssuedInvoice = Boolean(primaryInvoice);
@@ -153,6 +201,55 @@ export function FolioView({
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+
+  async function handleClaimUnclaimed(receiptId: string) {
+    setReceiptActionBusy(true);
+    setSplitError(null);
+    const res = await claimReceiptToFolioAction(receiptId, folio.id, payerName.trim() || undefined);
+    setReceiptActionBusy(false);
+    if (!res.ok) {
+      setSplitError(res.error);
+      return;
+    }
+    setUnclaimedReceipts((prev) => prev.filter((r) => r.id !== receiptId));
+    router.refresh();
+  }
+
+  async function handleDismissUnclaimed(receiptId: string) {
+    await dismissUnclaimedReceiptAction(receiptId);
+    setUnclaimedReceipts((prev) => prev.filter((r) => r.id !== receiptId));
+  }
+
+  async function handleSimulateQrDrop() {
+    const sample = folio.balanceDue > 2000 ? Math.min(3000, Math.round(folio.balanceDue / 2)) : Math.max(500, folio.balanceDue);
+    const res = await simulateUnclaimedReceiptAction(sample, 'paytm_edc', payerName.trim() || reservation.guestName);
+    if (res.ok && res.receipt) {
+      setUnclaimedReceipts((prev) => [res.receipt, ...prev]);
+    }
+  }
+
+  async function handleSubmitSplit() {
+    const valid = splitTenders.filter((t) => Number(t.amount) > 0);
+    if (valid.length === 0) {
+      setSplitError('Enter at least one positive tender amount.');
+      return;
+    }
+    setSplitError(null);
+    setSplitSaving(true);
+    const res = await collectSplitPaymentAction(folio.id, valid);
+    setSplitSaving(false);
+    if (!res.ok) {
+      setSplitError(res.error);
+      return;
+    }
+    setSplitMode(false);
+    setAllowExtraDeposit(false);
+    router.refresh();
+  }
+
+  const webhookEndpointUrl = folioData.webhookConfig?.webhookKey
+    ? `${typeof window !== 'undefined' ? window.location.origin : ''}/api/public/payments/webhook/${folioData.webhookConfig.tenantId}/${folioData.webhookConfig.propertyId}/${folioData.webhookConfig.webhookKey}/razorpay_pos`
+    : null;
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -168,6 +265,14 @@ export function FolioView({
               <span className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground">
                 Folio #{folio.id.slice(0, 8).toUpperCase()} · <span className="uppercase text-foreground">{folio.status}</span>
               </span>
+              {reservation.billingGroupId && reservation.billingGroupName && (
+                <Link
+                  href={`/billing?mode=group&groupId=${reservation.billingGroupId}`}
+                  className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary hover:bg-primary/20 transition-colors"
+                >
+                  💍 Group: {reservation.billingGroupName} →
+                </Link>
+              )}
             </div>
             <h2 className="mt-2 font-display text-xl sm:text-3xl font-black text-foreground truncate">{reservation.guestName}</h2>
             <p className="mt-1 text-xs sm:text-sm font-medium text-muted-foreground">
@@ -655,161 +760,386 @@ export function FolioView({
                 </div>
               ) : (
                 <>
-                  <div>
-                    <label className="block text-xs font-semibold text-foreground mb-1.5">Payment Method</label>
-                    <CustomDropdown
-                      name="method"
-                      value={paymentMethod}
-                      onChange={(val) => setPaymentMethod(val)}
-                      options={[
-                        { value: 'cash', label: 'Cash (INR)' },
-                        { value: 'upi', label: 'UPI Dynamic QR / VPA' },
-                        { value: 'pos_machine', label: 'POS Machine (EDC Terminal - Card/UPI)' },
-                        { value: 'card', label: 'Credit / Debit Card (Manual)' },
-                        { value: 'bank_transfer', label: 'NEFT / RTGS Bank Transfer' },
-                        { value: 'corporate_ledger', label: 'Corporate Direct Billing (City Ledger)' },
-                      ]}
-                      aria-label="Payment Method"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <label className="text-xs font-semibold text-foreground">Amount (₹)</label>
-                      {allowExtraDeposit && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAllowExtraDeposit(false);
-                            setPaymentAmount(0);
-                          }}
-                          className="text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-                        >
-                          Cancel Extra Deposit
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      name="amount"
-                      type="number"
-                      step="0.01"
-                      min="1"
-                      value={paymentAmount}
-                      onChange={(e) => setPaymentAmount(parseFloat(e.target.value) || 0)}
-                      required
-                      className={inputCls}
-                    />
-                  </div>
-
-                  {folio.balanceDue > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-muted-foreground font-semibold mr-0.5">Quick Fill:</span>
+                  {/* Incoming Standalone QR / Soundbox Webhook Receipts */}
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-foreground">
+                        🔊 Incoming QR Box / Machine Receipts ({unclaimedReceipts.length})
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setPaymentAmount(folio.balanceDue)}
-                        className="rounded-lg border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 cursor-pointer"
+                        onClick={() => void handleSimulateQrDrop()}
+                        className="rounded-lg border border-border bg-card px-2 py-1 text-[10px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                        title="Test a payment arriving on a standalone Counter QR Box"
                       >
-                        Full ({money(folio.balanceDue, currency)})
+                        + Test QR Drop
                       </button>
-                      {folio.balanceDue > 1000 && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setPaymentAmount(Math.round(folio.balanceDue / 2))}
-                            className="rounded-lg border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 cursor-pointer"
-                          >
-                            50% ({money(Math.round(folio.balanceDue / 2), currency)})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPaymentAmount(Math.min(49999, folio.balanceDue))}
-                            className="rounded-lg border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 cursor-pointer"
-                          >
-                            Max Non-PAN Cash (₹49,999)
-                          </button>
-                        </>
-                      )}
+                    </div>
+                    {unclaimedReceipts.length === 0 ? (
+                      <p className="text-[11px] text-muted-foreground">
+                        Payments made on standalone QR boxes appear here for 1-click apply to this room.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                        {unclaimedReceipts.map((rec) => (
+                          <div key={rec.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2 text-[11px]">
+                            <div className="min-w-0">
+                              <p className="font-bold text-foreground">
+                                {money(rec.amount, currency)} · <span className="uppercase">{rec.provider}</span>
+                              </p>
+                              <p className="text-[10px] text-muted-foreground truncate">
+                                {rec.payerName || 'Guest'} · UTR {rec.utrOrRrn || '—'}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={receiptActionBusy}
+                                onClick={() => void handleClaimUnclaimed(rec.id)}
+                                className="rounded-md bg-primary px-2 py-1 text-[10px] font-bold text-primary-foreground cursor-pointer"
+                              >
+                                Apply
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDismissUnclaimed(rec.id)}
+                                className="rounded-md border border-border px-1.5 py-1 text-[10px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                                title="Ignore receipt"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Toggle: Single Tender vs Multi-Mode Split */}
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2 text-xs">
+                    <span className="font-bold text-foreground">
+                      {splitMode ? 'Multi-Mode / Multi-Payer Split' : 'Single Payment Tender'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSplitError(null);
+                        setSplitMode((v) => !v);
+                      }}
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-muted cursor-pointer"
+                    >
+                      {splitMode ? 'Switch to Single Mode' : 'Split QR + Cash / Card'}
+                    </button>
+                  </div>
+
+                  {splitError && (
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                      {splitError}
                     </div>
                   )}
 
-                  {paymentMethod === 'pos_machine' && (
-                    <PosMachineCard
-                      amount={paymentAmount}
-                      currency={currency}
-                      folioId={folio.id}
-                      reservationId={reservation.id}
-                      terminals={folioData.posTerminals || []}
-                      onSetReference={(ref) => setReference(ref)}
-                      onOpenManageTerminals={() => setShowPosModal(true)}
-                    />
-                  )}
+                  {splitMode ? (
+                    <div className="space-y-2.5">
+                      {splitTenders.map((t, idx) => (
+                        <div key={idx} className="space-y-2 rounded-xl border border-border bg-muted/20 p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-foreground">Tender #{idx + 1}</span>
+                            {splitTenders.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setSplitTenders((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-[11px] font-bold text-rose-600 cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <CustomDropdown
+                              size="sm"
+                              value={t.method}
+                              onChange={(val) =>
+                                setSplitTenders((prev) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, method: val as any } : r)),
+                                )
+                              }
+                              options={[
+                                { value: 'qr_box', label: 'Counter QR / Soundbox' },
+                                { value: 'upi', label: 'Dynamic UPI QR' },
+                                { value: 'pos_machine', label: 'POS EDC Machine' },
+                                { value: 'cash', label: 'Cash (INR)' },
+                                { value: 'card', label: 'Card Slip' },
+                                { value: 'bank_transfer', label: 'NEFT / RTGS' },
+                              ]}
+                            />
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={t.amount}
+                              onChange={(e) =>
+                                setSplitTenders((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r,
+                                  ),
+                                )
+                              }
+                              placeholder="Amount ₹"
+                              className={inputCls}
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={t.payerName ?? ''}
+                              onChange={(e) =>
+                                setSplitTenders((prev) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, payerName: e.target.value } : r)),
+                                )
+                              }
+                              placeholder="Payer Name (Optional)"
+                              className={inputCls}
+                            />
+                            <input
+                              type="text"
+                              value={t.reference ?? ''}
+                              onChange={(e) =>
+                                setSplitTenders((prev) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, reference: e.target.value } : r)),
+                                )
+                              }
+                              placeholder={t.method === 'cash' && t.amount > 50000 ? 'PAN (enter below)' : 'UTR / Ref'}
+                              className={inputCls}
+                            />
+                          </div>
+                          {t.method === 'cash' && t.amount > 50000 && (
+                            <input
+                              type="text"
+                              maxLength={10}
+                              value={t.panNumber ?? ''}
+                              onChange={(e) =>
+                                setSplitTenders((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, panNumber: e.target.value.toUpperCase() } : r,
+                                  ),
+                                )
+                              }
+                              placeholder="PAN Number (Required > ₹50k) *"
+                              className={`${inputCls} uppercase font-mono`}
+                            />
+                          )}
+                        </div>
+                      ))}
 
-                  {paymentMethod === 'upi' && (
-                    <UpiQrCard
-                      amount={paymentAmount}
-                      currency={currency}
-                      hotelName={propertyUpi?.propertyName || folioData.property?.name || 'Hotel Operations'}
-                      roomNumber={reservation.roomNumber}
-                      guestName={reservation.guestName}
-                      folioId={folio.id}
-                      upiId={propertyUpi?.upiId ?? folioData.property?.upiId}
-                      upiMerchantName={propertyUpi?.upiMerchantName ?? folioData.property?.upiMerchantName}
-                      isOwner={userRole === 'owner'}
-                      onOpenUpiSettings={() => setShowUpiModal(true)}
-                      onSimulatePaid={(utr) => setReference(utr)}
-                    />
-                  )}
-
-                  {paymentMethod === 'cash' && (
-                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-900 dark:text-amber-200 space-y-1">
-                      <p className="font-bold">Statutory Cash Limits (India):</p>
-                      <p>• Max single cash receipt is ₹1,99,999 (Sec 269ST). ₹2L+ must use UPI/Card.</p>
-                      <p>• Cash &gt; ₹50,000 requires PAN card number (Rule 114B).</p>
-                      {paymentAmount >= 200000 && (
-                        <p className="mt-1 rounded-lg border border-rose-500/40 bg-rose-500/15 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-                          Section 269ST Block: Split ₹2L+ into Cash (&lt; ₹2L) and UPI/Card.
-                        </p>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const used = splitTenders.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+                          const left = Math.max(0, Math.round((folio.balanceDue - used) * 100) / 100);
+                          setSplitTenders((prev) => [...prev, { method: 'cash', amount: left, payerName: '', reference: '' }]);
+                        }}
+                        className={`${btnGhostCls} w-full min-h-[36px] text-xs`}
+                      >
+                        + Add Another Payment Mode / Payer
+                      </button>
                     </div>
-                  )}
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-foreground mb-1.5">Payment Method</label>
+                        <CustomDropdown
+                          name="method"
+                          value={paymentMethod}
+                          onChange={(val) => setPaymentMethod(val)}
+                          options={[
+                            { value: 'cash', label: 'Cash (INR)' },
+                            { value: 'qr_box', label: 'Counter QR Box / Soundbox' },
+                            { value: 'upi', label: 'UPI Dynamic QR / VPA' },
+                            { value: 'pos_machine', label: 'POS Machine (EDC Terminal - Card/UPI)' },
+                            { value: 'card', label: 'Credit / Debit Card (Manual)' },
+                            { value: 'bank_transfer', label: 'NEFT / RTGS Bank Transfer' },
+                            { value: 'corporate_ledger', label: 'Corporate Direct Billing (City Ledger)' },
+                          ]}
+                          aria-label="Payment Method"
+                        />
+                      </div>
 
-                  {paymentMethod === 'cash' && paymentAmount > 50000 && (
-                    <label className="block text-xs font-semibold text-rose-600 dark:text-rose-400">
-                      Guest PAN Card Number <span className="font-bold">*</span>
-                      <input
-                        name="panNumber"
-                        required
-                        maxLength={10}
-                        placeholder="e.g. ABCDE1234F"
-                        className={`${inputCls} mt-1.5 uppercase font-mono`}
-                      />
-                    </label>
-                  )}
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label className="text-xs font-semibold text-foreground">Amount (₹)</label>
+                          {allowExtraDeposit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAllowExtraDeposit(false);
+                                setPaymentAmount(0);
+                              }}
+                              className="text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                            >
+                              Cancel Extra Deposit
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          name="amount"
+                          type="number"
+                          step="0.01"
+                          min="1"
+                          value={paymentAmount}
+                          onChange={(e) => setPaymentAmount(parseFloat(e.target.value) || 0)}
+                          required
+                          className={inputCls}
+                        />
+                      </div>
 
-                  <label className="block text-xs font-semibold text-foreground">
-                    Reference / Transaction ID
-                    <input
-                      name="reference"
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                      placeholder="e.g. UPI Ref / Card Last 4 digits"
-                      className={`${inputCls} mt-1.5 font-mono text-xs`}
-                    />
-                  </label>
+                      {folio.balanceDue > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] text-muted-foreground font-semibold mr-0.5">Quick Fill:</span>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentAmount(folio.balanceDue)}
+                            className="rounded-lg border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 cursor-pointer"
+                          >
+                            Full ({money(folio.balanceDue, currency)})
+                          </button>
+                          {folio.balanceDue > 1000 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setPaymentAmount(Math.round(folio.balanceDue / 2))}
+                                className="rounded-lg border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 cursor-pointer"
+                              >
+                                50% ({money(Math.round(folio.balanceDue / 2), currency)})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPaymentAmount(Math.min(49999, folio.balanceDue))}
+                                className="rounded-lg border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 cursor-pointer"
+                              >
+                                Max Non-PAN Cash (₹49,999)
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {paymentMethod === 'pos_machine' && (
+                        <PosMachineCard
+                          amount={paymentAmount}
+                          currency={currency}
+                          folioId={folio.id}
+                          reservationId={reservation.id}
+                          terminals={folioData.posTerminals || []}
+                          onSetReference={(ref) => setReference(ref)}
+                          onOpenManageTerminals={() => setShowPosModal(true)}
+                        />
+                      )}
+
+                      {paymentMethod === 'upi' && (
+                        <UpiQrCard
+                          amount={paymentAmount}
+                          currency={currency}
+                          hotelName={propertyUpi?.propertyName || folioData.property?.name || 'Hotel Operations'}
+                          roomNumber={reservation.roomNumber}
+                          guestName={reservation.guestName}
+                          folioId={folio.id}
+                          upiId={propertyUpi?.upiId ?? folioData.property?.upiId}
+                          upiMerchantName={propertyUpi?.upiMerchantName ?? folioData.property?.upiMerchantName}
+                          isOwner={userRole === 'owner'}
+                          onOpenUpiSettings={() => setShowUpiModal(true)}
+                          onSimulatePaid={(utr) => setReference(utr)}
+                        />
+                      )}
+
+                      {paymentMethod === 'qr_box' && (
+                        <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs text-teal-900 dark:text-teal-200 space-y-1">
+                          <p className="font-bold">Counter QR Box / Soundbox Mode</p>
+                          <p>
+                            Ask guest to pay {money(paymentAmount, currency)} on your counter QR/Soundbox. Once confirmed, record it here — any remaining balance can immediately be collected via Cash or Card.
+                          </p>
+                        </div>
+                      )}
+
+                      {paymentMethod === 'cash' && (
+                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-900 dark:text-amber-200 space-y-1">
+                          <p className="font-bold">Statutory Cash Limits (India):</p>
+                          <p>• Max single cash receipt is ₹1,99,999 (Sec 269ST). ₹2L+ must use UPI/Card.</p>
+                          <p>• Cash &gt; ₹50,000 requires PAN card number (Rule 114B).</p>
+                          {paymentAmount >= 200000 && (
+                            <p className="mt-1 rounded-lg border border-rose-500/40 bg-rose-500/15 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
+                              Section 269ST Block: Split ₹2L+ into Cash (&lt; ₹2L) and UPI/Card.
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {paymentMethod === 'cash' && paymentAmount > 50000 && (
+                        <label className="block text-xs font-semibold text-rose-600 dark:text-rose-400">
+                          Guest PAN Card Number <span className="font-bold">*</span>
+                          <input
+                            name="panNumber"
+                            required
+                            maxLength={10}
+                            placeholder="e.g. ABCDE1234F"
+                            className={`${inputCls} mt-1.5 uppercase font-mono`}
+                          />
+                        </label>
+                      )}
+
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-foreground">
+                          Paid By (If not guest)
+                          <input
+                            name="payerName"
+                            value={payerName}
+                            onChange={(e) => setPayerName(e.target.value)}
+                            placeholder="e.g. Father / Host"
+                            className={`${inputCls} mt-1.5 text-xs`}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-foreground">
+                          UTR / Reference ID
+                          <input
+                            name="reference"
+                            value={reference}
+                            onChange={(e) => setReference(e.target.value)}
+                            placeholder="Optional if Cash / Box"
+                            className={`${inputCls} mt-1.5 font-mono text-xs`}
+                          />
+                        </label>
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </div>
 
             {(!isSettled || allowExtraDeposit) && (
-              <FormSubmit
-                disabled={(paymentMethod === 'cash' && paymentAmount >= 200000) || paymentAmount <= 0}
-                className={`${btnCls} w-full`}
-                pendingLabel="Recording payment…"
-              >
-                {paymentMethod === 'cash' && paymentAmount >= 200000
-                  ? 'Blocked by Sec 269ST (₹2L+ Cash)'
-                  : `Collect ${money(paymentAmount, currency)}`}
-              </FormSubmit>
+              splitMode ? (
+                <button
+                  type="button"
+                  disabled={splitSaving || splitTenders.reduce((s, r) => s + (Number(r.amount) || 0), 0) <= 0}
+                  onClick={() => void handleSubmitSplit()}
+                  className={`${btnCls} w-full`}
+                >
+                  {splitSaving
+                    ? 'Collecting Split Payment…'
+                    : `Collect Split ${money(
+                        splitTenders.reduce((s, r) => s + (Number(r.amount) || 0), 0),
+                        currency,
+                      )}`}
+                </button>
+              ) : (
+                <FormSubmit
+                  disabled={(paymentMethod === 'cash' && paymentAmount >= 200000) || paymentAmount <= 0}
+                  className={`${btnCls} w-full`}
+                  pendingLabel="Recording payment…"
+                >
+                  {paymentMethod === 'cash' && paymentAmount >= 200000
+                    ? 'Blocked by Sec 269ST (₹2L+ Cash)'
+                    : `Collect ${money(paymentAmount, currency)}`}
+                </FormSubmit>
+              )
             )}
           </form>
 
@@ -952,6 +1282,11 @@ export function FolioView({
                       {p.cardBrand && (
                         <span className="font-bold text-[11px] text-foreground">
                           {p.cardBrand} {p.cardLastFour ? `(**** ${p.cardLastFour})` : ''}
+                        </span>
+                      )}
+                      {p.payerName && (
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                          Paid by: {p.payerName}
                         </span>
                       )}
                     </div>
@@ -1100,6 +1435,7 @@ export function FolioView({
           terminals={folioData.posTerminals || []}
           isOwnerOrManager={userRole === 'owner' || userRole === 'manager'}
           reservationId={reservation.id}
+          webhookUrl={webhookEndpointUrl}
           onClose={() => setShowPosModal(false)}
         />
       )}

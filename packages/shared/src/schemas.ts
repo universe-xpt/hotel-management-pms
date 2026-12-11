@@ -255,14 +255,29 @@ export const postFolioChargeSchema = z.object({
 export const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 export const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
+export const PAYMENT_METHODS = [
+  'cash',
+  'card',
+  'upi',
+  'qr_box',
+  'bank_transfer',
+  'corporate_ledger',
+  'pos_machine',
+  'other',
+] as const;
+
 export const collectFolioPaymentSchema = z.object({
-  method: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'corporate_ledger', 'pos_machine', 'other']),
+  method: z.enum(PAYMENT_METHODS),
   amount: z.coerce.number().finite('Amount must be a valid number').min(0.01).max(100_000_000),
   reference: z.string().trim().max(100).optional(),
   payerGuestId: z.string().uuid().optional(),
+  payerName: z.string().trim().max(120).optional(),
+  payerPhone: z.string().trim().max(30).optional(),
   corporateAccountId: z.string().uuid().optional(),
   panNumber: z.string().trim().toUpperCase().optional().transform((v) => v || undefined),
   notes: z.string().trim().max(300).optional(),
+  gatewayProvider: z.string().trim().max(40).optional(),
+  paymentIntentId: z.string().uuid().optional(),
   // POS Hardware Machine Fields
   posTerminalId: z.string().uuid().optional(),
   cardBrand: z.string().trim().max(40).optional(),
@@ -295,6 +310,37 @@ export const collectFolioPaymentSchema = z.object({
     });
   }
 });
+
+export const collectSplitPaymentSchema = z.object({
+  tenders: z.array(collectFolioPaymentSchema).min(1, 'Add at least one payment tender').max(20),
+});
+export type CollectSplitPaymentInput = z.infer<typeof collectSplitPaymentSchema>;
+
+export const createBillingGroupSchema = z.object({
+  name: z.string().trim().min(2, 'Group / Event name is required').max(120),
+  groupType: z.enum(['wedding', 'event', 'corporate', 'family', 'group']).default('wedding'),
+  hostName: z.string().trim().min(2, 'Primary host / payer name is required').max(120),
+  hostPhone: z.string().trim().max(30).optional(),
+  hostEmail: z.string().trim().email().max(200).optional().or(z.literal('').transform(() => undefined)),
+  hostGstin: z.string().trim().max(15).optional(),
+  companyName: z.string().trim().max(120).optional(),
+  billingScope: z.enum(['all', 'room_only']).default('all'),
+  notes: z.string().trim().max(500).optional(),
+  reservationIds: z.array(z.string().uuid()).max(100).optional().default([]),
+});
+export type CreateBillingGroupInput = z.infer<typeof createBillingGroupSchema>;
+
+export const linkGroupReservationsSchema = z.object({
+  reservationIds: z.array(z.string().uuid()).min(1, 'Select at least one reservation').max(100),
+});
+export type LinkGroupReservationsInput = z.infer<typeof linkGroupReservationsSchema>;
+
+export const collectGroupPaymentSchema = z.object({
+  tenders: z.array(collectFolioPaymentSchema).min(1, 'Add at least one payment').max(20),
+  reservationIds: z.array(z.string().uuid()).optional(),
+  allocationStrategy: z.enum(['sequential', 'proportional']).default('sequential'),
+});
+export type CollectGroupPaymentInput = z.infer<typeof collectGroupPaymentSchema>;
 
 export const issueTaxInvoiceSchema = z.object({
   invoiceType: z.enum(['B2C', 'B2B', 'CREDIT_NOTE', 'DEBIT_NOTE']).default('B2C'),
@@ -479,14 +525,27 @@ export const posProviderEnum = z.enum([
   'pine_labs',
   'paytm_edc',
   'razorpay_pos',
+  'phonepe_qr',
+  'bharatpe_qr',
+  'cashfree_qr',
+  'mswipe',
   'innoviti',
   'ingenico_lan',
+  'stripe_terminal',
+  'static_qr_box',
   'generic_serial',
   'generic_ip',
 ]);
 export type PosProvider = z.infer<typeof posProviderEnum>;
 
-export const posConnectionTypeEnum = z.enum(['cloud_lan', 'local_ip', 'web_serial', 'standalone']);
+export const posConnectionTypeEnum = z.enum([
+  'cloud_lan',
+  'local_ip',
+  'web_serial',
+  'aggregator_qr',
+  'webhook_only',
+  'standalone',
+]);
 export type PosConnectionType = z.infer<typeof posConnectionTypeEnum>;
 
 export const createPosTerminalSchema = z.object({
@@ -499,6 +558,9 @@ export const createPosTerminalSchema = z.object({
   port: z.coerce.number().int().min(1).max(65535).default(8080),
   serialBaudRate: z.coerce.number().int().default(115200),
   isDefault: z.boolean().default(false),
+  liveMode: z.boolean().default(false),
+  apiKey: z.string().trim().max(250).optional(),
+  webhookSecret: z.string().trim().max(250).optional(),
   metadata: z.record(z.any()).optional(),
 });
 export type CreatePosTerminalInput = z.infer<typeof createPosTerminalSchema>;

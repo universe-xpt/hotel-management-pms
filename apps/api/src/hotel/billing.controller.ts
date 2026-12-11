@@ -12,10 +12,11 @@ import {
   Sse,
   MessageEvent,
 } from '@nestjs/common';
-import { Observable, Subject, interval, merge } from 'rxjs';
+import { Observable, interval, merge } from 'rxjs';
 import { map, filter } from 'rxjs/operators';
 import {
   CollectFolioPaymentInput,
+  CollectSplitPaymentInput,
   CreateCorporateAccountInput,
   FEATURES,
   IssueTaxInvoiceInput,
@@ -23,6 +24,7 @@ import {
   PostFolioChargeInput,
   UpdateUpiSettingsInput,
   collectFolioPaymentSchema,
+  collectSplitPaymentSchema,
   createCorporateAccountSchema,
   issueTaxInvoiceSchema,
   postFolioChargeSchema,
@@ -36,22 +38,9 @@ import { DbService } from '../db/db.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { RequireFeature } from '../entitlements/require-feature';
 import { calculateGstTax, validateGstin } from './tax-calculator';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { InvoiceSequenceService } from './invoice-sequence.service';
-
-interface PaymentEvent {
-  tenantId: string;
-  propertyId: string;
-  folioId: string;
-  paymentId: string;
-  amount: number;
-  method: string;
-  reference?: string;
-  balanceDue: number;
-  timestamp: string;
-}
-
-const paymentEvents$ = new Subject<PaymentEvent>();
+import { PaymentEventsService } from './payment-events.service';
 
 @Controller('hotel')
 @RequireFeature(FEATURES.HOTEL_BILLING)
@@ -61,6 +50,7 @@ export class BillingController {
     private readonly audit: AuditService,
     private readonly entitlements: EntitlementsService,
     private readonly invoiceSequence: InvoiceSequenceService,
+    private readonly paymentEvents: PaymentEventsService,
   ) {}
 
   @Get('folios/reservation/:reservationId')
@@ -73,11 +63,13 @@ export class BillingController {
       const reservation = (
         await c.query(
           `SELECT r.id, r.status, r.total_amount AS "totalAmount", r.check_in AS "checkIn", r.check_out AS "checkOut",
+                  r.billing_group_id AS "billingGroupId", bg.name AS "billingGroupName",
                   ro.number AS "roomNumber", p.full_name AS "guestName", p.phone AS "guestPhone", p.email AS "guestEmail"
            FROM reservations r
            JOIN rooms ro ON ro.id = r.room_id
            JOIN guests g ON g.id = r.guest_id
            JOIN parties p ON p.id = g.party_id
+           LEFT JOIN billing_groups bg ON bg.id = r.billing_group_id
            WHERE r.id = $1`,
           [reservationId],
         )
@@ -122,7 +114,11 @@ export class BillingController {
                   fp.notes, fp.card_brand AS "cardBrand", fp.card_last_four AS "cardLastFour",
                   fp.bank_rrn AS "bankRrn", fp.auth_code AS "authCode", fp.pos_slip_data AS "posSlipData",
                   fp.created_at AS "createdAt",
-                  p.full_name AS "payerName", ca.company_name AS "corporateCompanyName",
+                  coalesce(fp.payer_name, p.full_name) AS "payerName",
+                  fp.payer_phone AS "payerPhone",
+                  fp.payment_batch_id AS "paymentBatchId",
+                  fp.gateway_provider AS "gatewayProvider",
+                  ca.company_name AS "corporateCompanyName",
                   pt.name AS "posTerminalName", pt.terminal_id AS "posTerminalIdCode"
            FROM folio_payments fp
            LEFT JOIN guests g ON g.id = fp.payer_guest_id
@@ -150,7 +146,8 @@ export class BillingController {
 
       const property = (
         await c.query(
-          `SELECT name, upi_id AS "upiId", upi_merchant_name AS "upiMerchantName"
+          `SELECT name, upi_id AS "upiId", upi_merchant_name AS "upiMerchantName",
+                  payment_webhook_key AS "paymentWebhookKey"
            FROM properties WHERE id = $1`,
           [user.propertyId],
         )
@@ -160,10 +157,23 @@ export class BillingController {
         await c.query(
           `SELECT id, name, terminal_id AS "terminalId", merchant_id AS "merchantId",
                   provider, connection_type AS "connectionType", ip_address AS "ipAddress",
-                  port, is_default AS "isDefault", status
+                  port, is_default AS "isDefault", live_mode AS "liveMode", status
            FROM pos_terminals
            WHERE is_active = true
            ORDER BY is_default DESC, created_at ASC`,
+        )
+      ).rows;
+
+      const unclaimedReceipts = (
+        await c.query(
+          `SELECT id, provider, terminal_id_code AS "terminalIdCode", method,
+                  amount::float8, utr_or_rrn AS "utrOrRrn", payer_vpa AS "payerVpa",
+                  payer_name AS "payerName", received_at AS "receivedAt"
+           FROM unmatched_payment_receipts
+           WHERE property_id = $1 AND status = 'unclaimed'
+           ORDER BY received_at DESC
+           LIMIT 20`,
+          [user.propertyId],
         )
       ).rows;
 
@@ -188,6 +198,12 @@ export class BillingController {
           upiMerchantName: property?.upiMerchantName ?? property?.name ?? 'Hotel',
         },
         posTerminals,
+        unclaimedReceipts,
+        webhookConfig: {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          webhookKey: property?.paymentWebhookKey ?? null,
+        },
       };
     });
   }
@@ -605,25 +621,32 @@ export class BillingController {
       const payment = (
         await c.query(
           `INSERT INTO folio_payments (
-             tenant_id, folio_id, amount, method, reference, payer_guest_id, corporate_account_id,
-             pan_number, notes, status, received_by,
+             tenant_id, property_id, folio_id, amount, method, reference, payer_guest_id,
+             payer_name, payer_phone, corporate_account_id,
+             pan_number, notes, status, received_by, gateway_provider, payment_intent_id,
              pos_terminal_id, card_brand, card_last_four, bank_rrn, auth_code, pos_slip_data
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'captured', $10, $11, $12, $13, $14, $15, $16)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'captured', $13, $14, $15, $16, $17, $18, $19, $20, $21)
            RETURNING id, amount::float8, method, reference, status, pan_number AS "panNumber",
-                     card_brand AS "cardBrand", card_last_four AS "cardLastFour", bank_rrn AS "bankRrn",
-                     auth_code AS "authCode", pos_slip_data AS "posSlipData", created_at AS "createdAt"`,
+                     payer_name AS "payerName", card_brand AS "cardBrand", card_last_four AS "cardLastFour",
+                     bank_rrn AS "bankRrn", auth_code AS "authCode", pos_slip_data AS "posSlipData",
+                     created_at AS "createdAt"`,
           [
             user.tenantId,
+            user.propertyId,
             folioId,
             b.amount,
             b.method,
             b.reference ?? b.bankRrn ?? null,
             b.payerGuestId ?? null,
+            b.payerName ?? null,
+            b.payerPhone ?? null,
             b.corporateAccountId ?? null,
             b.panNumber ?? null,
             b.notes ?? null,
             user.id,
+            b.gatewayProvider ?? null,
+            b.paymentIntentId ?? null,
             b.posTerminalId ?? null,
             b.cardBrand ?? null,
             b.cardLastFour ?? null,
@@ -659,7 +682,7 @@ export class BillingController {
       });
 
       const currentBalanceDue = Math.max(0, Math.round((total - paid) * 100) / 100);
-      paymentEvents$.next({
+      this.paymentEvents.emitPayment({
         tenantId: user.tenantId,
         propertyId: user.propertyId,
         folioId,
@@ -668,10 +691,143 @@ export class BillingController {
         method: payment.method,
         reference: payment.reference || undefined,
         balanceDue: currentBalanceDue,
+        payerName: payment.payerName || undefined,
         timestamp: new Date().toISOString(),
       });
 
       return payment;
+    });
+  }
+
+  @Post('folios/:folioId/split-payment')
+  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  async collectSplitPayment(
+    @CurrentUser() user: AuthUser,
+    @Param('folioId', ParseUUIDPipe) folioId: string,
+    @Body(new ZodPipe(collectSplitPaymentSchema)) b: CollectSplitPaymentInput,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const folio = (
+        await c.query(`SELECT id, reservation_id, total, status FROM reservation_folios WHERE id = $1 FOR UPDATE`, [
+          folioId,
+        ])
+      ).rows[0];
+      if (!folio) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Folio not found' });
+      if (folio.status === 'void') {
+        throw new BadRequestException({ code: 'FOLIO_VOID', message: 'Cannot record payment on a void folio' });
+      }
+
+      const paymentBatchId = randomUUID();
+      const recorded: any[] = [];
+
+      for (const tender of b.tenders) {
+        if (tender.method === 'cash') {
+          if (tender.amount >= 200_000) {
+            throw new BadRequestException({
+              code: 'CASH_LIMIT_EXCEEDED',
+              message: 'Under Section 269ST, single cash payments of ₹2,00,000 or more are prohibited.',
+            });
+          }
+          if (tender.amount > 50_000 && !tender.panNumber) {
+            throw new BadRequestException({
+              code: 'PAN_REQUIRED',
+              message: 'Under Rule 114B, cash payments over ₹50,000 require PAN card.',
+            });
+          }
+        }
+        if (tender.method === 'corporate_ledger') {
+          const ent = await this.entitlements.resolve(user.tenantId, user.propertyId);
+          if (!ent.features[FEATURES.HOTEL_CORPORATE_LEDGER]) {
+            throw new ForbiddenException({
+              code: 'FEATURE_NOT_IN_PLAN',
+              feature: FEATURES.HOTEL_CORPORATE_LEDGER,
+              message: 'Corporate City Ledger requires Enterprise edition.',
+            });
+          }
+          const corp = (
+            await c.query(`SELECT id, credit_limit, current_balance FROM corporate_accounts WHERE id = $1 FOR UPDATE`, [
+              tender.corporateAccountId,
+            ])
+          ).rows[0];
+          if (!corp) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Corporate account not found' });
+          if (corp.credit_limit > 0 && Number(corp.current_balance) + Number(tender.amount) > Number(corp.credit_limit)) {
+            throw new BadRequestException({ code: 'CREDIT_LIMIT_EXCEEDED', message: 'Corporate credit limit exceeded.' });
+          }
+          await c.query(`UPDATE corporate_accounts SET current_balance = current_balance + $2 WHERE id = $1`, [
+            tender.corporateAccountId,
+            tender.amount,
+          ]);
+        }
+
+        const p = (
+          await c.query(
+            `INSERT INTO folio_payments (
+               tenant_id, property_id, folio_id, amount, method, reference, payer_guest_id,
+               payer_name, payer_phone, corporate_account_id, pan_number, notes,
+               status, received_by, payment_batch_id, gateway_provider, pos_terminal_id
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'captured', $13, $14, $15, $16)
+             RETURNING id, amount::float8, method, reference, payer_name AS "payerName", created_at AS "createdAt"`,
+            [
+              user.tenantId,
+              user.propertyId,
+              folioId,
+              tender.amount,
+              tender.method,
+              tender.reference ?? tender.bankRrn ?? null,
+              tender.payerGuestId ?? null,
+              tender.payerName ?? null,
+              tender.payerPhone ?? null,
+              tender.corporateAccountId ?? null,
+              tender.panNumber ?? null,
+              tender.notes ?? `Split-tender settlement`,
+              user.id,
+              paymentBatchId,
+              tender.gatewayProvider ?? null,
+              tender.posTerminalId ?? null,
+            ],
+          )
+        ).rows[0];
+        recorded.push(p);
+      }
+
+      const paidResult = (
+        await c.query(`SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`, [
+          folioId,
+        ])
+      ).rows[0];
+      const paid = Number(paidResult.paid);
+      const total = Number(folio.total);
+      const nextStatus = paid >= total ? 'paid' : paid > 0 ? 'part_paid' : folio.status;
+      await c.query(`UPDATE reservation_folios SET status = $2, updated_at = now() WHERE id = $1`, [folioId, nextStatus]);
+
+      const balanceDue = Math.max(0, Math.round((total - paid) * 100) / 100);
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'folio.payment.split_collect',
+        entity: 'folio',
+        entityId: folioId,
+        meta: { paymentBatchId, tenderCount: recorded.length, balanceDue },
+      });
+
+      const last = recorded[recorded.length - 1];
+      if (last) {
+        this.paymentEvents.emitPayment({
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          folioId,
+          paymentId: last.id,
+          amount: Number(last.amount),
+          method: last.method,
+          reference: last.reference || undefined,
+          balanceDue,
+          payerName: last.payerName || undefined,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      return { success: true, paymentBatchId, payments: recorded, balanceDue };
     });
   }
 
@@ -681,7 +837,7 @@ export class BillingController {
     @CurrentUser() user: AuthUser,
     @Param('folioId', ParseUUIDPipe) folioId: string,
   ): Observable<MessageEvent> {
-    const events$ = paymentEvents$.pipe(
+    const events$ = this.paymentEvents.paymentEvents$.pipe(
       filter((e) => e.folioId === folioId && e.tenantId === user.tenantId),
       map((event) => ({ data: { type: 'PAYMENT_RECEIVED', ...event } } as MessageEvent)),
     );
@@ -787,7 +943,7 @@ export class BillingController {
 
       const balanceDue = Math.max(0, Math.round((total - newPaid) * 100) / 100);
 
-      paymentEvents$.next({
+      this.paymentEvents.emitPayment({
         tenantId: user.tenantId,
         propertyId: user.propertyId,
         folioId,
@@ -806,6 +962,155 @@ export class BillingController {
         isSettled: balanceDue <= 0,
         message: `Instant UPI payment of ₹${payAmount} captured via simulated NPCI webhook.`,
       };
+    });
+  }
+
+  @Get('payments/unclaimed')
+  @RequirePermission(PERMISSIONS.BILLING_READ)
+  async listUnclaimedReceipts(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) =>
+      (
+        await c.query(
+          `SELECT id, provider, terminal_id_code AS "terminalIdCode", method,
+                  amount::float8, utr_or_rrn AS "utrOrRrn", payer_vpa AS "payerVpa",
+                  payer_name AS "payerName", received_at AS "receivedAt"
+           FROM unmatched_payment_receipts
+           WHERE property_id = $1 AND status = 'unclaimed'
+           ORDER BY received_at DESC
+           LIMIT 30`,
+          [user.propertyId],
+        )
+      ).rows,
+    );
+  }
+
+  @Post('payments/simulate-unclaimed-receipt')
+  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  async simulateUnclaimedReceipt(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { amount?: number; provider?: string; payerName?: string },
+  ) {
+    const amount = Number(body?.amount) > 0 ? Math.round(Number(body.amount) * 100) / 100 : 3000;
+    const provider = body?.provider?.trim() || 'paytm_edc';
+    const utr = `QR/${Math.floor(100000000 + Math.random() * 900000000)}`;
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const receipt = (
+        await c.query(
+          `INSERT INTO unmatched_payment_receipts (
+             tenant_id, property_id, provider, method, amount, utr_or_rrn, payer_vpa, payer_name, status
+           )
+           VALUES ($1, $2, $3, 'qr_box', $4, $5, 'guest@okaxis', $6, 'unclaimed')
+           RETURNING id, provider, method, amount::float8, utr_or_rrn AS "utrOrRrn",
+                     payer_name AS "payerName", received_at AS "receivedAt"`,
+          [user.tenantId, user.propertyId, provider, amount, utr, body?.payerName?.trim() || 'Counter QR Customer'],
+        )
+      ).rows[0];
+      return receipt;
+    });
+  }
+
+  @Post('payments/unclaimed/:receiptId/claim-folio')
+  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  async claimReceiptToFolio(
+    @CurrentUser() user: AuthUser,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+    @Body() body: { folioId: string; payerName?: string },
+  ) {
+    if (!body?.folioId) throw new BadRequestException('folioId is required');
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const receipt = (
+        await c.query(
+          `SELECT id, provider, pos_terminal_id AS "posTerminalId", method, amount::float8,
+                  utr_or_rrn AS "utrOrRrn", payer_name AS "payerName", status
+           FROM unmatched_payment_receipts
+           WHERE id = $1 AND property_id = $2 FOR UPDATE`,
+          [receiptId, user.propertyId],
+        )
+      ).rows[0];
+      if (!receipt) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Incoming receipt not found' });
+      if (receipt.status !== 'unclaimed') {
+        throw new BadRequestException({ code: 'ALREADY_CLAIMED', message: 'Receipt has already been claimed or dismissed.' });
+      }
+
+      const folio = (
+        await c.query(`SELECT id, total::float8, status FROM reservation_folios WHERE id = $1 FOR UPDATE`, [body.folioId])
+      ).rows[0];
+      if (!folio) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Folio not found' });
+      if (folio.status === 'void') throw new BadRequestException({ code: 'FOLIO_VOID', message: 'Folio is void' });
+
+      const payment = (
+        await c.query(
+          `INSERT INTO folio_payments (
+             tenant_id, property_id, folio_id, amount, method, reference,
+             payer_name, status, received_by, pos_terminal_id, gateway_provider, notes
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'captured', $8, $9, $10, $11)
+           RETURNING id, amount::float8, method, reference, payer_name AS "payerName"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            folio.id,
+            receipt.amount,
+            receipt.method || 'qr_box',
+            receipt.utrOrRrn,
+            body.payerName?.trim() || receipt.payerName || null,
+            user.id,
+            receipt.posTerminalId ?? null,
+            receipt.provider,
+            `Applied from Counter QR / Machine Receipt (${receipt.provider})`,
+          ],
+        )
+      ).rows[0];
+
+      await c.query(
+        `UPDATE unmatched_payment_receipts
+         SET status = 'claimed', claimed_folio_id = $2, claimed_by = $3, claimed_at = now()
+         WHERE id = $1`,
+        [receiptId, folio.id, user.id],
+      );
+
+      const paidRow = (
+        await c.query(`SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`, [
+          folio.id,
+        ])
+      ).rows[0];
+      const paid = Number(paidRow.paid);
+      const nextStatus = paid >= folio.total ? 'paid' : paid > 0 ? 'part_paid' : folio.status;
+      await c.query(`UPDATE reservation_folios SET status = $2, updated_at = now() WHERE id = $1`, [
+        folio.id,
+        nextStatus,
+      ]);
+
+      const balanceDue = Math.max(0, Math.round((folio.total - paid) * 100) / 100);
+      this.paymentEvents.emitPayment({
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        folioId: folio.id,
+        paymentId: payment.id,
+        amount: Number(payment.amount),
+        method: payment.method,
+        reference: payment.reference || undefined,
+        balanceDue,
+        payerName: payment.payerName || undefined,
+        timestamp: new Date().toISOString(),
+      });
+
+      return { success: true, payment, balanceDue };
+    });
+  }
+
+  @Post('payments/unclaimed/:receiptId/dismiss')
+  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  async dismissUnclaimedReceipt(
+    @CurrentUser() user: AuthUser,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      await c.query(
+        `UPDATE unmatched_payment_receipts SET status = 'dismissed' WHERE id = $1 AND property_id = $2`,
+        [receiptId, user.propertyId],
+      );
+      return { success: true };
     });
   }
 

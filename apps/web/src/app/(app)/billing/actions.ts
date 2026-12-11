@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 export async function addFolioCharge(formData: FormData) {
   const folioId = String(formData.get('folioId') ?? '');
@@ -34,6 +34,8 @@ export async function collectFolioPayment(formData: FormData) {
   const method = String(formData.get('method') ?? 'cash');
   const amount = parseFloat(String(formData.get('amount') ?? '0')) || 0;
   const reference = String(formData.get('reference') ?? '').trim() || undefined;
+  const payerName = String(formData.get('payerName') ?? '').trim() || undefined;
+  const payerPhone = String(formData.get('payerPhone') ?? '').trim() || undefined;
   const panNumber = String(formData.get('panNumber') ?? '').trim() || undefined;
   const corporateAccountId = String(formData.get('corporateAccountId') ?? '').trim() || undefined;
 
@@ -58,6 +60,8 @@ export async function collectFolioPayment(formData: FormData) {
         method,
         amount,
         reference,
+        payerName,
+        payerPhone,
         panNumber,
         corporateAccountId,
         posTerminalId,
@@ -178,6 +182,9 @@ export async function createPosTerminalAction(formData: FormData) {
   const ipAddress = String(formData.get('ipAddress') ?? '').trim() || undefined;
   const port = parseInt(String(formData.get('port') ?? '8080'), 10) || 8080;
   const isDefault = formData.get('isDefault') === 'on';
+  const liveMode = formData.get('liveMode') === 'on';
+  const apiKey = String(formData.get('apiKey') ?? '').trim() || undefined;
+  const webhookSecret = String(formData.get('webhookSecret') ?? '').trim() || undefined;
   const reservationId = String(formData.get('reservationId') ?? '');
   const back = String(formData.get('back') ?? '');
 
@@ -195,6 +202,9 @@ export async function createPosTerminalAction(formData: FormData) {
         ipAddress,
         port,
         isDefault,
+        liveMode,
+        apiKey,
+        webhookSecret,
       }),
     });
     revalidatePath('/billing');
@@ -213,6 +223,195 @@ export async function getPosTerminalsAction() {
     return res.terminals || [];
   } catch {
     return [];
+  }
+}
+
+// --- Split-Tender, Standalone QR Claim & Group Billing Server Actions ---
+
+export interface SplitTenderInput {
+  method: 'cash' | 'card' | 'upi' | 'qr_box' | 'bank_transfer' | 'corporate_ledger' | 'pos_machine' | 'other';
+  amount: number;
+  payerName?: string;
+  payerPhone?: string;
+  reference?: string;
+  panNumber?: string;
+  notes?: string;
+  posTerminalId?: string;
+  gatewayProvider?: string;
+}
+
+export async function collectSplitPaymentAction(
+  folioId: string,
+  tenders: SplitTenderInput[],
+): Promise<{ ok: true; balanceDue: number } | { ok: false; error: string }> {
+  try {
+    const res = await api<{ balanceDue: number }>(`/hotel/folios/${folioId}/split-payment`, {
+      method: 'POST',
+      body: JSON.stringify({ tenders }),
+    });
+    revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    return { ok: true, balanceDue: res.balanceDue };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function claimReceiptToFolioAction(
+  receiptId: string,
+  folioId: string,
+  payerName?: string,
+): Promise<{ ok: true; balanceDue: number } | { ok: false; error: string }> {
+  try {
+    const res = await api<{ balanceDue: number }>(`/hotel/payments/unclaimed/${receiptId}/claim-folio`, {
+      method: 'POST',
+      body: JSON.stringify({ folioId, payerName }),
+    });
+    revalidatePath('/billing');
+    return { ok: true, balanceDue: res.balanceDue };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function dismissUnclaimedReceiptAction(
+  receiptId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await api(`/hotel/payments/unclaimed/${receiptId}/dismiss`, { method: 'POST' });
+    revalidatePath('/billing');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function simulateUnclaimedReceiptAction(
+  amount: number,
+  provider = 'paytm_edc',
+  payerName?: string,
+): Promise<{ ok: true; receipt: any } | { ok: false; error: string }> {
+  try {
+    const receipt = await api('/hotel/payments/simulate-unclaimed-receipt', {
+      method: 'POST',
+      body: JSON.stringify({ amount, provider, payerName }),
+    });
+    revalidatePath('/billing');
+    return { ok: true, receipt };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function fetchBillingGroupsAction() {
+  try {
+    const groups = await api<any[]>('/hotel/billing-groups');
+    return { ok: true as const, groups };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e), groups: [] };
+  }
+}
+
+export async function fetchBillingGroupDetailAction(groupId: string) {
+  try {
+    const detail = await api<any>(`/hotel/billing-groups/${groupId}`);
+    return { ok: true as const, detail };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
+export async function createBillingGroupAction(payload: {
+  name: string;
+  groupType: 'wedding' | 'event' | 'corporate' | 'family' | 'group';
+  hostName: string;
+  hostPhone?: string;
+  hostEmail?: string;
+  hostGstin?: string;
+  companyName?: string;
+  billingScope: 'all' | 'room_only';
+  notes?: string;
+  reservationIds: string[];
+}): Promise<{ ok: true; group: any } | { ok: false; error: string }> {
+  try {
+    const group = await api('/hotel/billing-groups', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    revalidatePath('/billing');
+    return { ok: true, group };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function linkGroupReservationsAction(
+  groupId: string,
+  reservationIds: string[],
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await api(`/hotel/billing-groups/${groupId}/link-reservations`, {
+      method: 'POST',
+      body: JSON.stringify({ reservationIds }),
+    });
+    revalidatePath('/billing');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function unlinkGroupReservationAction(
+  groupId: string,
+  reservationId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await api(`/hotel/billing-groups/${groupId}/unlink-reservation/${reservationId}`, {
+      method: 'POST',
+    });
+    revalidatePath('/billing');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function settleGroupBillingAction(
+  groupId: string,
+  tenders: SplitTenderInput[],
+  reservationIds?: string[],
+): Promise<{ ok: true; groupRemainingBalance: number; paymentsCount: number } | { ok: false; error: string }> {
+  try {
+    const res = await api<{ groupRemainingBalance: number; payments: any[] }>(
+      `/hotel/billing-groups/${groupId}/settle`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ tenders, reservationIds, allocationStrategy: 'sequential' }),
+      },
+    );
+    revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    return { ok: true, groupRemainingBalance: res.groupRemainingBalance, paymentsCount: res.payments.length };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function claimReceiptToGroupAction(
+  groupId: string,
+  receiptId: string,
+): Promise<{ ok: true; groupRemainingBalance: number } | { ok: false; error: string }> {
+  try {
+    const res = await api<{ groupRemainingBalance: number }>(
+      `/hotel/billing-groups/${groupId}/claim-receipt/${receiptId}`,
+      { method: 'POST' },
+    );
+    revalidatePath('/billing');
+    return { ok: true, groupRemainingBalance: res.groupRemainingBalance };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
   }
 }
 

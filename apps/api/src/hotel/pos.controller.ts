@@ -22,10 +22,12 @@ import {
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
+import { encryptSensitiveField } from '../common/field-encryption';
 import { RequirePermission } from '../common/permission-guard';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
+import { PaymentEventsService } from './payment-events.service';
 
 @Controller('hotel/pos')
 @RequireFeature(FEATURES.HOTEL_BILLING)
@@ -33,6 +35,7 @@ export class PosController {
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
+    private readonly paymentEvents: PaymentEventsService,
   ) {}
 
   @Get('terminals')
@@ -44,7 +47,10 @@ export class PosController {
           `SELECT id, name, terminal_id AS "terminalId", merchant_id AS "merchantId",
                   provider, connection_type AS "connectionType", ip_address AS "ipAddress",
                   port, serial_baud_rate AS "serialBaudRate", is_active AS "isActive",
-                  is_default AS "isDefault", status, last_ping_at AS "lastPingAt",
+                  is_default AS "isDefault", live_mode AS "liveMode",
+                  (api_key_ciphertext IS NOT NULL) AS "hasApiKey",
+                  (webhook_secret_ciphertext IS NOT NULL) AS "hasWebhookSecret",
+                  status, last_ping_at AS "lastPingAt",
                   metadata, created_at AS "createdAt"
            FROM pos_terminals
            WHERE is_active = true
@@ -70,16 +76,22 @@ export class PosController {
         );
       }
 
+      const apiKeyEnc = body.apiKey ? encryptSensitiveField(body.apiKey) : null;
+      const whEnc = body.webhookSecret ? encryptSensitiveField(body.webhookSecret) : null;
+
       const terminal = (
         await c.query(
           `INSERT INTO pos_terminals (
              tenant_id, property_id, name, terminal_id, merchant_id, provider,
-             connection_type, ip_address, port, serial_baud_rate, is_default, is_active, status, last_ping_at, metadata
+             connection_type, ip_address, port, serial_baud_rate, is_default, live_mode,
+             api_key_ciphertext, api_key_iv, api_key_auth_tag,
+             webhook_secret_ciphertext, webhook_secret_iv, webhook_secret_auth_tag,
+             is_active, status, last_ping_at, metadata
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, 'online', now(), $12)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, true, 'online', now(), $19)
            RETURNING id, name, terminal_id AS "terminalId", merchant_id AS "merchantId",
                      provider, connection_type AS "connectionType", ip_address AS "ipAddress",
-                     port, is_default AS "isDefault", status, created_at AS "createdAt"`,
+                     port, is_default AS "isDefault", live_mode AS "liveMode", status, created_at AS "createdAt"`,
           [
             user.tenantId,
             user.propertyId,
@@ -92,6 +104,13 @@ export class PosController {
             body.port,
             body.serialBaudRate,
             body.isDefault,
+            body.liveMode ?? false,
+            apiKeyEnc?.ciphertext ?? null,
+            apiKeyEnc?.iv ?? null,
+            apiKeyEnc?.authTag ?? null,
+            whEnc?.ciphertext ?? null,
+            whEnc?.iv ?? null,
+            whEnc?.authTag ?? null,
             JSON.stringify(body.metadata ?? {}),
           ],
         )
@@ -349,7 +368,7 @@ export class PosController {
         )
       ).rows[0];
 
-      // 5. Update Folio Settlement Balance Status
+      // 5. Update Folio Settlement Balance Status & emit SSE event
       const paidResult = (
         await c.query(
           `SELECT coalesce(sum(amount), 0)::float8 AS paid
@@ -360,11 +379,26 @@ export class PosController {
 
       const paid = Number(paidResult.paid);
       const total = Number(folio.total);
-      if (paid >= total && folio.status === 'open') {
-        await c.query(`UPDATE reservation_folios SET status = 'closed', updated_at = now() WHERE id = $1`, [
+      const nextStatus = paid >= total ? 'paid' : paid > 0 ? 'part_paid' : folio.status;
+      if (nextStatus !== folio.status && folio.status !== 'issued') {
+        await c.query(`UPDATE reservation_folios SET status = $2, updated_at = now() WHERE id = $1`, [
           body.folioId,
+          nextStatus,
         ]);
       }
+
+      const balanceDue = Math.max(0, Math.round((total - paid) * 100) / 100);
+      this.paymentEvents.emitPayment({
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        folioId: body.folioId,
+        paymentId: payment.id,
+        amount: Number(body.amount),
+        method: 'pos_machine',
+        reference: bankRrn,
+        balanceDue,
+        timestamp: new Date().toISOString(),
+      });
 
       await this.audit.log(c, {
         tenantId: user.tenantId,

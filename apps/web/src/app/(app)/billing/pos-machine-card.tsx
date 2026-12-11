@@ -30,13 +30,19 @@ interface PosMachineCardProps {
 }
 
 const PROVIDER_NAMES: Record<string, { label: string; icon: string; badgeCls: string }> = {
-  pine_labs: { label: 'Pine Labs Plutus', icon: '🌲', badgeCls: 'bg-emerald-100 text-emerald-950 border-emerald-200' },
-  paytm_edc: { label: 'Paytm Smart EDC', icon: '📱', badgeCls: 'bg-blue-100 text-blue-950 border-blue-200' },
-  razorpay_pos: { label: 'Razorpay POS (EzeTap)', icon: '⚡', badgeCls: 'bg-indigo-100 text-indigo-950 border-indigo-200' },
-  innoviti: { label: 'Innoviti uniPAY', icon: '💳', badgeCls: 'bg-amber-100 text-amber-950 border-amber-200' },
-  ingenico_lan: { label: 'Ingenico Lane IP', icon: '📠', badgeCls: 'bg-slate-100 text-slate-900 border-slate-300' },
-  generic_serial: { label: 'USB Web Serial POS', icon: '🔌', badgeCls: 'bg-teal-100 text-teal-950 border-teal-200' },
-  generic_ip: { label: 'Generic IP POS', icon: '🌐', badgeCls: 'bg-slate-100 text-slate-800 border-slate-200' },
+  pine_labs: { label: 'Pine Labs Plutus', icon: '🌲', badgeCls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' },
+  paytm_edc: { label: 'Paytm Smart EDC', icon: '📱', badgeCls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30' },
+  razorpay_pos: { label: 'Razorpay POS / QR', icon: '⚡', badgeCls: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30' },
+  phonepe_qr: { label: 'PhonePe Business QR', icon: '🟣', badgeCls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30' },
+  bharatpe_qr: { label: 'BharatPe QR / Swipe', icon: '🟦', badgeCls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30' },
+  cashfree_qr: { label: 'Cashfree Dynamic QR', icon: '💠', badgeCls: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30' },
+  mswipe: { label: 'Mswipe Wisepos', icon: '💳', badgeCls: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30' },
+  innoviti: { label: 'Innoviti uniPAY', icon: '💳', badgeCls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30' },
+  ingenico_lan: { label: 'Ingenico Lane IP', icon: '📠', badgeCls: 'bg-muted text-foreground border-border' },
+  stripe_terminal: { label: 'Stripe Terminal', icon: '🌐', badgeCls: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30' },
+  static_qr_box: { label: 'Static Counter QR Box', icon: '🔊', badgeCls: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30' },
+  generic_serial: { label: 'USB Web Serial POS', icon: '🔌', badgeCls: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30' },
+  generic_ip: { label: 'Generic IP POS', icon: '🌐', badgeCls: 'bg-muted text-foreground border-border' },
 };
 
 export function PosMachineCard({
