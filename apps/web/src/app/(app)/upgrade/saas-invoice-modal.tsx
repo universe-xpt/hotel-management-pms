@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { btnCls, btnGhostCls } from '@/components/ui';
+import { PrintModalPortal } from '@/components/print-modal-portal';
 
 export interface SaasInvoiceRecord {
   id: string;
@@ -36,8 +37,8 @@ export function SaasInvoiceModal({ invoice, hotelName, onClose }: SaasInvoiceMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm animate-in fade-in duration-150 print:bg-white print:p-0">
-      <div className="relative w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:p-8 print:border-none print:shadow-none print:p-0">
+    <PrintModalPortal format="a4" onClose={onClose} overlayClassName="bg-slate-950/70 p-4 backdrop-blur-sm">
+      <div className="pms-print-dialog-shell relative w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:p-8 print:border-none print:shadow-none print:p-0">
         {/* Modal Controls - Hidden during print */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-white/10 print:hidden">
           <div className="flex items-center gap-2">
@@ -67,7 +68,7 @@ export function SaasInvoiceModal({ invoice, hotelName, onClose }: SaasInvoiceMod
         </div>
 
         {/* Invoice Printable Document */}
-        <div className="pt-4 text-slate-900 dark:text-white font-sans print:pt-0">
+        <div className="pms-print-sheet-a4 pt-4 text-slate-900 dark:text-white font-sans print:pt-0 print:text-slate-900">
           {/* Company & Invoice Header */}
           <div className="flex justify-between items-start border-b border-slate-200 pb-5 dark:border-white/10">
             <div>
@@ -202,6 +203,6 @@ export function SaasInvoiceModal({ invoice, hotelName, onClose }: SaasInvoiceMod
           </button>
         </div>
       </div>
-    </div>
+    </PrintModalPortal>
   );
 }

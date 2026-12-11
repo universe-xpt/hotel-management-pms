@@ -35,6 +35,7 @@ import { PosTerminalsModal } from './pos-terminals-modal';
 export interface FolioData {
   property?: {
     name: string;
+    gstin?: string | null;
     upiId: string | null;
     upiMerchantName: string | null;
   };
@@ -133,6 +134,15 @@ export interface FolioData {
       invoiceNumber: string;
       financialYear: string;
       invoiceType: string;
+      hotelGstin?: string | null;
+      guestGstin?: string | null;
+      guestCompanyName?: string | null;
+      placeOfSupplyStateCode?: string | null;
+      isInterstate?: boolean;
+      totalTaxableAmount?: number;
+      cgstAmount?: number;
+      sgstAmount?: number;
+      igstAmount?: number;
       grandTotal: number;
       irnStatus: string;
       irnHash?: string;

@@ -11,7 +11,12 @@ import { SentryExceptionFilter } from './filters/sentry-exception.filter';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   app.useGlobalFilters(new SentryExceptionFilter());
-  app.useBodyParser('json', { limit: '56mb' });
+  app.useBodyParser('json', {
+    limit: '56mb',
+    verify: (req: any, _res: unknown, buf: Buffer) => {
+      req.rawBody = buf;
+    },
+  });
   app.use(compression({ threshold: 1024 })); // compress payloads > 1KB with gzip/deflate
   app.use(helmet());
   app.getHttpAdapter().getInstance().set('trust proxy', 1); // behind Caddy / Cloudflare: real client IPs for rate limiting

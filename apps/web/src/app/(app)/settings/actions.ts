@@ -809,6 +809,28 @@ export async function deletePosTerminalSetting(id: string, name: string) {
   redirect(`/settings?tab=payments&ok=${encodeURIComponent(`Terminal ${name} deactivated`)}`);
 }
 
+export async function togglePosTerminalLiveModeSetting(id: string, name: string, nextLiveMode: boolean) {
+  let error: string | null = null;
+  try {
+    await api(`/hotel/pos/terminals/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ liveMode: nextLiveMode }),
+    });
+  } catch (e) {
+    error = errorMessage(e);
+  }
+  revalidatePath('/settings');
+  revalidatePath('/billing');
+  if (error) {
+    redirect(`/settings?tab=payments&error=${encodeURIComponent(error)}`);
+  }
+  redirect(
+    `/settings?tab=payments&ok=${encodeURIComponent(
+      `${name} switched to ${nextLiveMode ? 'Live Gateway Mode' : 'Sandbox Mode'}`,
+    )}`,
+  );
+}
+
 // --- Staff Status Toggle & Remove ---
 export async function toggleStaffStatusSetting(id: string, fullName: string) {
   let error: string | null = null;

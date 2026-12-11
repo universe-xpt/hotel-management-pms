@@ -28,6 +28,7 @@ import {
   setDefaultPosTerminalSetting,
   pingPosTerminalSetting,
   deletePosTerminalSetting,
+  togglePosTerminalLiveModeSetting,
   saveChannelConnectionSetting,
   onboardStaffSetting,
   toggleStaffStatusSetting,
@@ -178,9 +179,12 @@ interface SettingsViewProps {
   outlets: OutletDto[];
   menu: MenuCategoryDto[];
   upiSettings: {
+    tenantId?: string;
+    propertyId?: string;
     upiId: string;
     upiMerchantName: string;
     propertyName: string;
+    paymentWebhookKey?: string | null;
     isOwner: boolean;
   } | null;
   terminals: any[];
@@ -388,6 +392,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const router = useRouter();
   const [tab, setTab] = useState(initialTab || 'all');
+  const [copiedPayWebhook, setCopiedPayWebhook] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
     type: 'ok' | 'error';
@@ -2519,7 +2524,7 @@ export function SettingsView({
               )}
             </div>
 
-            {/* POS EDC Card Swipe Terminals */}
+            {/* POS EDC Card Swipe Terminals & Counter QR Boxes */}
             <div className="space-y-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6 shadow-2xs">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -2527,14 +2532,41 @@ export function SettingsView({
                     💳
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-foreground">Card Swipe Terminals (EDC)</h3>
-                    <p className="text-xs text-muted-foreground">Pine Labs · Paytm · Innoviti Cloud</p>
+                    <h3 className="text-sm font-bold text-foreground">POS Terminals &amp; Counter QR Boxes</h3>
+                    <p className="text-xs text-muted-foreground">Pine Labs · Paytm · Razorpay · PhonePe · BharatPe · Innoviti · Mswipe</p>
                   </div>
                 </div>
                 <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-foreground">
                   {terminals.length} Connected
                 </span>
               </div>
+
+              {upiSettings?.tenantId && upiSettings?.propertyId && upiSettings?.paymentWebhookKey && (
+                <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-foreground">Live Property Payment Webhook Path</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const path = `/api/public/payments/webhook/${upiSettings.tenantId}/${upiSettings.propertyId}/${upiSettings.paymentWebhookKey}/razorpay_pos`;
+                        const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
+                        navigator.clipboard?.writeText(fullUrl);
+                        setCopiedPayWebhook(true);
+                        setTimeout(() => setCopiedPayWebhook(false), 2000);
+                      }}
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 text-[10px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      {copiedPayWebhook ? '✓ Copied Full URL' : 'Copy Webhook URL'}
+                    </button>
+                  </div>
+                  <p className="font-mono text-[10px] text-muted-foreground break-all">
+                    {`/api/public/payments/webhook/${upiSettings.tenantId}/${upiSettings.propertyId}/${upiSettings.paymentWebhookKey}/<provider>`}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    Supports Razorpay, Paytm, PhonePe, BharatPe, Cashfree &amp; Pine Labs (HMAC SHA-256 verified when Webhook Secret is saved).
+                  </p>
+                </div>
+              )}
 
               {/* Connected Terminals List */}
               <div className="space-y-2">
@@ -2564,6 +2596,11 @@ export function SettingsView({
                           >
                             {term.liveMode ? 'Live API' : 'Sandbox Mode'}
                           </span>
+                          {(term.hasApiKey || term.hasWebhookSecret) && (
+                            <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground">
+                              Keys Saved
+                            </span>
+                          )}
                         </div>
                         <div className="text-muted-foreground text-[11px] font-mono mt-0.5">
                           TID: {term.terminalId} · {term.provider?.toUpperCase()} · {term.connectionType}
@@ -2578,6 +2615,16 @@ export function SettingsView({
                         >
                           Ping
                         </button>
+                        {isOwner && (
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => togglePosTerminalLiveModeSetting(term.id, term.name, !term.liveMode)}
+                            className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                          >
+                            {term.liveMode ? 'Switch Sandbox' : 'Switch Live'}
+                          </button>
+                        )}
                         {isOwner && !term.isDefault && (
                           <button
                             type="button"

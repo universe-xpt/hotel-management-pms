@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { formatDeterministicDateTime } from '@/lib/dates';
+import { PrintModalPortal } from '@/components/print-modal-portal';
 
 interface PosSlipModalProps {
   slip: {
@@ -48,15 +49,15 @@ export function PosSlipModal({ slip, onClose }: PosSlipModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in-50" role="presentation">
+    <PrintModalPortal format="80mm" onClose={onClose} overlayClassName="bg-slate-950/60 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="pos-slip-dialog-title"
-        className="relative w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+        className="pms-print-dialog-shell relative w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
       >
         {/* Top Header Controls */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 bg-slate-50">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 bg-slate-50 print:hidden">
           <div className="flex items-center gap-2">
             <span className="text-base" aria-hidden="true">🧾</span>
             <span id="pos-slip-dialog-title" className="text-xs font-black uppercase tracking-wider text-slate-800">
@@ -74,7 +75,7 @@ export function PosSlipModal({ slip, onClose }: PosSlipModalProps) {
         </div>
 
         {/* Thermal Receipt Body */}
-        <div className="p-6 bg-amber-50/20 font-mono text-xs text-slate-900 space-y-3.5 select-text">
+        <div className="pms-print-sheet-80mm p-6 bg-amber-50/20 font-mono text-xs text-slate-900 space-y-3.5 select-text">
           {/* Header */}
           <div className="text-center space-y-0.5 border-b border-dashed border-slate-300 pb-3">
             <p className="font-bold text-sm tracking-tight font-display uppercase">{slip.merchantName}</p>
@@ -167,7 +168,7 @@ export function PosSlipModal({ slip, onClose }: PosSlipModalProps) {
         </div>
 
         {/* Modal Actions */}
-        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 p-4 gap-2">
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 p-4 gap-2 print:hidden">
           <button
             type="button"
             onClick={printSlip}
@@ -184,6 +185,6 @@ export function PosSlipModal({ slip, onClose }: PosSlipModalProps) {
           </button>
         </div>
       </div>
-    </div>
+    </PrintModalPortal>
   );
 }

@@ -57,10 +57,18 @@ export default async function SettingsHubPage({
     api<TableDto[]>('/hotel/restaurant/tables').catch(() => []),
     api<OutletDto[]>('/hotel/restaurant/outlets').catch(() => []),
     api<MenuCategoryDto[]>('/hotel/restaurant/menu').catch(() => []),
-    api<{ upiId: string; upiMerchantName: string; propertyName: string; isOwner: boolean }>(
-      '/hotel/upi-settings',
-    ).catch(() => null),
-    api<any[]>('/hotel/pos/terminals').catch(() => []),
+    api<{
+      tenantId?: string;
+      propertyId?: string;
+      upiId: string;
+      upiMerchantName: string;
+      propertyName: string;
+      paymentWebhookKey?: string | null;
+      isOwner: boolean;
+    }>('/hotel/upi-settings').catch(() => null),
+    api<{ terminals?: any[] } | any[]>('/hotel/pos/terminals')
+      .then((res) => (Array.isArray(res) ? res : (res?.terminals ?? [])))
+      .catch(() => []),
     api<any>('/hotel/channels').catch(() => ({ channels: [], stats: { otaBookingsCount: 0 } })),
     api<any>('/users').catch(() => ({ staff: [] })),
     api<any[]>('/hotel/keycards/keys').catch(() => []),

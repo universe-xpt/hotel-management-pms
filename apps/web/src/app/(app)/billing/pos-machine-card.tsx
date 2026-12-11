@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CustomDropdown } from '@/components/dropdown';
-import { initiatePosChargeAction, pingPosTerminalAction } from './actions';
+import { getPosIntentStatusAction, initiatePosChargeAction, pingPosTerminalAction } from './actions';
 import { PosSlipModal } from './pos-slip-modal';
 
 interface PosTerminal {
@@ -55,6 +56,7 @@ export function PosMachineCard({
   onSetReference,
   onOpenManageTerminals,
 }: PosMachineCardProps) {
+  const router = useRouter();
   const [selectedTerminalId, setSelectedTerminalId] = useState<string>(
     terminals.find((t) => t.isDefault)?.id || terminals[0]?.id || '',
   );
@@ -62,11 +64,31 @@ export function PosMachineCard({
   const [isPinging, setIsPinging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [processStage, setProcessStage] = useState<
-    'idle' | 'dispatching' | 'awaiting_card' | 'reading_chip' | 'authorizing' | 'success' | 'failed'
+    'idle' | 'dispatching' | 'awaiting_card' | 'reading_chip' | 'authorizing' | 'live_pending' | 'success' | 'failed'
   >('idle');
+  const [livePending, setLivePending] = useState<{ intentId: string; externalRef: string; qrPayload?: string | null } | null>(null);
   const [lastSlip, setLastSlip] = useState<any>(null);
   const [showSlipModal, setShowSlipModal] = useState(false);
   const [usbConnectedPort, setUsbConnectedPort] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!livePending) return;
+    const poll = setInterval(async () => {
+      const res = await getPosIntentStatusAction(livePending.intentId);
+      if (res.ok && res.intent.status === 'captured') {
+        setProcessStage('success');
+        setIsProcessing(false);
+        setLivePending(null);
+        if (onSetReference && res.intent.gatewayRrn) onSetReference(res.intent.gatewayRrn);
+        router.refresh();
+      } else if (res.ok && (res.intent.status === 'failed' || res.intent.status === 'expired')) {
+        setProcessStage('failed');
+        setIsProcessing(false);
+        setLivePending(null);
+      }
+    }, 2500);
+    return () => clearInterval(poll);
+  }, [livePending, onSetReference, router]);
 
   const activeTerminal = terminals.find((t) => t.id === selectedTerminalId) || terminals[0];
   const providerMeta = activeTerminal
@@ -136,19 +158,11 @@ export function PosMachineCard({
 
     setIsProcessing(true);
     setProcessStage('dispatching');
+    setLivePending(null);
 
-    // Smooth realistic stages transition for front desk experience
-    setTimeout(() => {
-      setProcessStage('awaiting_card');
-    }, 700);
-
-    setTimeout(() => {
-      setProcessStage('reading_chip');
-    }, 1800);
-
-    setTimeout(() => {
-      setProcessStage('authorizing');
-    }, 2800);
+    const t1 = setTimeout(() => setProcessStage((prev) => (prev === 'dispatching' ? 'awaiting_card' : prev)), 700);
+    const t2 = setTimeout(() => setProcessStage((prev) => (prev === 'awaiting_card' ? 'reading_chip' : prev)), 1800);
+    const t3 = setTimeout(() => setProcessStage((prev) => (prev === 'reading_chip' ? 'authorizing' : prev)), 2800);
 
     try {
       const res = await initiatePosChargeAction({
@@ -158,6 +172,19 @@ export function PosMachineCard({
         currency,
         reservationId,
       });
+
+      if (res.success && res.data?.status === 'PENDING_WEBHOOK') {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        clearTimeout(t3);
+        setProcessStage('live_pending');
+        setLivePending({
+          intentId: res.data.intentId,
+          externalRef: res.data.externalRef,
+          qrPayload: res.data.qrPayload,
+        });
+        return;
+      }
 
       setTimeout(() => {
         if (res.success && res.data) {
@@ -170,6 +197,7 @@ export function PosMachineCard({
           if (onPaymentSuccess) {
             onPaymentSuccess(res.data);
           }
+          router.refresh();
         } else {
           setProcessStage('failed');
           alert('POS Transaction Failed: ' + (res.error || 'Card declined or terminal timeout'));
@@ -177,6 +205,9 @@ export function PosMachineCard({
         setIsProcessing(false);
       }, 3600);
     } catch (err: any) {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
       setProcessStage('failed');
       setIsProcessing(false);
       alert('Error communicating with POS machine: ' + err.message);
@@ -366,6 +397,28 @@ export function PosMachineCard({
                 <p className="text-xs font-black text-emerald-300 uppercase">Acquiring Bank Authorizing…</p>
                 <p className="text-[10px] text-slate-300">Contacting Indian banking switch for approval</p>
               </>
+            )}
+            {processStage === 'live_pending' && livePending && (
+              <div className="space-y-2">
+                <p className="text-xs font-black text-amber-300 uppercase">
+                  Waiting for Customer Tap / Scan on Live Machine…
+                </p>
+                <p className="font-mono text-[10px] text-slate-200">Ref: {livePending.externalRef}</p>
+                {livePending.qrPayload && (
+                  <p className="text-[10px] text-indigo-200 break-all">QR: {livePending.qrPayload}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLivePending(null);
+                    setIsProcessing(false);
+                    setProcessStage('idle');
+                  }}
+                  className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-white/20 cursor-pointer"
+                >
+                  Stop Waiting
+                </button>
+              </div>
             )}
             {processStage === 'success' && (
               <>

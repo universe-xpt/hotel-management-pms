@@ -217,6 +217,22 @@ export async function createPosTerminalAction(formData: FormData) {
   }
 }
 
+export async function getPosIntentStatusAction(intentId: string) {
+  try {
+    const res = await api<{
+      id: string;
+      status: string;
+      amount: number;
+      externalRef: string;
+      gatewayRrn?: string | null;
+      qrPayload?: string | null;
+    }>(`/hotel/pos/payment-intents/${intentId}/status`);
+    return { ok: true as const, intent: res };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
 export async function getPosTerminalsAction() {
   try {
     const res = await api<{ terminals: any[] }>('/hotel/pos/terminals');

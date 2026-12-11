@@ -134,7 +134,11 @@ export class BillingController {
       const invoices = (
         await c.query(
           `SELECT id, invoice_number AS "invoiceNumber", financial_year AS "financialYear",
-                  invoice_type AS "invoiceType", grand_total::float8 AS "grandTotal",
+                  invoice_type AS "invoiceType", hotel_gstin AS "hotelGstin", guest_gstin AS "guestGstin",
+                  guest_company_name AS "guestCompanyName", place_of_supply_state_code AS "placeOfSupplyStateCode",
+                  is_interstate AS "isInterstate", total_taxable_amount::float8 AS "totalTaxableAmount",
+                  cgst_amount::float8 AS "cgstAmount", sgst_amount::float8 AS "sgstAmount",
+                  igst_amount::float8 AS "igstAmount", grand_total::float8 AS "grandTotal",
                   irn_status AS "irnStatus", irn_hash AS "irnHash", signed_qr_code AS "signedQrCode",
                   issued_at AS "issuedAt"
            FROM tax_invoices
@@ -146,7 +150,7 @@ export class BillingController {
 
       const property = (
         await c.query(
-          `SELECT name, upi_id AS "upiId", upi_merchant_name AS "upiMerchantName",
+          `SELECT name, gstin, upi_id AS "upiId", upi_merchant_name AS "upiMerchantName",
                   payment_webhook_key AS "paymentWebhookKey"
            FROM properties WHERE id = $1`,
           [user.propertyId],
@@ -194,6 +198,7 @@ export class BillingController {
         },
         property: {
           name: property?.name ?? 'Hotel',
+          gstin: property?.gstin ?? null,
           upiId: property?.upiId ?? null,
           upiMerchantName: property?.upiMerchantName ?? property?.name ?? 'Hotel',
         },
@@ -214,7 +219,8 @@ export class BillingController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const property = (
         await c.query(
-          `SELECT id, name, upi_id AS "upiId", upi_merchant_name AS "upiMerchantName"
+          `SELECT id, name, upi_id AS "upiId", upi_merchant_name AS "upiMerchantName",
+                  payment_webhook_key AS "paymentWebhookKey"
            FROM properties WHERE id = $1`,
           [user.propertyId],
         )
@@ -225,10 +231,12 @@ export class BillingController {
       }
 
       return {
+        tenantId: user.tenantId,
         propertyId: property.id,
         propertyName: property.name,
         upiId: property.upiId ?? '',
         upiMerchantName: property.upiMerchantName || property.name,
+        paymentWebhookKey: property.paymentWebhookKey ?? null,
         isOwner: user.role === 'owner',
       };
     });

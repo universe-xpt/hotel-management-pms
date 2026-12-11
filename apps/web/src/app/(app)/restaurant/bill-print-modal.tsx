@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { generateBillEscPos } from '@/lib/escpos';
 import { sendEscPosToPrinter, pulseDrawerOrBuzzer } from '@/lib/escpos-printer';
 import { formatDeterministicTime, formatDeterministicDate } from '@/lib/dates';
+import { PrintModalPortal } from '@/components/print-modal-portal';
 
 export interface BillPrintData {
   invoiceNumber: string;
@@ -94,12 +95,12 @@ export function BillPrintModal({
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs animate-in fade-in-50" role="presentation">
+    <PrintModalPortal format={width} onClose={onClose} overlayClassName="bg-slate-950/70 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="bill-print-dialog-title"
-        className="relative flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl overflow-hidden text-slate-900"
+        className="pms-print-dialog-shell relative flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl overflow-hidden text-slate-900"
       >
         {/* Modal Controls Header (Hidden in Print) */}
         <div className="flex flex-wrap items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5 gap-2 print:hidden">
@@ -185,10 +186,10 @@ export function BillPrintModal({
         )}
 
         {/* Thermal Receipt Layout */}
-        <div className="max-h-[70vh] overflow-y-auto p-6 bg-slate-100 print:max-h-none print:p-0 print:bg-white flex justify-center">
+        <div className="pms-print-viewport max-h-[70vh] overflow-y-auto p-6 bg-slate-100 flex justify-center">
           <div
-            className={`border border-dashed border-slate-300 bg-white p-5 font-mono text-[11px] leading-tight shadow-md print:w-full print:border-none print:p-0 print:shadow-none ${
-              width === '58mm' ? 'w-[230px]' : 'w-[290px]'
+            className={`border border-dashed border-slate-300 bg-white p-5 font-mono text-[11px] leading-tight shadow-md ${
+              width === '58mm' ? 'w-[230px] pms-print-sheet-58mm' : 'w-[290px] pms-print-sheet-80mm'
             }`}
           >
             {/* Header */}
@@ -313,6 +314,6 @@ export function BillPrintModal({
           </button>
         </div>
       </div>
-    </div>
+    </PrintModalPortal>
   );
 }

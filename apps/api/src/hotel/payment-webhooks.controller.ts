@@ -1,8 +1,10 @@
-import { BadRequestException, Body, Controller, Headers, Logger, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Headers, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
 import { Public } from '../auth/public';
+import { decryptSensitiveField } from '../common/field-encryption';
 import { DbService } from '../db/db.service';
 import { PaymentEventsService } from './payment-events.service';
+import { verifyVendorWebhookHmac } from './pos-adapters';
 
 @Controller('public/payments')
 export class PaymentWebhooksController {
@@ -29,8 +31,9 @@ export class PaymentWebhooksController {
     @Param('propertyId', ParseUUIDPipe) propertyId: string,
     @Param('webhookKey') webhookKey: string,
     @Param('provider') provider: string,
-    @Headers() _headers: Record<string, string>,
+    @Headers() headers: Record<string, string>,
     @Body() body: Record<string, any>,
+    @Req() req: { rawBody?: Buffer },
   ) {
     return this.db.withTenant(tenantId, propertyId, async (c) => {
       const prop = (
@@ -49,6 +52,34 @@ export class PaymentWebhooksController {
       const suppliedBuf = Buffer.from(String(webhookKey || ''));
       if (expectedBuf.length !== suppliedBuf.length || !timingSafeEqual(expectedBuf, suppliedBuf)) {
         throw new BadRequestException({ code: 'INVALID_WEBHOOK_KEY', message: 'Invalid property webhook key' });
+      }
+
+      const rawTerminalId = String(body?.terminalId || body?.payload?.payment?.entity?.terminal_id || body?.data?.terminal_id || '').trim() || null;
+      const secretTerminal = (
+        await c.query(
+          `SELECT id, webhook_secret_ciphertext AS "whCipher", webhook_secret_iv AS "whIv", webhook_secret_auth_tag AS "whTag"
+           FROM pos_terminals
+           WHERE property_id = $1 AND is_active = true
+             AND (($2::text IS NOT NULL AND upper(terminal_id) = upper($2)) OR provider = $3)
+             AND webhook_secret_ciphertext IS NOT NULL
+           ORDER BY (CASE WHEN $2::text IS NOT NULL AND upper(terminal_id) = upper($2) THEN 0 ELSE 1 END), is_default DESC
+           LIMIT 1`,
+          [propertyId, rawTerminalId, provider],
+        )
+      ).rows[0];
+
+      if (secretTerminal?.whCipher) {
+        const secret = decryptSensitiveField(secretTerminal.whCipher, secretTerminal.whIv, secretTerminal.whTag);
+        if (secret) {
+          const rawPayload = req.rawBody ?? JSON.stringify(body ?? {});
+          const validSig = verifyVendorWebhookHmac({ rawBody: rawPayload, headers, secret });
+          if (!validSig) {
+            throw new UnauthorizedException({
+              code: 'INVALID_WEBHOOK_SIGNATURE',
+              message: `HMAC signature verification failed for provider "${provider}".`,
+            });
+          }
+        }
       }
 
       // Normalize common fields across Razorpay, Paytm, PhonePe, Pine Labs, BharatPe, Cashfree

@@ -336,4 +336,93 @@ aside select option,
     border-top: 1px dashed #000000 !important;
     margin: 4px 0 !important;
   }
+
+  /* Isolated Print Modal Portal: collapses background app to 0 pages & stops Chromium fixed-overlay duplication */
+  body.pms-print-modal-open > *:not(.pms-print-modal-portal),
+  body:has(> .pms-print-modal-portal) > *:not(.pms-print-modal-portal) {
+    display: none !important;
+  }
+
+  .pms-print-modal-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+  }
+
+  .pms-print-modal-portal .pms-print-dialog-shell {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .pms-print-modal-portal .pms-print-viewport {
+    position: static !important;
+    display: block !important;
+    max-height: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .pms-print-sheet-80mm {
+    width: 74mm !important;
+    max-width: 74mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light;
+    break-inside: avoid;
+  }
+
+  .pms-print-sheet-58mm {
+    width: 50mm !important;
+    max-width: 50mm !important;
+    margin: 0 auto !important;
+    padding: 1.5mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light;
+    break-inside: avoid;
+  }
+
+  .pms-print-sheet-a4 {
+    width: 100% !important;
+    max-width: 192mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    color-scheme: light;
+  }
 }

@@ -28,6 +28,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 import { PaymentEventsService } from './payment-events.service';
+import { dispatchLiveTerminalCharge } from './pos-adapters';
 
 @Controller('hotel/pos')
 @RequireFeature(FEATURES.HOTEL_BILLING)
@@ -152,6 +153,9 @@ export class PosController {
         );
       }
 
+      const apiKeyEnc = body.apiKey ? encryptSensitiveField(body.apiKey) : null;
+      const whEnc = body.webhookSecret ? encryptSensitiveField(body.webhookSecret) : null;
+
       const updated = (
         await c.query(
           `UPDATE pos_terminals
@@ -166,11 +170,19 @@ export class PosController {
                is_default = coalesce($10, is_default),
                is_active = coalesce($11, is_active),
                status = coalesce($12, status),
+               live_mode = coalesce($13, live_mode),
+               api_key_ciphertext = coalesce($14, api_key_ciphertext),
+               api_key_iv = coalesce($15, api_key_iv),
+               api_key_auth_tag = coalesce($16, api_key_auth_tag),
+               webhook_secret_ciphertext = coalesce($17, webhook_secret_ciphertext),
+               webhook_secret_iv = coalesce($18, webhook_secret_iv),
+               webhook_secret_auth_tag = coalesce($19, webhook_secret_auth_tag),
+               metadata = coalesce($20, metadata),
                updated_at = now()
            WHERE id = $1
            RETURNING id, name, terminal_id AS "terminalId", merchant_id AS "merchantId",
                      provider, connection_type AS "connectionType", ip_address AS "ipAddress",
-                     port, is_default AS "isDefault", status, is_active AS "isActive"`,
+                     port, is_default AS "isDefault", live_mode AS "liveMode", status, is_active AS "isActive"`,
           [
             terminalId,
             body.name ?? null,
@@ -184,6 +196,14 @@ export class PosController {
             body.isDefault !== undefined ? body.isDefault : null,
             body.isActive !== undefined ? body.isActive : null,
             body.status ?? null,
+            body.liveMode !== undefined ? body.liveMode : null,
+            apiKeyEnc?.ciphertext ?? null,
+            apiKeyEnc?.iv ?? null,
+            apiKeyEnc?.authTag ?? null,
+            whEnc?.ciphertext ?? null,
+            whEnc?.iv ?? null,
+            whEnc?.authTag ?? null,
+            body.metadata ? JSON.stringify(body.metadata) : null,
           ],
         )
       ).rows[0];
@@ -269,11 +289,14 @@ export class PosController {
     @Body(new ZodPipe(initiatePosChargeSchema)) body: InitiatePosChargeInput,
   ) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      // 1. Fetch Terminal
+      // 1. Fetch Terminal (including encrypted credentials for Live mode dispatch)
       const terminal = (
         await c.query(
           `SELECT id, name, terminal_id AS "terminalId", merchant_id AS "merchantId",
-                  provider, connection_type AS "connectionType", live_mode AS "liveMode", status
+                  provider, connection_type AS "connectionType", ip_address AS "ipAddress", port,
+                  live_mode AS "liveMode", status, metadata,
+                  api_key_ciphertext AS "apiKeyCiphertext", api_key_iv AS "apiKeyIv", api_key_auth_tag AS "apiKeyAuthTag",
+                  webhook_secret_ciphertext AS "webhookSecretCiphertext", webhook_secret_iv AS "webhookSecretIv", webhook_secret_auth_tag AS "webhookSecretAuthTag"
            FROM pos_terminals WHERE id = $1 AND is_active = true`,
           [body.terminalId],
         )
@@ -303,6 +326,57 @@ export class PosController {
       }
       if (folio.status === 'void') {
         throw new BadRequestException({ code: 'FOLIO_VOID', message: 'Cannot collect payment on a void folio' });
+      }
+
+      // 2b. Live Vendor Cloud / IP / Dynamic QR Push Mode
+      if (terminal.liveMode && ['cloud_lan', 'aggregator_qr', 'local_ip'].includes(terminal.connectionType)) {
+        const externalRef = body.reference?.trim() || `TXN-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const dispatch = await dispatchLiveTerminalCharge({
+          terminal,
+          amount: body.amount,
+          currency: body.currency || 'INR',
+          folioId: body.folioId,
+          externalRef,
+          guestName: folio.guestName,
+        });
+
+        const intent = (
+          await c.query(
+            `INSERT INTO payment_intents (
+               tenant_id, property_id, folio_id, pos_terminal_id, provider, payment_method,
+               amount, currency, external_ref, qr_payload, status, gateway_txn_id, raw_response
+             )
+             VALUES ($1, $2, $3, $4, $5, 'pos_machine', $6, $7, $8, $9, 'pending', $10, $11)
+             RETURNING id, external_ref AS "externalRef", qr_payload AS "qrPayload"`,
+            [
+              user.tenantId,
+              user.propertyId,
+              body.folioId,
+              terminal.id,
+              terminal.provider,
+              body.amount,
+              body.currency || 'INR',
+              dispatch.externalRef,
+              dispatch.qrPayload ?? null,
+              dispatch.gatewayTxnId ?? null,
+              JSON.stringify(dispatch.rawResponse ?? {}),
+            ],
+          )
+        ).rows[0];
+
+        return {
+          status: 'PENDING_WEBHOOK',
+          mode: 'live',
+          intentId: intent.id,
+          externalRef: intent.externalRef,
+          qrPayload: intent.qrPayload,
+          terminalId: terminal.terminalId,
+          terminalName: terminal.name,
+          provider: terminal.provider,
+          amount: body.amount,
+          currency: body.currency || 'INR',
+          message: `Pushed ${body.currency || 'INR'} ${body.amount} to ${terminal.name}. Awaiting customer tap/scan and webhook confirmation.`,
+        };
       }
 
       // 3. Generate Authentic POS EDC Transaction Credentials
@@ -459,6 +533,28 @@ export class PosController {
         invoiceNumber: invoiceNo,
         slipData,
       };
+    });
+  }
+
+  @Get('payment-intents/:intentId/status')
+  @RequirePermission(PERMISSIONS.BILLING_READ)
+  async getIntentStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('intentId', ParseUUIDPipe) intentId: string,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const intent = (
+        await c.query(
+          `SELECT id, status, amount::float8, external_ref AS "externalRef",
+                  gateway_rrn AS "gatewayRrn", qr_payload AS "qrPayload",
+                  captured_at AS "capturedAt"
+           FROM payment_intents
+           WHERE id = $1 AND property_id = $2`,
+          [intentId, user.propertyId],
+        )
+      ).rows[0];
+      if (!intent) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Payment intent not found' });
+      return intent;
     });
   }
 }
