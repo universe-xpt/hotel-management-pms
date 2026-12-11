@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Banner, btnGhostCls, CustomDropdown, EmptyState, inputCls, selectCls, StatusBadge } from '@/components/ui';
+import { Banner, btnCls, btnGhostCls, CustomDropdown, EmptyState, inputCls, selectCls, StatusBadge } from '@/components/ui';
 import { formatStayDates } from '@/lib/format';
 import { changeReservation, markReservationNoShowAction } from './actions';
+import { StayManageModal } from './stay-manage-modal';
 import { WhatsAppVoucherModal } from './whatsapp-voucher-modal';
 
 export interface ReservationRow {
@@ -31,16 +33,20 @@ export function ReservationTable({
   reservations,
   currency,
   readOnly,
+  userRole = 'front_desk',
 }: {
   reservations: ReservationRow[];
   currency: string;
   readOnly: boolean;
+  userRole?: string;
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   const [page, setPage] = useState(1);
   const [activeWhatsAppReservation, setActiveWhatsAppReservation] = useState<ReservationRow | null>(null);
+  const [managedReservationId, setManagedReservationId] = useState<string | null>(null);
   const pageSize = 10;
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
@@ -140,6 +146,7 @@ export function ReservationTable({
                         <Actions
                           reservation={reservation}
                           readOnly={readOnly}
+                          onOpenManage={() => setManagedReservationId(reservation.id)}
                           onOpenWhatsApp={() => setActiveWhatsAppReservation(reservation)}
                         />
                       </td>
@@ -164,15 +171,14 @@ export function ReservationTable({
                   <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">{formatStayDates(reservation.checkIn, reservation.checkOut)}</p>
                   <p className="text-sm sm:text-base font-black text-slate-950 dark:text-white">{money(reservation.totalAmount, currency)}</p>
                 </div>
-                {!readOnly && (
-                  <div className="mt-3">
-                    <Actions
-                      reservation={reservation}
-                      readOnly={readOnly}
-                      onOpenWhatsApp={() => setActiveWhatsAppReservation(reservation)}
-                    />
-                  </div>
-                )}
+                <div className="mt-3">
+                  <Actions
+                    reservation={reservation}
+                    readOnly={readOnly}
+                    onOpenManage={() => setManagedReservationId(reservation.id)}
+                    onOpenWhatsApp={() => setActiveWhatsAppReservation(reservation)}
+                  />
+                </div>
               </article>
             ))}
           </div>
@@ -212,6 +218,16 @@ export function ReservationTable({
               onClose={() => setActiveWhatsAppReservation(null)}
             />
           )}
+
+          <StayManageModal
+            reservationId={managedReservationId}
+            isOpen={Boolean(managedReservationId)}
+            onClose={() => setManagedReservationId(null)}
+            currency={currency}
+            readOnly={readOnly}
+            userRole={userRole}
+            onChanged={() => router.refresh()}
+          />
         </>
       )}
     </section>
@@ -221,15 +237,27 @@ export function ReservationTable({
 function Actions({
   reservation,
   readOnly,
+  onOpenManage,
   onOpenWhatsApp,
 }: {
   reservation: ReservationRow;
   readOnly: boolean;
+  onOpenManage: () => void;
   onOpenWhatsApp: () => void;
 }) {
   const actions = readOnly ? [] : transitions[reservation.status];
   return (
     <div className="flex flex-wrap justify-end items-center gap-1.5">
+      <button
+        type="button"
+        onClick={onOpenManage}
+        aria-label={`Manage or edit stay for ${reservation.guestName}, Room ${reservation.roomNumber}`}
+        className={`${btnCls} min-h-9 px-3 py-1.5 text-xs`}
+        title="Edit stay dates, rate, guest info, companions, shift room, or post fees"
+      >
+        Edit Stay
+      </button>
+
       <button
         type="button"
         onClick={onOpenWhatsApp}

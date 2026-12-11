@@ -22,6 +22,7 @@ interface ReservationsViewProps {
   rooms: Room[];
   currency: string;
   readOnly: boolean;
+  userRole?: string;
   error?: string;
   ok?: string;
   roomId?: string;
@@ -34,6 +35,7 @@ export function ReservationsView({
   rooms,
   currency,
   readOnly,
+  userRole,
   error,
   ok,
   roomId,
@@ -261,6 +263,48 @@ export function ReservationsView({
                       />
                     </div>
                   </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="res-adults" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Adults
+                      </label>
+                      <input
+                        id="res-adults"
+                        name="adults"
+                        type="number"
+                        min={1}
+                        max={20}
+                        defaultValue={1}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="res-children" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Children
+                      </label>
+                      <input
+                        id="res-children"
+                        name="children"
+                        type="number"
+                        min={0}
+                        max={20}
+                        defaultValue={0}
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="res-special-requests" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Special Requests / Desk Notes (Optional)
+                    </label>
+                    <input
+                      id="res-special-requests"
+                      name="specialRequests"
+                      type="text"
+                      placeholder="Early arrival, airport pickup, extra bed, dietary notes…"
+                      className={inputCls}
+                    />
+                  </div>
                   <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/[0.03] p-3.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400 shadow-2xs">
                     The configured room rate is the default. A manual rate replaces it and is multiplied by nights or billable hours. Hourly stays have a two-hour minimum; the first 30 minutes after each completed hour are free. Manual rates require a reason and are audit logged.
                   </div>
@@ -303,6 +347,7 @@ export function ReservationsView({
         reservations={reservations}
         currency={currency}
         readOnly={readOnly}
+        userRole={userRole}
       />
     </div>
   );

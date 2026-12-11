@@ -13,6 +13,7 @@ import {
   toDate,
 } from '@/lib/dates';
 import { getRoomTypeTheme } from '@/lib/room-types';
+import { StayManageModal } from '../reservations/stay-manage-modal';
 
 export interface RoomTape {
   id: string;
@@ -175,12 +176,16 @@ export function TapeChartView({
   rooms,
   reservations,
   currency,
+  readOnly = false,
+  userRole = 'front_desk',
 }: {
   initialStartDate: string;
   initialDays?: number;
   rooms: RoomTape[];
   reservations: ReservationTape[];
   currency: string;
+  readOnly?: boolean;
+  userRole?: string;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -188,6 +193,7 @@ export function TapeChartView({
   const [daysCount, setDaysCount] = useState(initialDays);
   const [filterType, setFilterType] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeReservationId, setActiveReservationId] = useState<string | null>(null);
 
   useEffect(() => {
     setStartDateStr(initialStartDate);
@@ -1230,13 +1236,14 @@ export function TapeChartView({
                               colSpan={segment.span}
                               className="border-r border-slate-100 dark:border-white/10 p-1.5"
                             >
-                              <Link
-                                href={`/billing?reservationId=${res.id}`}
-                                className={`group relative flex h-20 sm:h-24 w-full flex-col justify-between rounded-xl p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md border ${theme.card}`}
-                                title={`${displayName} (${res.checkIn} → ${res.checkOut}) · Total: ${currency} ${res.totalAmount.toLocaleString()} · Click to open live Folio`}
+                              <button
+                                type="button"
+                                onClick={() => setActiveReservationId(res.id)}
+                                className={`group relative flex h-20 sm:h-24 w-full flex-col justify-between rounded-xl p-2.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${theme.card}`}
+                                title={`${displayName} (${res.checkIn} → ${res.checkOut}) · Total: ${currency} ${res.totalAmount.toLocaleString()} · Click to manage or edit stay`}
                               >
                                 {/* Top Row: Channel Badge, Guest Name, Duration, and SINGLE VIP Badge */}
-                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                <div className="flex items-center justify-between gap-2 min-w-0 w-full">
                                   <div className="flex items-center gap-2 min-w-0">
                                     <span
                                       className={`rounded px-2 py-0.5 text-xs font-black uppercase tracking-wider shrink-0 border ${theme.badge}`}
@@ -1263,7 +1270,7 @@ export function TapeChartView({
                                 </div>
 
                                 {/* Bottom Row: Status Tag & Amount */}
-                                <div className="flex items-center justify-between gap-2 text-xs">
+                                <div className="flex items-center justify-between gap-2 text-xs w-full">
                                   <span
                                     className={`inline-flex items-center gap-1.5 font-bold ${theme.statusText}`}
                                   >
@@ -1275,7 +1282,7 @@ export function TapeChartView({
                                     {formatMoney(res.totalAmount, currency)}
                                   </span>
                                 </div>
-                              </Link>
+                              </button>
                             </td>
                           );
                         })}
@@ -1391,6 +1398,16 @@ export function TapeChartView({
           </div>
         </div>
       )}
+
+      <StayManageModal
+        reservationId={activeReservationId}
+        isOpen={Boolean(activeReservationId)}
+        onClose={() => setActiveReservationId(null)}
+        currency={currency}
+        readOnly={readOnly}
+        userRole={userRole}
+        onChanged={() => router.refresh()}
+      />
     </div>
   );
 }

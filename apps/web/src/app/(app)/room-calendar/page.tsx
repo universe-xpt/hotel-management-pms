@@ -81,6 +81,8 @@ export default async function RoomCalendarPage({
         rooms={data.rooms ?? []}
         reservations={data.reservations ?? []}
         currency={me.property?.currency ?? 'INR'}
+        readOnly={ent.readOnly}
+        userRole={me.role}
       />
     </>
   );

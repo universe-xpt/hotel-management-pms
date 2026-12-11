@@ -10,9 +10,21 @@ const rawApiUrl = process.env.API_URL ?? 'http://127.0.0.1:4000';
 export const API_URL = rawApiUrl.replace('://localhost:', '://127.0.0.1:');
 export const TOKEN_COOKIE = 'erp_token';
 
+function extractApiErrorMessage(body: any): string {
+  if (!body) return 'Request failed';
+  if (typeof body.message === 'string' && body.message.trim()) return body.message;
+  if (Array.isArray(body.message) && typeof body.message[0] === 'string') return body.message[0];
+  if (typeof body.error === 'string' && body.error.trim()) return body.error;
+  if (body.error && typeof body.error.message === 'string' && body.error.message.trim()) return body.error.message;
+  if (body.error && Array.isArray(body.error.message) && typeof body.error.message[0] === 'string') {
+    return body.error.message[0];
+  }
+  return 'Request failed';
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public body: any) {
-    super(body?.message ?? 'Request failed');
+    super(extractApiErrorMessage(body));
   }
 }
 

@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Banner, btnCls, btnGhostCls, CustomDropdown, EmptyState, inputCls, selectCls, StatCard, StatusBadge } from '@/components/ui';
 import { FormSubmit } from '@/components/form-submit';
 import { formatStayDates, formatDate, formatDateTime } from '@/lib/format';
 import { addFolioCharge, collectFolioPayment, issueInvoice } from './actions';
+import { StayManageModal } from '../reservations/stay-manage-modal';
 import { UpiQrCard } from './upi-qr-card';
 import { UpiSettingsModal } from './upi-settings-modal';
 import { WhatsAppInvoiceModal } from './whatsapp-invoice-modal';
@@ -118,6 +120,7 @@ export function FolioView({
     propertyName: string;
   };
 }) {
+  const router = useRouter();
   const { reservation, folio } = folioData;
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paymentAmount, setPaymentAmount] = useState(folio.balanceDue > 0 ? folio.balanceDue : 0);
@@ -130,6 +133,8 @@ export function FolioView({
   const [showUpiModal, setShowUpiModal] = useState(false);
   const [showPosModal, setShowPosModal] = useState(false);
   const [viewingSlip, setViewingSlip] = useState<any | null>(null);
+  const [showManageStay, setShowManageStay] = useState(false);
+  const [manageStayTab, setManageStayTab] = useState<'stay' | 'guest' | 'room'>('stay');
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -149,6 +154,19 @@ export function FolioView({
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => {
+                  setManageStayTab('stay');
+                  setShowManageStay(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-all cursor-pointer shadow-2xs"
+                title="Edit stay dates, rate, guest info, companions, shift room, or check in/out"
+              >
+                <span>Edit Stay / Status</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -731,6 +749,18 @@ export function FolioView({
       {viewingSlip && (
         <PosSlipModal slip={viewingSlip} onClose={() => setViewingSlip(null)} />
       )}
+
+      {/* Stay Edit, Room Shift & Desk Operations Modal */}
+      <StayManageModal
+        reservationId={reservation.id}
+        isOpen={showManageStay}
+        onClose={() => setShowManageStay(false)}
+        currency={currency}
+        readOnly={readOnly}
+        userRole={userRole}
+        initialTab={manageStayTab}
+        onChanged={() => router.refresh()}
+      />
     </div>
   );
 }

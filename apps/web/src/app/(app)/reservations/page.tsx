@@ -40,6 +40,7 @@ export default async function ReservationsPage({
       rooms={rooms}
       currency={currency}
       readOnly={ent.readOnly}
+      userRole={me.role}
       error={error}
       ok={ok}
       roomId={roomId}

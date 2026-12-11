@@ -26,15 +26,20 @@ export default async function BillingPage({
   const resolvedParams = await searchParams;
   const { reservationId, error, ok } = resolvedParams;
 
-  const [me, ent, upiSettings, reservations, folioData] = await Promise.all([
+  const [me, ent, upiSettings, allReservations, folioData] = await Promise.all([
     getMe(),
     requireFeature(FEATURES.HOTEL_BILLING),
     api<{ upiId: string; upiMerchantName: string; propertyName: string; isOwner: boolean }>('/hotel/upi-settings').catch(() => null),
-    api<ReservationQuickPick[]>('/hotel/reservations?status=checked_in').catch(() => []),
+    api<ReservationQuickPick[]>('/hotel/reservations').catch(() => []),
     reservationId
       ? api<FolioData>(`/hotel/folios/reservation/${reservationId}`).catch(() => null)
       : Promise.resolve(null),
   ]);
+
+  const statusOrder: Record<string, number> = { checked_in: 0, reserved: 1, checked_out: 2, cancelled: 3 };
+  const reservations = [...allReservations]
+    .filter((r) => r.status !== 'cancelled' || r.id === reservationId)
+    .sort((a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9));
 
   if (me.role === 'housekeeping') {
     redirect(
@@ -77,7 +82,7 @@ export default async function BillingPage({
               id="res-selector"
               name="reservationId"
               defaultValue={reservationId ?? ''}
-              placeholder="Select an active stay to view bill…"
+              placeholder="Select a booking or active stay to view bill…"
               size="sm"
               options={reservations.map((r) => ({
                 value: r.id,

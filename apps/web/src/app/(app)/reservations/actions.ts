@@ -106,6 +106,12 @@ export async function createReservation(fd: FormData) {
       fd.get('overrideReason') ?? '',
     ).trim();
 
+    const adultsRaw = Number(fd.get('adults') ?? 1);
+    const childrenRaw = Number(fd.get('children') ?? 0);
+    const adults = Number.isFinite(adultsRaw) && adultsRaw >= 1 ? Math.min(20, Math.round(adultsRaw)) : 1;
+    const children = Number.isFinite(childrenRaw) && childrenRaw >= 0 ? Math.min(20, Math.round(childrenRaw)) : 0;
+    const specialRequests = String(fd.get('specialRequests') ?? '').trim() || undefined;
+
     if (!roomId || !checkIn || !checkOut) {
       throw new Error('Select a room and both stay dates.');
     }
@@ -236,6 +242,9 @@ export async function createReservation(fd: FormData) {
         rateMode,
         checkInTime,
         checkOutTime,
+        adults,
+        children,
+        ...(specialRequests ? { specialRequests } : {}),
 
         ...(unitRateOverride !== undefined
           ? { unitRateOverride }
@@ -252,6 +261,8 @@ export async function createReservation(fd: FormData) {
   }
 
   revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
+  revalidatePath('/tape-chart');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/keycards');
@@ -330,6 +341,8 @@ export async function changeReservation(fd: FormData) {
   }
 
   revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
+  revalidatePath('/tape-chart');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/keycards');
@@ -369,7 +382,9 @@ export async function shiftReservationRoomAction(fd: FormData) {
   }
 
   revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
   revalidatePath('/tape-chart');
+  revalidatePath('/billing');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/housekeeping');
@@ -392,7 +407,9 @@ export async function markReservationNoShowAction(fd: FormData) {
   }
 
   revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
   revalidatePath('/tape-chart');
+  revalidatePath('/billing');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   redirect(`/reservations?${error ? `error=${encodeURIComponent(error)}` : 'ok=Reservation+marked+as+No-Show+and+room+released'}`);
@@ -417,5 +434,266 @@ export async function postPolicyChargeAction(fd: FormData) {
 
   revalidatePath('/reservations');
   revalidatePath('/billing');
+  revalidatePath('/room-calendar');
   redirect(`/reservations?${error ? `error=${encodeURIComponent(error)}` : 'ok=Policy+surcharge+posted+to+guest+folio'}`);
+}
+
+export interface StayRoomOption {
+  id: string;
+  number: string;
+  floor: number;
+  status: string;
+  roomType: string;
+  baseRate: number;
+  hourlyRate?: number | null;
+}
+
+export interface ReservationStayDetail {
+  id: string;
+  status: 'reserved' | 'checked_in' | 'checked_out' | 'cancelled';
+  roomId: string;
+  roomNumber: string;
+  roomFloor: number;
+  roomStatus: string;
+  roomTypeName: string;
+  roomBaseRate: number;
+  roomHourlyRate: number;
+  guestId: string;
+  guestName: string;
+  guestPhone: string | null;
+  guestEmail: string | null;
+  guestNationality: string | null;
+  guestIdType: string | null;
+  guestVip: boolean;
+  guestNotes: string | null;
+  checkIn: string;
+  checkOut: string;
+  checkInTime: string;
+  checkOutTime: string;
+  rateMode: 'nightly' | 'hourly';
+  unitRate: number;
+  priceOverride: number | null;
+  overrideReason: string | null;
+  totalAmount: number;
+  bookingSource: string;
+  adults: number;
+  children: number;
+  specialRequests: string | null;
+  guests: {
+    id: string;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    vip: boolean;
+    idType: string | null;
+    notes: string | null;
+    isPrimary: boolean;
+  }[];
+  folio: {
+    id: string;
+    status: string;
+    currency: string;
+    subtotal: number;
+    taxTotal: number;
+    total: number;
+    paidTotal: number;
+    balance: number;
+    hasIssuedInvoice: boolean;
+  } | null;
+}
+
+function revalidateStayViews() {
+  revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
+  revalidatePath('/tape-chart');
+  revalidatePath('/billing');
+  revalidatePath('/dashboard');
+  revalidatePath('/rooms');
+  revalidatePath('/keycards');
+  revalidatePath('/housekeeping');
+  revalidatePath('/guests');
+}
+
+export async function fetchReservationStayDetailsAction(id: string): Promise<
+  | { ok: true; reservation: ReservationStayDetail; rooms: StayRoomOption[] }
+  | { ok: false; error: string }
+> {
+  try {
+    const [reservation, rooms] = await Promise.all([
+      api<ReservationStayDetail>(`/hotel/reservations/${id}`),
+      api<StayRoomOption[]>('/hotel/rooms'),
+    ]);
+    return { ok: true, reservation, rooms };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function updateReservationStayAction(
+  id: string,
+  payload: {
+    checkIn?: string;
+    checkOut?: string;
+    checkInTime?: string | null;
+    checkOutTime?: string | null;
+    rateMode?: 'nightly' | 'hourly';
+    unitRateOverride?: number | null;
+    overrideReason?: string | null;
+    bookingSource?: string;
+    adults?: number;
+    children?: number;
+    specialRequests?: string | null;
+  },
+): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  try {
+    const data = await api(`/hotel/reservations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    revalidateStayViews();
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function updateStayGuestProfileAction(
+  guestId: string,
+  payload: {
+    fullName?: string;
+    phone?: string;
+    email?: string;
+    nationality?: string;
+    vip?: boolean;
+    notes?: string;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await api(`/hotel/guests/${guestId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    revalidateStayViews();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function transitionReservationStatusAction(
+  id: string,
+  action: 'check-in' | 'check-out' | 'cancel',
+): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
+  try {
+    const data = await api<{ id: string; status: string }>(`/hotel/reservations/${id}/${action}`, {
+      method: 'POST',
+    });
+    revalidateStayViews();
+    return { ok: true, status: data.status };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function shiftReservationRoomInlineAction(
+  id: string,
+  targetRoomId: string,
+  tariffAdjustment = 0,
+  shiftReason = '',
+): Promise<{ ok: true; shiftedToRoom: string } | { ok: false; error: string }> {
+  try {
+    const data = await api<{ success: boolean; shiftedToRoom: string }>(
+      `/hotel/reservations/${id}/shift-room`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ targetRoomId, tariffAdjustment, shiftReason }),
+      },
+    );
+    revalidateStayViews();
+    return { ok: true, shiftedToRoom: data.shiftedToRoom };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function postPolicyChargeInlineAction(
+  id: string,
+  type: 'early_checkin' | 'late_checkout',
+  amount: number,
+  notes = '',
+): Promise<{ ok: true; chargeAdded: number } | { ok: false; error: string }> {
+  try {
+    const data = await api<{ success: boolean; chargeAdded: number }>(
+      `/hotel/reservations/${id}/policy-charge`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ type, amount, notes }),
+      },
+    );
+    revalidateStayViews();
+    return { ok: true, chargeAdded: data.chargeAdded };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function markNoShowInlineAction(
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await api(`/hotel/reservations/${id}/no-show`, {
+      method: 'POST',
+      body: JSON.stringify({ retainDeposit: false }),
+    });
+    revalidateStayViews();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function addCompanionInlineAction(
+  id: string,
+  payload: {
+    guestId?: string;
+    newGuest?: {
+      fullName: string;
+      phone: string;
+      email?: string;
+      nationality?: string;
+      idType: string;
+      idNumber: string;
+      vip?: boolean;
+      notes?: string;
+    };
+  },
+): Promise<{ ok: true; guestId: string } | { ok: false; error: string }> {
+  try {
+    const data = await api<{ success: boolean; guestId: string }>(
+      `/hotel/reservations/${id}/companions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+    revalidateStayViews();
+    return { ok: true, guestId: data.guestId };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function removeCompanionInlineAction(
+  id: string,
+  guestId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await api(`/hotel/reservations/${id}/companions/${guestId}`, {
+      method: 'DELETE',
+    });
+    revalidateStayViews();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
 }

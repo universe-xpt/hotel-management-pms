@@ -181,6 +181,9 @@ export const createReservationSchema = z
     hourlyRateOverride: z.coerce.number().min(0).max(10_000_000).optional(),
     unitRateOverride: z.coerce.number().min(0).max(10_000_000).optional(),
     overrideReason: z.string().max(300).optional(),
+    adults: z.coerce.number().int().min(1).max(20).optional().default(1),
+    children: z.coerce.number().int().min(0).max(20).optional().default(0),
+    specialRequests: z.string().max(1000).optional(),
   })
   .refine((v) => v.guestIds.length + v.newCompanions.length <= 19, { path: ['newCompanions'], message: 'A reservation can include up to 20 guests including the primary guest.' })
   .refine((v) => new Set(v.existingGuestDocuments.map((item) => item.guestId)).size === v.existingGuestDocuments.length, { path: ['existingGuestDocuments'], message: 'Only one identity upload per selected guest is allowed.' })
@@ -190,6 +193,43 @@ export const createReservationSchema = z
   .refine((v) => (v.priceOverride === undefined && v.hourlyRateOverride === undefined && v.unitRateOverride === undefined) || !!v.overrideReason?.trim(), { path: ['overrideReason'], message: 'A reason is required for a manual rate or total price override' })
   .refine((v) => [v.priceOverride, v.hourlyRateOverride, v.unitRateOverride].filter((value) => value !== undefined).length <= 1, { path: ['unitRateOverride'], message: 'Use only one manual price override.' })
   .refine((v) => v.hourlyRateOverride === undefined || v.rateMode === 'hourly', { path: ['hourlyRateOverride'], message: 'An hourly rate override can only be used for hourly reservations.' });
+
+export const updateReservationSchema = z
+  .object({
+    checkIn: isoDate.optional(),
+    checkOut: isoDate.optional(),
+    checkInTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+    checkOutTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+    rateMode: z.enum(['nightly', 'hourly']).optional(),
+    unitRateOverride: z.coerce.number().min(0).max(10_000_000).nullable().optional(),
+    overrideReason: z.string().max(300).nullable().optional(),
+    bookingSource: z
+      .enum(['direct', 'walk_in', 'makemytrip', 'booking_com', 'agoda', 'expedia', 'airbnb', 'corporate'])
+      .optional(),
+    adults: z.coerce.number().int().min(1).max(20).optional(),
+    children: z.coerce.number().int().min(0).max(20).optional(),
+    specialRequests: z.string().max(1000).nullable().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: 'Provide at least one stay field to update.',
+  })
+  .refine(
+    (v) => v.unitRateOverride === undefined || v.unitRateOverride === null || !!v.overrideReason?.trim(),
+    { path: ['overrideReason'], message: 'A reason is required when setting a manual rate override.' },
+  );
+
+export type UpdateReservationInput = z.infer<typeof updateReservationSchema>;
+
+export const addReservationCompanionSchema = z
+  .object({
+    guestId: z.string().uuid().optional(),
+    newGuest: createGuestSchema.optional(),
+  })
+  .refine((v) => !!v.guestId !== !!v.newGuest, {
+    message: 'Select an existing guest or enter new companion details.',
+  });
+
+export type AddReservationCompanionInput = z.infer<typeof addReservationCompanionSchema>;
 
 export const RESERVATION_STATUSES = ['reserved', 'checked_in', 'checked_out', 'cancelled'] as const;
 export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];

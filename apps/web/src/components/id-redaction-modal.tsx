@@ -48,6 +48,12 @@ export function IdRedactionModal({
 }: IdRedactionModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement>(null);
+  const documentTypeRef = useRef(documentType);
+  documentTypeRef.current = documentType;
+
+  const [activeFile, setActiveFile] = useState<File | null>(file);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [boxes, setBoxes] = useState<RedactionBox[]>([]);
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<'select' | 'draw'>('draw');
@@ -56,138 +62,230 @@ export function IdRedactionModal({
   const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null);
   const [currentDragRect, setCurrentDragRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [loadingPdf, setLoadingPdf] = useState(false);
-  const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [loadError, setLoadError] = useState<{ isPdf: boolean; message: string } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [complianceSummary, setComplianceSummary] = useState<string>('');
   const [extractedData, setExtractedData] = useState<ExtractedIdData>({});
   const [isScanningCv, setIsScanningCv] = useState<boolean>(false);
   const [cvStatusText, setCvStatusText] = useState<string>('');
 
+  // Sync external file prop when modal opens or receives a new file
+  useEffect(() => {
+    setActiveFile(file);
+  }, [file, isOpen]);
+
+  // Helper: Load pdf.js from CDN with automatic mirror fallbacks
+  const loadPdfJsFromCdn = useCallback(async () => {
+    if (window.pdfjsLib) return;
+    const sources = [
+      {
+        lib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+        worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+      },
+      {
+        lib: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+        worker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+      },
+      {
+        lib: 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js',
+        worker: 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+      },
+    ];
+
+    let lastErr: unknown;
+    for (const src of sources) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = src.lib;
+          script.async = true;
+          script.onload = () => {
+            if (window.pdfjsLib) {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = src.worker;
+              resolve();
+            } else {
+              reject(new Error('pdfjsLib did not initialize'));
+            }
+          };
+          script.onerror = () => reject(new Error(`Failed loading ${src.lib}`));
+          document.head.appendChild(script);
+        });
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('PDF renderer unavailable');
+  }, []);
+
+  // Helper: Decode image reliably using createImageBitmap -> offscreen canvas, with FileReader DataURL fallback
+  const decodeImageFile = useCallback(async (targetFile: File): Promise<HTMLCanvasElement | HTMLImageElement> => {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(targetFile);
+        const offscreen = document.createElement('canvas');
+        offscreen.width = bitmap.width;
+        offscreen.height = bitmap.height;
+        const ctx = offscreen.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          if (offscreen.width > 0 && offscreen.height > 0) {
+            return offscreen;
+          }
+        }
+        bitmap.close();
+      } catch {
+        // Fall through to FileReader DataURL decoder
+      }
+    }
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+          resolve(reader.result);
+        } else {
+          reject(new Error('Could not read image bytes.'));
+        }
+      };
+      reader.onerror = () => reject(new Error('Failed reading image file.'));
+      reader.readAsDataURL(targetFile);
+    });
+
+    return await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+          resolve(img);
+        } else {
+          reject(new Error('Decoded image has zero dimensions.'));
+        }
+      };
+      img.onerror = () => reject(new Error('Browser could not decode this image format. Please use JPG, PNG, or WebP.'));
+      img.src = dataUrl;
+    });
+  }, []);
+
   // 1. Load File into Image or Canvas (supports JPEG, PNG, WebP, and PDF)
   useEffect(() => {
-    if (!file || !isOpen) {
+    if (!activeFile || !isOpen) {
       setImageBitmapSource(null);
       setBoxes([]);
       setExtractedData({});
-      setPdfLoadError(null);
+      setLoadError(null);
+      setActionError(null);
+      setComplianceSummary('');
       setIsScanningCv(false);
       setCvStatusText('');
       return;
     }
 
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    let cancelled = false;
+    const isPdf = activeFile.type === 'application/pdf' || activeFile.name.toLowerCase().endsWith('.pdf');
+
+    setImageBitmapSource(null);
+    setBoxes([]);
+    setSelectedBoxId(null);
+    setExtractedData({});
+    setComplianceSummary('');
+    setLoadError(null);
+    setActionError(null);
+    setLoadingPreview(true);
+    setIsScanningCv(false);
+
+    const runVisionScan = async (source: HTMLImageElement | HTMLCanvasElement) => {
+      setIsScanningCv(true);
+      try {
+        const analysis = await analyzeDocumentWithVision(
+          source,
+          activeFile.name,
+          documentTypeRef.current,
+          (status) => {
+            if (!cancelled) setCvStatusText(status);
+          },
+        );
+        if (cancelled) return;
+        setBoxes(analysis.suggestedBoxes);
+        setComplianceSummary(analysis.summary);
+        setExtractedData(analysis.extractedData);
+      } catch (visionErr) {
+        console.warn('Vision scan skipped due to error:', visionErr);
+        if (!cancelled) {
+          setComplianceSummary('Document preview ready. Choose a Smart Preset above or drag on the image to draw blackout boxes.');
+        }
+      } finally {
+        if (!cancelled) setIsScanningCv(false);
+      }
+    };
 
     if (isPdf) {
-      // PDF File Rendering
-      setLoadingPdf(true);
-      setPdfLoadError(null);
-
-      const renderPdfPage = async (arrayBuffer: ArrayBuffer) => {
+      (async () => {
         try {
-          if (!window.pdfjsLib) {
-            // Load pdf.js dynamically from CDN
-            await new Promise<void>((resolve, reject) => {
-              const script = document.createElement('script');
-              script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-              script.onload = () => {
-                if (window.pdfjsLib) {
-                  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-                    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-                  resolve();
-                } else {
-                  reject(new Error('pdfjsLib failed to initialize'));
-                }
-              };
-              script.onerror = () => reject(new Error('Network error loading PDF renderer'));
-              document.head.appendChild(script);
-            });
-          }
-
-          if (!window.pdfjsLib) throw new Error('PDF library unavailable');
+          const arrayBuffer = await activeFile.arrayBuffer();
+          if (cancelled) return;
+          await loadPdfJsFromCdn();
+          if (cancelled || !window.pdfjsLib) return;
 
           const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
-          const page = await pdf.getPage(1); // Render 1st page where ID card is located
-          const viewport = page.getViewport({ scale: 2.0 }); // High-DPI 2x scale for crystal clear legibility
+          const page = await pdf.getPage(1);
+          const viewport = page.getViewport({ scale: 2.0 });
 
           const offscreenCanvas = document.createElement('canvas');
           offscreenCanvas.width = viewport.width;
           offscreenCanvas.height = viewport.height;
           const ctx = offscreenCanvas.getContext('2d');
-          if (!ctx) throw new Error('Could not create offscreen canvas context');
+          if (!ctx) throw new Error('Could not create PDF canvas context');
 
           await page.render({ canvasContext: ctx, viewport }).promise;
+          if (cancelled) return;
 
           setImageBitmapSource(offscreenCanvas);
-          setLoadingPdf(false);
-
-          // Free Client-Side Computer Vision & OCR Analysis
-          setIsScanningCv(true);
-          const analysis = await analyzeDocumentWithVision(
-            offscreenCanvas,
-            file.name,
-            documentType,
-            (status) => setCvStatusText(status),
-          );
-          setBoxes(analysis.suggestedBoxes);
-          setComplianceSummary(analysis.summary);
-          setExtractedData(analysis.extractedData);
-          setIsScanningCv(false);
+          setLoadingPreview(false);
+          await runVisionScan(offscreenCanvas);
         } catch (err: unknown) {
           console.warn('PDF rendering error:', err);
-          setLoadingPdf(false);
+          if (cancelled) return;
+          setLoadingPreview(false);
           setIsScanningCv(false);
-          setPdfLoadError(
-            'Could not render PDF preview directly. You can take a photo of the ID using the mobile scanner or webcam for instant masking.',
-          );
+          setLoadError({
+            isPdf: true,
+            message:
+              'Could not render PDF preview directly in this browser. Capture or upload a JPG/PNG photo of the ID for instant 100% offline masking.',
+          });
         }
-      };
-
-      const fileReader = new FileReader();
-      fileReader.onload = () => {
-        if (fileReader.result instanceof ArrayBuffer) {
-          renderPdfPage(fileReader.result);
-        }
-      };
-      fileReader.onerror = () => {
-        setLoadingPdf(false);
-        setIsScanningCv(false);
-        setPdfLoadError('Could not read PDF file.');
-      };
-      fileReader.readAsArrayBuffer(file);
+      })();
     } else {
-      // Standard Image Rendering (JPEG, PNG, WebP)
-      const objectUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = async () => {
-        setImageBitmapSource(img);
-        // Free Client-Side Computer Vision & OCR Analysis
-        setIsScanningCv(true);
-        const analysis = await analyzeDocumentWithVision(
-          img,
-          file.name,
-          documentType,
-          (status) => setCvStatusText(status),
-        );
-        setBoxes(analysis.suggestedBoxes);
-        setComplianceSummary(analysis.summary);
-        setExtractedData(analysis.extractedData);
-        setIsScanningCv(false);
-      };
-      img.onerror = () => {
-        setIsScanningCv(false);
-        setPdfLoadError('Failed to load image.');
-      };
-      img.src = objectUrl;
-
-      return () => {
-        URL.revokeObjectURL(objectUrl);
-      };
+      (async () => {
+        try {
+          const decoded = await decodeImageFile(activeFile);
+          if (cancelled) return;
+          setImageBitmapSource(decoded);
+          setLoadingPreview(false);
+          await runVisionScan(decoded);
+        } catch (err: unknown) {
+          console.warn('Image rendering error:', err);
+          if (cancelled) return;
+          setLoadingPreview(false);
+          setIsScanningCv(false);
+          const msg = err instanceof Error ? err.message : 'Could not decode image file.';
+          setLoadError({
+            isPdf: false,
+            message: `${msg} Try "Retry Preview" or upload another JPG/PNG photo.`,
+          });
+        }
+      })();
     }
-  }, [file, isOpen, documentType]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFile, isOpen, retryNonce, loadPdfJsFromCdn, decodeImageFile]);
 
   // 2. Apply Statutory Smart Presets for Indian ID Proofs
   const applySmartPreset = (type: string) => {
+    if (!imageBitmapSource) return;
     const isAadhaar = type === 'aadhaar_masked' || type === 'aadhaar';
     const isPassport = type === 'passport';
     const isDl = type === 'driving_license';
@@ -429,10 +527,10 @@ export function IdRedactionModal({
       return;
     }
 
-    // Start drawing new redaction box
+    // Start drawing new redaction box (or select existing on click)
     setIsDrawing(true);
     setDrawStart(coords);
-    setSelectedBoxId(null);
+    setSelectedBoxId(clickedBox ? clickedBox.id : null);
   };
 
   const handleInteractionMove = (clientX: number, clientY: number) => {
@@ -482,84 +580,132 @@ export function IdRedactionModal({
 
   // 4. Burn Redactions Permanently & Save File
   const handleBurnAndSave = async () => {
-    const canvas = canvasRef.current;
-    if (!canvas || !file || !imageBitmapSource) return;
+    if (!activeFile || !imageBitmapSource) return;
 
     setIsProcessing(true);
+    setActionError(null);
 
     try {
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // Redraw base image
-        ctx.drawImage(imageBitmapSource, 0, 0, canvas.width, canvas.height);
+      const srcWidth =
+        imageBitmapSource instanceof HTMLImageElement
+          ? imageBitmapSource.naturalWidth || imageBitmapSource.width
+          : imageBitmapSource.width;
+      const srcHeight =
+        imageBitmapSource instanceof HTMLImageElement
+          ? imageBitmapSource.naturalHeight || imageBitmapSource.height
+          : imageBitmapSource.height;
 
-        // Permanently burn pitch black #000000 pixels
-        boxes.forEach((box) => {
-          const bx = (box.x / 100) * canvas.width;
-          const by = (box.y / 100) * canvas.height;
-          const bw = (box.width / 100) * canvas.width;
-          const bh = (box.height / 100) * canvas.height;
-
-          // Indelible pitch-black stamp
-          ctx.fillStyle = '#000000';
-          ctx.fillRect(bx, by, bw, bh);
-
-          // White statutory label
-          const fontSize = Math.max(12, Math.min(24, Math.floor(bh * 0.28)));
-          ctx.font = `bold ${fontSize}px sans-serif`;
-          ctx.fillStyle = '#ffffff';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(box.label || '[CONFIDENTIAL · MASKED]', bx + bw / 2, by + bh / 2, Math.max(10, bw - 8));
-        });
-
-        // Add statutory audit watermark across bottom
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-        ctx.fillRect(0, canvas.height - 30, canvas.width, 30);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(
-          'SECURE KYC · MASKED UNDER SECTION 29 AADHAAR ACT / DPDP ACT 2023 · FOR HOTEL CHECK-IN USE ONLY',
-          canvas.width / 2,
-          canvas.height - 15,
-        );
+      if (!srcWidth || !srcHeight) {
+        throw new Error('Document preview dimensions are empty. Try reloading the photo.');
       }
 
-      // Export canvas to high-performance JPEG File
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            setIsProcessing(false);
-            return;
-          }
+      // Cap maximum dimension at 2048px so oversized camera/PDF buffers never fail canvas.toBlob()
+      const maxDim = 2048;
+      const scale = Math.min(1, maxDim / Math.max(srcWidth, srcHeight));
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = Math.max(1, Math.round(srcWidth * scale));
+      exportCanvas.height = Math.max(1, Math.round(srcHeight * scale));
 
-          const baseName = file.name.replace(/\.[^/.]+$/, '');
-          const maskedName = `${baseName}-masked.jpg`;
+      const ctx = exportCanvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Browser canvas context is unavailable.');
+      }
 
-          const maskedFile = new File([blob], maskedName, {
-            type: 'image/jpeg',
-            lastModified: Date.now(),
-          });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      ctx.drawImage(imageBitmapSource, 0, 0, exportCanvas.width, exportCanvas.height);
 
-          setIsProcessing(false);
-          onSave(maskedFile, extractedData);
-          onClose();
-        },
-        'image/jpeg',
-        0.88,
+      // Permanently burn pitch black #000000 pixels
+      boxes.forEach((box) => {
+        const bx = (box.x / 100) * exportCanvas.width;
+        const by = (box.y / 100) * exportCanvas.height;
+        const bw = (box.width / 100) * exportCanvas.width;
+        const bh = (box.height / 100) * exportCanvas.height;
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(bx, by, bw, bh);
+
+        const fontSize = Math.max(12, Math.min(24, Math.floor(bh * 0.28)));
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(box.label || '[CONFIDENTIAL · MASKED]', bx + bw / 2, by + bh / 2, Math.max(10, bw - 8));
+      });
+
+      // Add statutory audit watermark across bottom
+      const footerH = Math.max(24, Math.round(exportCanvas.height * 0.045));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.fillRect(0, exportCanvas.height - footerH, exportCanvas.width, footerH);
+      ctx.fillStyle = '#ffffff';
+      const footerFont = Math.max(10, Math.min(16, Math.round(footerH * 0.42)));
+      ctx.font = `bold ${footerFont}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        'SECURE KYC · MASKED UNDER SECTION 29 AADHAAR ACT / DPDP ACT 2023 · FOR HOTEL CHECK-IN USE ONLY',
+        exportCanvas.width / 2,
+        exportCanvas.height - footerH / 2,
+        Math.max(40, exportCanvas.width - 16),
       );
-    } catch (err) {
+
+      // Export canvas to JPEG Blob (with synchronous toDataURL fallback if toBlob returns null)
+      let blob = await new Promise<Blob | null>((resolve) => {
+        exportCanvas.toBlob((result) => resolve(result), 'image/jpeg', 0.88);
+      });
+
+      if (!blob) {
+        const dataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+        const res = await fetch(dataUrl);
+        blob = await res.blob();
+      }
+
+      if (!blob || blob.size === 0) {
+        throw new Error('Could not generate masked JPEG file.');
+      }
+
+      const baseName = activeFile.name.replace(/\.[^/.]+$/, '');
+      const maskedName = baseName.endsWith('-masked') ? `${baseName}.jpg` : `${baseName}-masked.jpg`;
+
+      const maskedFile = new File([blob], maskedName, {
+        type: 'image/jpeg',
+        lastModified: Date.now(),
+      });
+
+      setIsProcessing(false);
+      onSave(maskedFile, extractedData);
+      onClose();
+    } catch (err: unknown) {
       console.error('Error burning redaction:', err);
       setIsProcessing(false);
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to burn redactions and save masked image. Please retry.',
+      );
     }
   };
 
-  if (!isOpen || !file) return null;
+  const handleReplaceFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const nextFile = e.target.files?.[0];
+    if (nextFile) {
+      setActiveFile(nextFile);
+      setRetryNonce((n) => n + 1);
+    }
+    e.target.value = '';
+  };
+
+  if (!isOpen || !activeFile) return null;
+
+  const canModifyBoxes = Boolean(imageBitmapSource) && !loadingPreview && !loadError;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/85 p-3 sm:p-5 backdrop-blur-sm animate-in fade-in duration-150">
+      <input
+        ref={replaceFileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,application/pdf"
+        onChange={handleReplaceFileSelect}
+        className="sr-only"
+      />
       <div className="relative flex flex-col w-full max-w-4xl max-h-[94vh] rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 p-4 dark:border-white/10 shrink-0">
@@ -619,8 +765,9 @@ export function IdRedactionModal({
             <span className="font-bold text-slate-500 text-[11px] mr-1">Smart Presets:</span>
             <button
               type="button"
+              disabled={!canModifyBoxes}
               onClick={() => applySmartPreset('aadhaar_masked')}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Masks first 8 digits & QR code to Section 29 compliance"
             >
               <span>⚡</span>
@@ -628,8 +775,9 @@ export function IdRedactionModal({
             </button>
             <button
               type="button"
+              disabled={!canModifyBoxes}
               onClick={() => applySmartPreset('passport')}
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-900 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-900 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Redacts MRZ bottom lines & signature"
             >
               <span>📘</span>
@@ -637,8 +785,9 @@ export function IdRedactionModal({
             </button>
             <button
               type="button"
+              disabled={!canModifyBoxes}
               onClick={() => applySmartPreset('driving_license')}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Redacts driver signature"
             >
               <span>🚗</span>
@@ -646,8 +795,9 @@ export function IdRedactionModal({
             </button>
             <button
               type="button"
+              disabled={!canModifyBoxes}
               onClick={() => applySmartPreset('voter_id')}
-              className="inline-flex items-center gap-1 rounded-lg border border-purple-300 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-900 hover:bg-purple-100 dark:border-purple-800/60 dark:bg-purple-950/40 dark:text-purple-300 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-purple-300 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-900 hover:bg-purple-100 dark:border-purple-800/60 dark:bg-purple-950/40 dark:text-purple-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Redacts voter barcode"
             >
               <span>🗳️</span>
@@ -655,8 +805,9 @@ export function IdRedactionModal({
             </button>
             <button
               type="button"
+              disabled={!canModifyBoxes}
               onClick={() => applySmartPreset('pan')}
-              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Redacts PAN digits & signature"
             >
               <span>💳</span>
@@ -668,8 +819,9 @@ export function IdRedactionModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={!canModifyBoxes}
               onClick={() => setActiveTool(activeTool === 'draw' ? 'select' : 'draw')}
-              className={`rounded-lg px-2.5 py-1 font-semibold transition cursor-pointer ${
+              className={`rounded-lg px-2.5 py-1 font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 activeTool === 'draw'
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 dark:bg-white/5 dark:border-white/10 dark:text-white'
@@ -699,7 +851,7 @@ export function IdRedactionModal({
         </div>
 
         {/* Informative Guidance When No ID is Detected Automatically */}
-        {boxes.length === 0 && !isScanningCv && !loadingPdf && (
+        {boxes.length === 0 && !isScanningCv && !loadingPreview && !loadError && Boolean(imageBitmapSource) && (
           <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200 shrink-0">
             <div className="flex items-center gap-2 text-[11px]">
               <span>💡</span>
@@ -710,28 +862,54 @@ export function IdRedactionModal({
           </div>
         )}
 
+        {actionError && (
+          <div className="flex items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300 shrink-0">
+            <span>⚠️ {actionError}</span>
+          </div>
+        )}
+
         {/* Viewport Canvas */}
         <div
           ref={containerRef}
           className="relative flex-1 overflow-auto bg-slate-950/90 p-4 flex items-center justify-center min-h-[360px]"
         >
-          {loadingPdf ? (
+          {loadingPreview ? (
             <div className="flex flex-col items-center justify-center p-8 space-y-3 text-cyan-400">
               <svg className="h-8 w-8 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
               </svg>
               <p className="text-xs font-semibold text-slate-300 animate-pulse">
-                Rendering PDF page 1 for client-side redaction...
+                {activeFile.type === 'application/pdf' || activeFile.name.toLowerCase().endsWith('.pdf')
+                  ? 'Rendering PDF page 1 for client-side redaction...'
+                  : 'Loading document preview...'}
               </p>
             </div>
-          ) : pdfLoadError ? (
-            <div className="max-w-md rounded-xl border border-amber-500/30 bg-amber-950/40 p-4 text-center space-y-2 text-xs text-amber-200">
-              <p className="text-sm font-bold text-amber-300">⚠️ PDF Preview Notice</p>
-              <p>{pdfLoadError}</p>
-              <p className="text-[11px] text-slate-400">
-                You can capture or upload photos directly (JPG/PNG) for instant 100% offline masking.
+          ) : loadError ? (
+            <div className="max-w-md rounded-xl border border-amber-500/30 bg-amber-950/40 p-5 text-center space-y-3 text-xs text-amber-200">
+              <p className="text-sm font-bold text-amber-300">
+                {loadError.isPdf ? '⚠️ PDF Preview Notice' : '⚠️ Image Preview Error'}
               </p>
+              <p>{loadError.message}</p>
+              <p className="text-[11px] text-slate-400">
+                Supported formats: JPG, PNG, WebP, or single-page PDF.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="rounded-lg bg-primary text-primary-foreground px-3 py-1.5 text-xs font-bold hover:opacity-90 cursor-pointer"
+                >
+                  🔄 Retry Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => replaceFileInputRef.current?.click()}
+                  className="rounded-lg border border-white/20 bg-white/10 text-white px-3 py-1.5 text-xs font-semibold hover:bg-white/15 cursor-pointer"
+                >
+                  📁 Choose Different File
+                </button>
+              </div>
             </div>
           ) : (
             <div className="relative shadow-2xl rounded-lg overflow-hidden border border-white/10 touch-none">
@@ -762,7 +940,11 @@ export function IdRedactionModal({
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>ℹ️</span>
             <span>
-              {boxes.length} black redaction {boxes.length === 1 ? 'box' : 'boxes'} active. UIDAI Section 29 compliant.
+              {loadError
+                ? 'Upload or retry a valid document preview to enable redaction.'
+                : boxes.length === 0
+                  ? 'No blackout boxes active yet. Drag on image or pick a Smart Preset.'
+                  : `${boxes.length} black redaction ${boxes.length === 1 ? 'box' : 'boxes'} active${extractedData.idType ? ` (${extractedData.idType.replace('_', ' ').toUpperCase()})` : ''}. Click a box to delete or drag to add more.`}
             </span>
           </div>
 
@@ -772,13 +954,14 @@ export function IdRedactionModal({
             </button>
             <button
               type="button"
-              disabled={isProcessing || loadingPdf || !imageBitmapSource}
+              disabled={isProcessing || loadingPreview || !imageBitmapSource}
               onClick={handleBurnAndSave}
-              className={`${btnCls} font-bold text-xs py-2 px-4 min-h-0 shadow-sm cursor-pointer disabled:opacity-50`}
+              title={!imageBitmapSource ? 'Document preview must load before burning redactions' : 'Permanently burn blackout boxes and save masked document'}
+              className={`${btnCls} font-bold text-xs py-2 px-4 min-h-0 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               {isProcessing ? (
                 <span className="flex items-center gap-2">
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
                   Burning Permanent Redactions...
                 </span>
               ) : (
