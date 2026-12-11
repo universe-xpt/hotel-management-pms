@@ -2555,6 +2555,15 @@ export function SettingsView({
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-500/30">
                             ● Online
                           </span>
+                          <span
+                            className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              term.liveMode
+                                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                                : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                            }`}
+                          >
+                            {term.liveMode ? 'Live API' : 'Sandbox Mode'}
+                          </span>
                         </div>
                         <div className="text-muted-foreground text-[11px] font-mono mt-0.5">
                           TID: {term.terminalId} · {term.provider?.toUpperCase()} · {term.connectionType}
@@ -2664,11 +2673,35 @@ export function SettingsView({
                         aria-label="Connection type"
                       />
                     </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-foreground/80">Merchant API Key (Optional, Encrypted)</label>
+                      <input
+                        name="apiKey"
+                        type="password"
+                        placeholder="Optional for Live Push"
+                        className={`${inputCls} mt-1`}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-foreground/80">Webhook Secret (Optional, Encrypted)</label>
+                      <input
+                        name="webhookSecret"
+                        type="password"
+                        placeholder="Optional HMAC signing key"
+                        className={`${inputCls} mt-1`}
+                      />
+                    </div>
                   </div>
-                  <label className="flex items-center gap-2 text-xs font-semibold text-foreground/80 cursor-pointer pt-1">
-                    <input type="checkbox" name="isDefault" className="rounded" />
-                    <span>Set as primary terminal for cashier folios</span>
-                  </label>
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-foreground/80 cursor-pointer">
+                      <input type="checkbox" name="isDefault" className="rounded accent-primary" />
+                      <span>Set as primary terminal for cashier folios</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-foreground/80 cursor-pointer">
+                      <input type="checkbox" name="liveMode" className="rounded accent-primary" />
+                      <span>Enable Live Gateway Mode (uncheck for Sandbox testing)</span>
+                    </label>
+                  </div>
                   <button type="submit" disabled={readOnly} className={btnCls}>
                     + Register POS Machine
                   </button>

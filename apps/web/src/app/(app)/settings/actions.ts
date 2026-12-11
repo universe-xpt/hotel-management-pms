@@ -138,6 +138,9 @@ export async function createPosTerminalSetting(fd: FormData) {
   const ipAddress = String(fd.get('ipAddress') ?? '').trim() || undefined;
   const port = parseInt(String(fd.get('port') ?? '8080'), 10) || 8080;
   const isDefault = fd.get('isDefault') === 'on';
+  const liveMode = fd.get('liveMode') === 'on';
+  const apiKey = String(fd.get('apiKey') ?? '').trim() || undefined;
+  const webhookSecret = String(fd.get('webhookSecret') ?? '').trim() || undefined;
 
   let error: string | null = null;
   try {
@@ -152,6 +155,9 @@ export async function createPosTerminalSetting(fd: FormData) {
         ipAddress,
         port,
         isDefault,
+        liveMode,
+        apiKey,
+        webhookSecret,
       }),
     });
   } catch (e) {

@@ -273,7 +273,7 @@ export class PosController {
       const terminal = (
         await c.query(
           `SELECT id, name, terminal_id AS "terminalId", merchant_id AS "merchantId",
-                  provider, connection_type AS "connectionType", status
+                  provider, connection_type AS "connectionType", live_mode AS "liveMode", status
            FROM pos_terminals WHERE id = $1 AND is_active = true`,
           [body.terminalId],
         )
@@ -338,20 +338,45 @@ export class PosController {
         hostResponse: '00 - APPROVED',
       };
 
-      // 4. Record Payment into folio_payments
+      // 4. Record Payment Intent & Payment into folio_payments
+      const intent = (
+        await c.query(
+          `INSERT INTO payment_intents (
+             tenant_id, property_id, folio_id, pos_terminal_id, provider, payment_method,
+             amount, currency, external_ref, status, gateway_txn_id, gateway_rrn, captured_at, raw_response
+           )
+           VALUES ($1, $2, $3, $4, $5, 'pos_machine', $6, $7, $8, 'captured', $9, $10, now(), $11)
+           RETURNING id`,
+          [
+            user.tenantId,
+            user.propertyId,
+            body.folioId,
+            terminal.id,
+            terminal.provider,
+            body.amount,
+            body.currency,
+            body.reference || invoiceNo,
+            authCode,
+            bankRrn,
+            JSON.stringify(slipData),
+          ],
+        )
+      ).rows[0];
+
       const payment = (
         await c.query(
           `INSERT INTO folio_payments (
-             tenant_id, folio_id, amount, method, reference, payer_guest_id,
+             tenant_id, property_id, folio_id, amount, method, reference, payer_guest_id,
              pos_terminal_id, card_brand, card_last_four, bank_rrn, auth_code, pos_slip_data,
-             notes, status, received_by
+             gateway_provider, payment_intent_id, notes, status, received_by
            )
-           VALUES ($1, $2, $3, 'pos_machine', $4, $5, $6, $7, $8, $9, $10, $11, $12, 'captured', $13)
+           VALUES ($1, $2, $3, $4, 'pos_machine', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'captured', $16)
            RETURNING id, amount::float8, method, reference, status, card_brand AS "cardBrand",
                      card_last_four AS "cardLastFour", bank_rrn AS "bankRrn", auth_code AS "authCode",
                      pos_slip_data AS "posSlipData", created_at AS "createdAt"`,
           [
             user.tenantId,
+            user.propertyId,
             body.folioId,
             body.amount,
             bankRrn,
@@ -362,6 +387,8 @@ export class PosController {
             bankRrn,
             authCode,
             JSON.stringify(slipData),
+            terminal.provider,
+            intent.id,
             `Settled via POS Machine ${terminal.name} (${terminal.terminalId})`,
             user.id,
           ],
