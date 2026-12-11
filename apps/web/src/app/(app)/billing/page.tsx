@@ -72,9 +72,21 @@ export default async function BillingPage({
       />
 
       {/* Reservation Picker Bar */}
-      <section className="mb-6 rounded-xl border border-line bg-surface p-3.5 sm:p-4 shadow-sm">
+      <section className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+            Cashiering Workflow
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <span className="font-bold text-foreground">Select Stay</span> →{' '}
+            <span className="font-bold text-foreground">1. Post Extras</span> →{' '}
+            <span className="font-bold text-foreground">2. Collect Payment</span> →{' '}
+            <span className="font-bold text-foreground">3. Issue GST Invoice</span> →{' '}
+            <span className="font-bold text-foreground">4. Print &amp; Check Out</span>
+          </p>
+        </div>
         <form method="get" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3">
-          <label htmlFor="res-selector" className="text-xs font-semibold text-ink shrink-0">
+          <label htmlFor="res-selector" className="text-xs font-semibold text-foreground shrink-0">
             Select Guest / Room:
           </label>
           <div className="w-full min-w-0 sm:max-w-md sm:flex-1">
@@ -82,7 +94,7 @@ export default async function BillingPage({
               id="res-selector"
               name="reservationId"
               defaultValue={reservationId ?? ''}
-              placeholder="Select a booking or active stay to view bill…"
+              placeholder="Select a booking or active stay to open folio…"
               size="sm"
               options={reservations.map((r) => ({
                 value: r.id,
@@ -129,8 +141,8 @@ export default async function BillingPage({
         />
       ) : (
         <EmptyState
-          title="Select a reservation to view its folio"
-          description="Use the dropdown above to choose a stay or click 'Folio / Bill' from the Reservations list."
+          title="Select a guest reservation to start cashiering"
+          description="Choose a booking or in-house room above and click Open Folio — or click any reservation from Room Calendar / Reservations."
         />
       )}
     </>
