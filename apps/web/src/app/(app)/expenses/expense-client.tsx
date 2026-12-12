@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { CustomDropdown, type DropdownOption } from '@/components/ui';
 import {
   createExpenseAction,
+  updateExpenseAction,
+  deleteExpenseAction,
   createVendorAction,
   createCommonExpenseAction,
   createCashDepositAction,
@@ -254,6 +256,68 @@ export function ExpenseClient({
   const [drawerBusy, setDrawerBusy] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerToast, setDrawerToast] = useState<string | null>(null);
+
+  const [editingVoucher, setEditingVoucher] = useState<{
+    id: string;
+    voucherNumber: string;
+    category: string;
+    amount: string;
+    paymentMode: string;
+    paidTo: string;
+    invoiceRef: string;
+    notes: string;
+    expenseDate: string;
+  } | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const [voucherErr, setVoucherErr] = useState<string | null>(null);
+
+  async function handleSaveEditVoucher(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!editingVoucher) return;
+    const amt = Number(editingVoucher.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setVoucherErr('Amount must be greater than zero.');
+      return;
+    }
+    setVoucherBusy(true);
+    setVoucherErr(null);
+    const res = await updateExpenseAction(editingVoucher.id, {
+      category: editingVoucher.category,
+      amount: amt,
+      paymentMode: editingVoucher.paymentMode,
+      paidTo: editingVoucher.paidTo,
+      invoiceRef: editingVoucher.invoiceRef,
+      notes: editingVoucher.notes,
+      expenseDate: editingVoucher.expenseDate,
+    });
+    setVoucherBusy(false);
+    if (!res.ok) {
+      setVoucherErr(res.error || 'Could not update expense voucher.');
+      return;
+    }
+    if (res.voucher) {
+      setExpenses((prev) => prev.map((v) => (v.id === editingVoucher.id ? { ...v, ...res.voucher } : v)));
+    }
+    setDrawerToast(res.message || `Voucher ${editingVoucher.voucherNumber} updated & synced to GL.`);
+    setEditingVoucher(null);
+    router.refresh();
+  }
+
+  async function handleDeleteVoucher(v: ExpenseVoucher) {
+    if (!confirm(`Cancel voucher ${v.voucherNumber} (₹${v.amount.toLocaleString('en-IN')}) and post reversal entry to GL?`)) {
+      return;
+    }
+    setVoucherBusy(true);
+    const res = await deleteExpenseAction(v.id);
+    setVoucherBusy(false);
+    if (!res.ok) {
+      alert(res.error || 'Could not cancel voucher.');
+      return;
+    }
+    setExpenses((prev) => prev.filter((row) => row.id !== v.id));
+    setDrawerToast(res.message || `Voucher ${v.voucherNumber} reversed.`);
+    router.refresh();
+  }
 
   // Form State
   const [selectedCommonItemId, setSelectedCommonItemId] = useState('');
@@ -1155,6 +1219,38 @@ export function ExpenseClient({
                     <span>by {e.loggedBy}</span>
                   </div>
                 </div>
+                {canApproveDrops && (
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/60">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoucherErr(null);
+                        setEditingVoucher({
+                          id: e.id,
+                          voucherNumber: e.voucherNumber,
+                          category: e.category,
+                          amount: String(e.amount),
+                          paymentMode: e.paymentMode,
+                          paidTo: e.paidTo,
+                          invoiceRef: e.invoiceRef || '',
+                          notes: e.notes || '',
+                          expenseDate: String(e.expenseDate).slice(0, 10),
+                        });
+                      }}
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      ✏️ Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={voucherBusy}
+                      onClick={() => handleDeleteVoucher(e)}
+                      className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white cursor-pointer"
+                    >
+                      🗑️ Reverse
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -1177,6 +1273,7 @@ export function ExpenseClient({
                 <th className="px-4 py-3">Mode</th>
                 <th className="px-4 py-3 text-right">Amount (₹)</th>
                 <th className="px-4 py-3">Logged By</th>
+                {canApproveDrops && <th className="px-4 py-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs">
@@ -1218,12 +1315,48 @@ export function ExpenseClient({
                     <td className="px-4 py-3 text-slate-500 text-[11px]">
                       {e.loggedBy}
                     </td>
+                    {canApproveDrops && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoucherErr(null);
+                              setEditingVoucher({
+                                id: e.id,
+                                voucherNumber: e.voucherNumber,
+                                category: e.category,
+                                amount: String(e.amount),
+                                paymentMode: e.paymentMode,
+                                paidTo: e.paidTo,
+                                invoiceRef: e.invoiceRef || '',
+                                notes: e.notes || '',
+                                expenseDate: String(e.expenseDate).slice(0, 10),
+                              });
+                            }}
+                            className="rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                            title={`Edit voucher ${e.voucherNumber}`}
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={voucherBusy}
+                            onClick={() => handleDeleteVoucher(e)}
+                            className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white cursor-pointer"
+                            title={`Cancel & reverse voucher ${e.voucherNumber}`}
+                          >
+                            🗑️ Reverse
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
               {filteredExpenses.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-xs text-slate-500">
+                  <td colSpan={canApproveDrops ? 9 : 8} className="py-12 text-center text-xs text-slate-500">
                     No petty cash expense vouchers match your search or filters.
                   </td>
                 </tr>
@@ -1854,6 +1987,113 @@ export function ExpenseClient({
                 </button>
                 <button type="submit" disabled={drawerBusy} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer">
                   {drawerBusy ? 'Submitting…' : isFrontDesk ? 'Submit Blind Count' : 'Finalize & Audit Closeout'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Expense Voucher Modal */}
+      {editingVoucher && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">
+                ✏️ Edit Expense Voucher · <span className="font-mono">{editingVoucher.voucherNumber}</span>
+              </h3>
+              <button type="button" onClick={() => setEditingVoucher(null)} className="text-muted-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            {voucherErr && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                {voucherErr}
+              </div>
+            )}
+            <form onSubmit={handleSaveEditVoucher} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Expense Category *</label>
+                  <CustomDropdown
+                    value={editingVoucher.category}
+                    onChange={(v) => setEditingVoucher({ ...editingVoucher, category: v })}
+                    options={categories.map((c) => ({ value: c.code, label: `${c.icon} ${c.name}` }))}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Amount (₹) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={editingVoucher.amount}
+                    onChange={(e) => setEditingVoucher({ ...editingVoucher, amount: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold text-foreground"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Payee / Vendor Name *</label>
+                  <input
+                    required
+                    value={editingVoucher.paidTo}
+                    onChange={(e) => setEditingVoucher({ ...editingVoucher, paidTo: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Disbursed Mode</label>
+                  <CustomDropdown
+                    value={editingVoucher.paymentMode}
+                    onChange={(v) => setEditingVoucher({ ...editingVoucher, paymentMode: v })}
+                    options={[
+                      { value: 'CASH_DRAWER', label: '💵 Cash Drawer' },
+                      { value: 'UPI', label: '📲 Business UPI' },
+                      { value: 'BANK_TRANSFER', label: '🏦 Bank Transfer' },
+                      { value: 'PETTY_CARD', label: '💳 Petty Card' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Voucher Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={editingVoucher.expenseDate}
+                    onChange={(e) => setEditingVoucher({ ...editingVoucher, expenseDate: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Invoice Ref</label>
+                  <input
+                    value={editingVoucher.invoiceRef}
+                    onChange={(e) => setEditingVoucher({ ...editingVoucher, invoiceRef: e.target.value })}
+                    placeholder="Bill / receipt number"
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Notes</label>
+                <input
+                  value={editingVoucher.notes}
+                  onChange={(e) => setEditingVoucher({ ...editingVoucher, notes: e.target.value })}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground bg-muted/40 rounded-xl px-3 py-2 border border-border">
+                Changing the amount, category, date, or payment mode automatically posts a reversal journal entry and records the updated GL posting.
+              </p>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingVoucher(null)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={voucherBusy} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                  {voucherBusy ? 'Saving…' : 'Save Voucher Changes'}
                 </button>
               </div>
             </form>

@@ -46,7 +46,7 @@ export class NightAuditController {
         bDate = { currentBusinessDate: new Date().toISOString().slice(0, 10), isAuditInProgress: false, lastAuditedAt: null };
       }
 
-      const totalRooms = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE tenant_id = $1 AND property_id = $2`, [user.tenantId, user.propertyId])).rows[0]?.n ?? 0);
+      const totalRooms = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE tenant_id = $1 AND property_id = $2 AND coalesce(is_active, true) = true`, [user.tenantId, user.propertyId])).rows[0]?.n ?? 0);
       const inHouseRooms = Number(
         (await c.query(`SELECT count(*)::int AS n FROM reservations WHERE tenant_id = $1 AND property_id = $2 AND status = 'checked_in'`, [user.tenantId, user.propertyId])).rows[0]?.n ?? 0,
       );
@@ -615,7 +615,7 @@ export class NightAuditController {
       const fnbTaxPosted = Math.round(Number(fnbSummary?.fnbTax ?? 0) * 100) / 100;
       taxPosted = Math.round((taxPosted + fnbTaxPosted) * 100) / 100;
 
-      totalRooms = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE tenant_id = $1 AND property_id = $2`, [user.tenantId, user.propertyId])).rows[0]?.n ?? 0);
+      totalRooms = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE tenant_id = $1 AND property_id = $2 AND coalesce(is_active, true) = true`, [user.tenantId, user.propertyId])).rows[0]?.n ?? 0);
       roomsOccupied = checkedInReservations.length;
       occupancyRate = totalRooms > 0 ? Math.round((roomsOccupied / totalRooms) * 10000) / 100 : 0;
       adr = roomsOccupied > 0 ? Math.round((roomRevenuePosted / roomsOccupied) * 100) / 100 : 0;

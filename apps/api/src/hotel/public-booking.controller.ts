@@ -46,7 +46,7 @@ export class PublicBookingController {
       // 3. Get room types for default property
       const roomTypesRes = await c.query(
         `SELECT rt.id, rt.name, rt.base_rate::float8 as "baseRate", rt.capacity, rt.description,
-                (SELECT count(*)::int FROM rooms ro WHERE ro.room_type_id = rt.id AND ro.property_id = $1) as "totalKeys"
+                (SELECT count(*)::int FROM rooms ro WHERE ro.room_type_id = rt.id AND ro.property_id = $1 AND coalesce(ro.is_active, true) = true) as "totalKeys"
          FROM room_types rt
          WHERE rt.property_id = $1
          ORDER BY rt.base_rate ASC`,
@@ -126,7 +126,7 @@ export class PublicBookingController {
       // Find available room using stay_time tstzrange overlap with lock to prevent race double-bookings
       const availRoom = await c.query(
         `SELECT r.id, r.number FROM rooms r
-         WHERE r.property_id = $1 AND r.room_type_id = $2 AND r.status != 'maintenance'
+         WHERE r.property_id = $1 AND r.room_type_id = $2 AND r.status != 'maintenance' AND coalesce(r.is_active, true) = true
          AND NOT EXISTS (
            SELECT 1 FROM reservations res
            WHERE res.room_id = r.id

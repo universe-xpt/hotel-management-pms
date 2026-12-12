@@ -327,6 +327,23 @@ export async function transferRoomFloorAction(fromFloor: number, toFloor: number
   }
 }
 
+export async function deleteRoomAction(id: string, targetRoomId?: string) {
+  try {
+    const res = await api<any>(`/hotel/rooms/${id}`, {
+      method: 'DELETE',
+      body: targetRoomId ? JSON.stringify({ targetRoomId }) : undefined,
+    });
+    revalidatePath('/settings');
+    revalidatePath('/rooms');
+    revalidatePath('/dashboard');
+    revalidatePath('/room-calendar');
+    revalidatePath('/reservations');
+    return { ok: true, message: res.message, archived: res.archived, transferredCount: res.transferredCount };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
 export async function deleteExpenseCategorySetting(id: string) {
   let error: string | null = null;
   try {
@@ -444,6 +461,30 @@ export async function deleteCommonExpenseSetting(id: string) {
     redirect(`/settings?tab=expenses&error=${encodeURIComponent(error)}`);
   }
   redirect('/settings?tab=expenses&ok=Common+expense+item+removed');
+}
+
+export async function updateCommonExpenseAction(
+  id: string,
+  input: {
+    name?: string;
+    categoryCode?: string;
+    defaultAmount?: number;
+    defaultVendorName?: string;
+    defaultPaymentMode?: string;
+    description?: string;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/common-items/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/expenses');
+    return { ok: true, item: res.item, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
 }
 
 // --- Banquet Venues Actions ---

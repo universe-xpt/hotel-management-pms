@@ -170,7 +170,7 @@ export class IncomeController {
 
       // 3. Property Room Capacity
       const roomCountRes = await c.query(
-        `SELECT count(*)::int AS count FROM rooms WHERE tenant_id = $1 AND property_id = $2`,
+        `SELECT count(*)::int AS count FROM rooms WHERE tenant_id = $1 AND property_id = $2 AND coalesce(is_active, true) = true`,
         [user.tenantId, user.propertyId],
       );
       const totalRooms = Math.max(1, Number(roomCountRes.rows[0]?.count ?? 18));

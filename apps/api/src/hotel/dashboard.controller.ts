@@ -14,7 +14,7 @@ export class DashboardController {
   @RequirePermission(PERMISSIONS.ROOM_READ)
   get(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const rooms = (await c.query(`select status, count(*)::int as n from rooms group by status`)).rows;
+      const rooms = (await c.query(`select status, count(*)::int as n from rooms where coalesce(is_active, true) = true group by status`)).rows;
       const byStatus = Object.fromEntries(rooms.map((r) => [r.status, r.n])) as Record<string, number>;
       // "Today" is the hotel's own date (tenant timezone), not the server's.
       const arrivals = (await c.query(`select count(*)::int as n from reservations where status = 'reserved' and check_in = tenant_today()`)).rows[0].n;
@@ -128,6 +128,7 @@ export class DashboardController {
          FROM rooms rm
          JOIN room_types rt ON rt.id = rm.room_type_id
          WHERE rm.tenant_id = $1 AND rm.property_id = $2
+           AND coalesce(rm.is_active, true) = true
            AND rm.status = 'available'
          ORDER BY rm.number ASC`,
         [user.tenantId, user.propertyId],

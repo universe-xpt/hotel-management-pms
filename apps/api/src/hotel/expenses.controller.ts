@@ -1331,6 +1331,71 @@ export class ExpensesController {
     });
   }
 
+  @Patch('common-items/:id')
+  @Roles('owner', 'manager', 'accountant')
+  @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
+  async updateCommonExpenseItem(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      name?: string;
+      categoryCode?: string;
+      defaultAmount?: number;
+      defaultVendorName?: string;
+      defaultPaymentMode?: string;
+      description?: string;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body?.name !== undefined && body.name.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body?.categoryCode !== undefined && body.categoryCode.trim()) {
+        params.push(body.categoryCode.trim());
+        updates.push(`category_code = $${params.length}`);
+      }
+      if (body?.defaultAmount !== undefined && Number.isFinite(Number(body.defaultAmount))) {
+        params.push(Math.max(0, Number(body.defaultAmount)));
+        updates.push(`default_amount = $${params.length}`);
+      }
+      if (body?.defaultVendorName !== undefined) {
+        params.push(body.defaultVendorName.trim() || null);
+        updates.push(`default_vendor_name = $${params.length}`);
+      }
+      if (body?.defaultPaymentMode !== undefined && body.defaultPaymentMode.trim()) {
+        params.push(body.defaultPaymentMode.trim());
+        updates.push(`default_payment_mode = $${params.length}`);
+      }
+      if (body?.description !== undefined) {
+        params.push(body.description.trim() || null);
+        updates.push(`description = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('Provide at least one field to update.');
+
+      const res = await c.query(
+        `update common_expense_items
+         set ${updates.join(', ')}
+         where id = $1 and property_id = $2 and is_active = true
+         returning id, name, category_code as "categoryCode",
+                   default_amount::float8 as "defaultAmount",
+                   default_vendor_name as "defaultVendorName",
+                   default_payment_mode as "defaultPaymentMode",
+                   description, is_active as "isActive"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Common expense template not found.');
+      return {
+        success: true,
+        item: res.rows[0],
+        message: `Common expense "${res.rows[0].name}" updated.`,
+      };
+    });
+  }
+
   @Delete('common-items/:id')
   @Roles('owner', 'manager', 'accountant')
   @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
@@ -1519,6 +1584,129 @@ export class ExpensesController {
         success: true,
         voucher,
         message: `Expense voucher ${voucherNumber} logged successfully.`,
+      };
+    });
+  }
+
+  @Patch(':id')
+  @Roles('owner', 'manager', 'accountant')
+  @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
+  async updateExpense(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      category?: string;
+      amount?: number;
+      paymentMode?: string;
+      paidTo?: string;
+      invoiceRef?: string;
+      notes?: string;
+      expenseDate?: string;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const oldRow = (
+        await c.query(
+          `select id, voucher_number as "voucherNumber", category, amount::float8 as amount,
+                  payment_mode as "paymentMode", paid_to as "paidTo", invoice_ref as "invoiceRef",
+                  notes, expense_date::text as "expenseDate"
+           from hotel_expenses where id = $1 and property_id = $2 for update`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!oldRow) throw new NotFoundException('Expense voucher not found.');
+
+      const nextCategory = body.category?.trim() || oldRow.category;
+      const nextAmount = body.amount !== undefined ? Number(body.amount) : Number(oldRow.amount);
+      if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
+        throw new BadRequestException('Expense amount must be greater than zero.');
+      }
+      const nextMode = body.paymentMode?.trim() || oldRow.paymentMode || 'CASH_DRAWER';
+      const nextPaidTo = body.paidTo !== undefined ? body.paidTo.trim() : oldRow.paidTo;
+      if (!nextPaidTo) throw new BadRequestException('Paid To / Vendor name is required.');
+      const nextInvoiceRef = body.invoiceRef !== undefined ? (body.invoiceRef.trim() || null) : oldRow.invoiceRef;
+      const nextNotes = body.notes !== undefined ? (body.notes.trim() || null) : oldRow.notes;
+      const nextDate = body.expenseDate ? body.expenseDate.slice(0, 10) : String(oldRow.expenseDate).slice(0, 10);
+
+      const res = await c.query(
+        `update hotel_expenses
+         set category = $3,
+             amount = $4,
+             payment_mode = $5,
+             paid_to = $6,
+             invoice_ref = $7,
+             notes = $8,
+             expense_date = $9::date
+         where id = $1 and property_id = $2
+         returning id, voucher_number as "voucherNumber", category, amount::float8 as amount,
+                   payment_mode as "paymentMode", paid_to as "paidTo", invoice_ref as "invoiceRef",
+                   receipt_url as "receiptUrl", notes, logged_by as "loggedBy",
+                   expense_date as "expenseDate", created_at as "createdAt"`,
+        [id, user.propertyId, nextCategory, nextAmount, nextMode, nextPaidTo, nextInvoiceRef, nextNotes, nextDate],
+      );
+      const updated = res.rows[0];
+
+      const financialChanged =
+        Number(oldRow.amount) !== nextAmount ||
+        oldRow.category !== nextCategory ||
+        oldRow.paymentMode !== nextMode ||
+        String(oldRow.expenseDate).slice(0, 10) !== nextDate;
+
+      if (financialChanged) {
+        const oldCatGl = (
+          await c.query(
+            `select gl_account_code from expense_categories where property_id = $1 and code = $2 limit 1`,
+            [user.propertyId, oldRow.category],
+          )
+        ).rows[0]?.gl_account_code;
+        const oldGlCode = oldCatGl || DEFAULT_EXPENSE_GL_BY_CODE[oldRow.category] || '5030';
+        const wasCashDrawer = (oldRow.paymentMode || 'CASH_DRAWER') === 'CASH_DRAWER';
+
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'REV',
+          voucherDate: String(oldRow.expenseDate).slice(0, 10),
+          sourceModule: 'PETTY_CASH_REVERSAL',
+          sourceReferenceId: oldRow.id,
+          narration: `Voucher Revision Reversal: ${oldRow.voucherNumber} (${oldRow.paidTo})`,
+          userId: user.id,
+          lines: [
+            { accountCode: wasCashDrawer ? '1010' : '1020', debit: Number(oldRow.amount), narration: `Revision Reversal (${oldRow.voucherNumber})` },
+            { accountCode: oldGlCode, credit: Number(oldRow.amount), narration: `Expense Revision (${oldRow.category})` },
+          ],
+        });
+
+        const newCatGl = (
+          await c.query(
+            `select gl_account_code from expense_categories where property_id = $1 and code = $2 limit 1`,
+            [user.propertyId, nextCategory],
+          )
+        ).rows[0]?.gl_account_code;
+        const newGlCode = newCatGl || DEFAULT_EXPENSE_GL_BY_CODE[nextCategory] || '5030';
+        const isCashDrawer = nextMode === 'CASH_DRAWER';
+
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'EXP',
+          voucherDate: nextDate,
+          sourceModule: 'PETTY_CASH',
+          sourceReferenceId: updated.id,
+          narration: `Revised Petty Cash Expense: ${nextCategory} to ${nextPaidTo} (${updated.voucherNumber})`,
+          userId: user.id,
+          lines: [
+            { accountCode: newGlCode, debit: nextAmount, narration: `${nextCategory}: ${nextPaidTo}` },
+            { accountCode: isCashDrawer ? '1010' : '1020', credit: nextAmount, narration: isCashDrawer ? 'Cash Drawer Payout' : 'Bank/UPI Expense Payout' },
+          ],
+        });
+      }
+
+      return {
+        success: true,
+        voucher: updated,
+        message: `Voucher ${updated.voucherNumber} updated successfully.`,
       };
     });
   }

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { CustomDropdown } from '@/components/ui';
 import {
   createCorporateAccountAction,
+  updateCorporateAccountAction,
+  deleteCorporateAccountAction,
   fetchCorporateLedgerAction,
   recordCorporatePaymentAction,
 } from './actions';
@@ -104,6 +106,64 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
     setSettleAmount(nextBalance > 0 ? String(nextBalance) : '');
     setSettleRef('');
     setSettleNotes('');
+    router.refresh();
+  };
+
+  const [editingAccount, setEditingAccount] = useState<{
+    id: string;
+    companyName: string;
+    gstin: string;
+    panNumber: string;
+    contactPerson: string;
+    contactEmail: string;
+    contactPhone: string;
+    creditLimit: string;
+    creditPeriodDays: string;
+  } | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const handleSaveEditAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    setEditBusy(true);
+    setEditError(null);
+    const res = await updateCorporateAccountAction(editingAccount.id, {
+      companyName: editingAccount.companyName.trim(),
+      gstin: editingAccount.gstin.trim().toUpperCase(),
+      panNumber: editingAccount.panNumber.trim().toUpperCase(),
+      contactPerson: editingAccount.contactPerson.trim(),
+      contactEmail: editingAccount.contactEmail.trim(),
+      contactPhone: editingAccount.contactPhone.trim(),
+      creditLimit: Number(editingAccount.creditLimit) || 0,
+      creditPeriodDays: Number(editingAccount.creditPeriodDays) || 30,
+    });
+    setEditBusy(false);
+    if (!res.ok) {
+      setEditError(res.error || 'Could not update corporate account');
+      return;
+    }
+    if (res.account) {
+      setAccounts((prev) => prev.map((row) => (row.id === editingAccount.id ? { ...row, ...res.account } : row)));
+    }
+    setEditingAccount(null);
+    router.refresh();
+  };
+
+  const handleDeleteCorporate = async (account: CorporateAccount) => {
+    if (!confirm(`Remove or deactivate corporate account "${account.companyName}"?`)) return;
+    setEditBusy(true);
+    const res = await deleteCorporateAccountAction(account.id);
+    setEditBusy(false);
+    if (!res.ok) {
+      alert(res.error || 'Could not remove corporate account');
+      return;
+    }
+    if (res.archived) {
+      setAccounts((prev) => prev.map((row) => (row.id === account.id ? { ...row, isActive: false } : row)));
+    } else {
+      setAccounts((prev) => prev.filter((row) => row.id !== account.id));
+    }
     router.refresh();
   };
 
@@ -241,8 +301,14 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                       GST: {a.gstin || 'Unregistered'}{a.panNumber ? ` · PAN: ${a.panNumber}` : ''}
                     </p>
                   </div>
-                  <span className="shrink-0 inline-flex rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">
-                    Active
+                  <span
+                    className={`shrink-0 inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      a.isActive === false
+                        ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                        : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400'
+                    }`}
+                  >
+                    {a.isActive === false ? 'Inactive' : 'Active'}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
@@ -263,13 +329,43 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                     <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹{available.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openLedgerModal(a)}
-                  className="w-full rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 cursor-pointer"
-                >
-                  💳 View Ledger &amp; Record Payment
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openLedgerModal(a)}
+                    className="flex-1 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 cursor-pointer"
+                  >
+                    💳 Ledger &amp; Pay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditError(null);
+                      setEditingAccount({
+                        id: a.id,
+                        companyName: a.companyName,
+                        gstin: a.gstin || '',
+                        panNumber: a.panNumber || '',
+                        contactPerson: a.contactPerson || '',
+                        contactEmail: a.contactEmail || '',
+                        contactPhone: a.contactPhone || '',
+                        creditLimit: String(a.creditLimit),
+                        creditPeriodDays: String(a.creditPeriodDays),
+                      });
+                    }}
+                    className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-muted/50 cursor-pointer"
+                  >
+                    ✏️ Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={editBusy}
+                    onClick={() => handleDeleteCorporate(a)}
+                    className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white cursor-pointer"
+                  >
+                    🗑️
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -324,18 +420,56 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                       {a.creditPeriodDays} Days
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <span className="inline-flex rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">
-                        Active
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          a.isActive === false
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                            : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400'
+                        }`}
+                      >
+                        {a.isActive === false ? 'Inactive' : 'Active'}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => openLedgerModal(a)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted/60 cursor-pointer transition"
-                      >
-                        💳 Ledger &amp; Settle
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openLedgerModal(a)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted/60 cursor-pointer transition"
+                        >
+                          💳 Ledger &amp; Settle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditError(null);
+                            setEditingAccount({
+                              id: a.id,
+                              companyName: a.companyName,
+                              gstin: a.gstin || '',
+                              panNumber: a.panNumber || '',
+                              contactPerson: a.contactPerson || '',
+                              contactEmail: a.contactEmail || '',
+                              contactPhone: a.contactPhone || '',
+                              creditLimit: String(a.creditLimit),
+                              creditPeriodDays: String(a.creditPeriodDays),
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted/60 cursor-pointer transition"
+                          title={`Edit ${a.companyName}`}
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={editBusy}
+                          onClick={() => handleDeleteCorporate(a)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white cursor-pointer transition"
+                          title={`Remove or deactivate ${a.companyName}`}
+                        >
+                          🗑️
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -679,6 +813,109 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Edit Corporate Account Modal */}
+      {editingAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Corporate / Agency Account</h3>
+              <button type="button" onClick={() => setEditingAccount(null)} className="text-muted-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            {editError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                {editError}
+              </div>
+            )}
+            <form onSubmit={handleSaveEditAccount} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Company / Travel Agency Name *</label>
+                <input
+                  required
+                  value={editingAccount.companyName}
+                  onChange={(e) => setEditingAccount({ ...editingAccount, companyName: e.target.value })}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">GSTIN</label>
+                  <input
+                    value={editingAccount.gstin}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, gstin: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono uppercase text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">PAN Number</label>
+                  <input
+                    value={editingAccount.panNumber}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, panNumber: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono uppercase text-foreground"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Contact Person</label>
+                  <input
+                    value={editingAccount.contactPerson}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, contactPerson: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Phone</label>
+                  <input
+                    value={editingAccount.contactPhone}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, contactPhone: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={editingAccount.contactEmail}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, contactEmail: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Credit Limit (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editingAccount.creditLimit}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, creditLimit: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Credit Period (Days)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editingAccount.creditPeriodDays}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, creditPeriodDays: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingAccount(null)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={editBusy} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                  {editBusy ? 'Saving…' : 'Save Corporate Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -24,6 +24,7 @@ import {
   updateRoomTypeSetting,
   deleteRoomTypeAction,
   transferRoomFloorAction,
+  deleteRoomAction,
   updatePropertyProfileSetting,
   updateUpiSetting,
   updateKeySystemSetting,
@@ -43,6 +44,7 @@ import {
   createVendorSetting,
   deleteVendorSetting,
   createCommonExpenseSetting,
+  updateCommonExpenseAction,
   deleteCommonExpenseSetting,
   createVenueSetting,
   updateVenueSetting,
@@ -84,6 +86,7 @@ import {
   updateMenuCategoryAction,
   deleteMenuCategoryAction,
   createMenuItemAction,
+  updateMenuItemAction,
   deleteMenuItemAction,
   toggleMenuItemStockAction,
 } from '../restaurant/actions';
@@ -369,6 +372,13 @@ interface SettingsViewProps {
     maintenanceIssue?: string | null;
     loggedAt: string;
   }[];
+  reservedBookings?: {
+    id: string;
+    roomId: string;
+    guestName: string;
+    checkIn: string;
+    checkOut: string;
+  }[];
   readOnly: boolean;
 }
 
@@ -418,6 +428,7 @@ export function SettingsView({
   minibarCatalog = [],
   dynamicPricingRules = [],
   housekeepingLogs = [],
+  reservedBookings = [],
   readOnly,
 }: SettingsViewProps) {
   const router = useRouter();
@@ -564,6 +575,7 @@ export function SettingsView({
       | 'menu_category'
       | 'room_type'
       | 'floor'
+      | 'room'
       | 'outlet'
       | 'banquet_venue';
     id: string;
@@ -580,7 +592,32 @@ export function SettingsView({
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferErr, setTransferErr] = useState<string | null>(null);
 
-  // Shared Inline Edit Modal State for Categories / Outlets / Floors / Vendors
+  // Shared Inline Edit Modal State for Categories / Outlets / Floors / Vendors / Dishes / Tables / Templates
+  const [editingDish, setEditingDish] = useState<{
+    id: string;
+    categoryId: string;
+    name: string;
+    itemCode: string;
+    price: string;
+    foodType: 'veg' | 'non_veg' | 'egg';
+    description: string;
+    kitchenStation: string;
+  } | null>(null);
+  const [editingTable, setEditingTable] = useState<{
+    id: string;
+    tableNumber: string;
+    capacity: string;
+    section: string;
+  } | null>(null);
+  const [editingCommonExpense, setEditingCommonExpense] = useState<{
+    id: string;
+    name: string;
+    categoryCode: string;
+    defaultAmount: string;
+    defaultVendorName: string;
+    defaultPaymentMode: string;
+    description: string;
+  } | null>(null);
   const [editingExpenseCat, setEditingExpenseCat] = useState<{
     id: string;
     name: string;
@@ -649,6 +686,8 @@ export function SettingsView({
       res = await deleteRoomTypeAction(transferModal.id, targetValue || undefined);
     } else if (transferModal.kind === 'floor') {
       res = await transferRoomFloorAction(Number(transferModal.id), Number(targetValue));
+    } else if (transferModal.kind === 'room') {
+      res = await deleteRoomAction(transferModal.id, targetValue || undefined);
     } else if (transferModal.kind === 'outlet') {
       const r = await deleteRestaurantOutletAction(transferModal.id, targetValue || undefined);
       res = { ok: r.ok, error: r.ok ? undefined : r.error, message: r.data?.message };
@@ -755,7 +794,7 @@ export function SettingsView({
         );
         setMsg({
           type: 'ok',
-          text: `Dish marked as ${nextOutOfStock ? '86 (Out of Stock)' : 'In Stock'}.`,
+          text: `Dish marked as ${nextOutOfStock ? 'Out of Stock' : 'In Stock'}.`,
         }, 'restaurant');
         router.refresh();
       } else {
@@ -1685,9 +1724,49 @@ export function SettingsView({
                             ]}
                           />
                         </div>
-                        <button type="submit" disabled={readOnly} className={`${btnGhostCls} sm:col-span-2 text-xs`}>
-                          Save Room Changes
-                        </button>
+                        <div className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-1">
+                          <button type="submit" disabled={readOnly} className={`${btnGhostCls} flex-1 text-xs`}>
+                            Save Room Changes
+                          </button>
+                          <button
+                            type="button"
+                            disabled={readOnly || rm.status === 'occupied'}
+                            title={
+                              rm.status === 'occupied'
+                                ? 'Cannot remove room while a checked-in guest is in-house'
+                                : `Remove Room ${rm.number}`
+                            }
+                            onClick={() => {
+                              const upcoming = reservedBookings.filter((b) => b.roomId === rm.id);
+                              setTransferErr(null);
+                              setTransferModal({
+                                kind: 'room',
+                                id: rm.id,
+                                title: `Remove Room ${rm.number}`,
+                                entityName: `Room ${rm.number} (Floor ${rm.floor})`,
+                                itemLabel: 'upcoming reservation',
+                                targetLabel: 'Transfer Upcoming Bookings to Room *',
+                                currentItems: upcoming.map((b) => ({
+                                  id: b.id,
+                                  label: b.guestName || 'Guest Booking',
+                                  sub: `${b.checkIn} -> ${b.checkOut}`,
+                                })),
+                                targetOptions: rooms
+                                  .filter((o) => o.id !== rm.id)
+                                  .map((o) => ({
+                                    value: o.id,
+                                    label: `Room ${o.number} (Floor ${o.floor} · ${types.find((t) => t.id === o.roomTypeId)?.name || 'Room'})`,
+                                  })),
+                                emptyMessage: `No upcoming bookings are attached to Room ${rm.number}. Confirm to remove or archive it from active hotel inventory.`,
+                                confirmLabel: upcoming.length > 0 ? 'Transfer Bookings & Remove Room' : 'Remove Room',
+                                tabKey: 'rooms',
+                              });
+                            }}
+                            className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-colors disabled:opacity-35 cursor-pointer"
+                          >
+                            🗑️ Delete
+                          </button>
+                        </div>
                       </form>
                     </details>
                   );
@@ -2326,7 +2405,7 @@ export function SettingsView({
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground font-medium">
-                      Filter by Veg / Non-Veg / Egg, live 86 out-of-stock toggle, and dish deletion.
+                      Filter by Veg / Non-Veg / Egg, live out-of-stock toggle, edit details, and dish deletion.
                     </p>
                   </div>
                 </div>
@@ -2550,7 +2629,7 @@ export function SettingsView({
                     options={[
                       { value: 'all', label: 'All Stock' },
                       { value: 'in_stock', label: '✓ In Stock' },
-                      { value: 'out_of_stock', label: '⚠️ 86 Out of Stock' },
+                      { value: 'out_of_stock', label: '⚠️ Out of Stock' },
                     ]}
                     aria-label="Filter dishes by stock"
                   />
@@ -2587,7 +2666,7 @@ export function SettingsView({
                       <th scope="col" className="px-4 py-3">Category</th>
                       <th scope="col" className="px-4 py-3">Tariff</th>
                       <th scope="col" className="px-4 py-3">GST Slab</th>
-                      <th scope="col" className="px-4 py-3 text-center">Live Stock (86)</th>
+                      <th scope="col" className="px-4 py-3 text-center">Stock Status</th>
                       <th scope="col" className="px-4 py-3 text-right">Action</th>
                     </tr>
                   </thead>
@@ -2642,23 +2721,47 @@ export function SettingsView({
                                 ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-500/30 hover:bg-rose-200 dark:hover:bg-rose-500/30'
                                 : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 hover:bg-emerald-200 dark:hover:bg-emerald-500/30'
                             }`}
-                            title={dish.isOutOfStock ? 'Item is 86 (Out of Stock). Click to mark In Stock.' : 'Item is In Stock. Click to 86.'}
+                            title={dish.isOutOfStock ? 'Item is Out of Stock. Click to mark In Stock.' : 'Item is In Stock. Click to mark Out of Stock.'}
                           >
-                            {dish.isOutOfStock ? '⚠️ 86 (Out of Stock)' : '✓ In Stock'}
+                            {dish.isOutOfStock ? '⚠️ Out of Stock' : '✓ In Stock'}
                           </button>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            disabled={readOnly || submitting}
-                            onClick={() => handleDeleteDish(dish.id, dish.name)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer disabled:opacity-40"
-                            title={`Delete "${dish.name}" from menu`}
-                            aria-label={`Delete dish ${dish.name}`}
-                          >
-                            <span>🗑️</span>
-                            <span>Delete</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={readOnly || submitting}
+                              onClick={() =>
+                                setEditingDish({
+                                  id: dish.id,
+                                  categoryId: dish.categoryId,
+                                  name: dish.name,
+                                  itemCode: dish.itemCode || '',
+                                  price: String(dish.price),
+                                  foodType: (dish.foodType as 'veg' | 'non_veg' | 'egg') || 'veg',
+                                  description: dish.description || '',
+                                  kitchenStation: dish.kitchenStation || 'main_kitchen',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted transition-all shadow-2xs cursor-pointer disabled:opacity-40"
+                              title={`Edit "${dish.name}"`}
+                              aria-label={`Edit dish ${dish.name}`}
+                            >
+                              <span>✏️</span>
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={readOnly || submitting}
+                              onClick={() => handleDeleteDish(dish.id, dish.name)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer disabled:opacity-40"
+                              title={`Delete "${dish.name}" from menu`}
+                              aria-label={`Delete dish ${dish.name}`}
+                            >
+                              <span>🗑️</span>
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -2738,16 +2841,35 @@ export function SettingsView({
 
                     <div className="flex items-center justify-between pt-2 border-t border-border text-xs">
                       <span className="text-muted-foreground font-medium text-[11px]">👥 {t.capacity} Covers</span>
-                      <button
-                        type="button"
-                        disabled={!isVacant || readOnly || submitting}
-                        onClick={() => handleDeleteTable(t.id, t.tableNumber)}
-                        className="rounded-lg p-1 text-muted-foreground hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300 transition-colors disabled:opacity-20 cursor-pointer"
-                        title={isVacant ? `Delete Table ${t.tableNumber}` : 'Cannot delete an occupied table with active order'}
-                        aria-label={`Delete table ${t.tableNumber}`}
-                      >
-                        🗑️
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={readOnly || submitting}
+                          onClick={() =>
+                            setEditingTable({
+                              id: t.id,
+                              tableNumber: t.tableNumber,
+                              capacity: String(t.capacity),
+                              section: t.section || 'Main AC Hall',
+                            })
+                          }
+                          className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-20 cursor-pointer"
+                          title={`Edit Table ${t.tableNumber}`}
+                          aria-label={`Edit table ${t.tableNumber}`}
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isVacant || readOnly || submitting}
+                          onClick={() => handleDeleteTable(t.id, t.tableNumber)}
+                          className="rounded-lg p-1 text-muted-foreground hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300 transition-colors disabled:opacity-20 cursor-pointer"
+                          title={isVacant ? `Delete Table ${t.tableNumber}` : 'Cannot delete an occupied table with active order'}
+                          aria-label={`Delete table ${t.tableNumber}`}
+                        >
+                          🗑️
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -4327,13 +4449,31 @@ export function SettingsView({
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-4 shrink-0">
-                          <div className="text-right">
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right mr-2">
                             <p className="font-mono font-bold text-foreground text-sm">
                               ₹{ci.defaultAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </p>
                             <p className="text-[10px] text-muted-foreground">Default rate</p>
                           </div>
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              setEditingCommonExpense({
+                                id: ci.id,
+                                name: ci.name,
+                                categoryCode: ci.categoryCode,
+                                defaultAmount: String(ci.defaultAmount),
+                                defaultVendorName: ci.defaultVendorName || '',
+                                defaultPaymentMode: ci.defaultPaymentMode || 'CASH_DRAWER',
+                                description: ci.description || '',
+                              })
+                            }
+                            className="rounded-md bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted/80 transition cursor-pointer"
+                          >
+                            ✏️ Edit
+                          </button>
                           <button
                             type="button"
                             disabled={readOnly}
@@ -6331,6 +6471,252 @@ export function SettingsView({
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
                 <button type="button" onClick={() => setEditingFloor(null)} className={btnGhostCls}>Cancel</button>
                 <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Moving…' : 'Move All Rooms'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Menu Dish Modal */}
+      {editingDish && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Menu Dish</h3>
+              <button type="button" onClick={() => setEditingDish(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateMenuItemAction(editingDish.id, {
+                  categoryId: editingDish.categoryId,
+                  name: editingDish.name,
+                  itemCode: editingDish.itemCode || undefined,
+                  price: Number(editingDish.price),
+                  foodType: editingDish.foodType,
+                  description: editingDish.description,
+                  kitchenStation: editingDish.kitchenStation,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || `Dish "${editingDish.name}" updated.` }, 'restaurant');
+                  setEditingDish(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update dish.' }, 'restaurant');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold mb-1">Dish Name *</label>
+                  <input required value={editingDish.name} onChange={(e) => setEditingDish({ ...editingDish, name: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Item Code</label>
+                  <input value={editingDish.itemCode} onChange={(e) => setEditingDish({ ...editingDish, itemCode: e.target.value })} className={`${inputCls} font-mono uppercase`} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Category *</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingDish.categoryId}
+                    onChange={(v) => setEditingDish({ ...editingDish, categoryId: v })}
+                    options={localMenu.map((c) => ({ value: c.id, label: c.name }))}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Tariff Price (₹) *</label>
+                  <input type="number" step="0.01" min="1" required value={editingDish.price} onChange={(e) => setEditingDish({ ...editingDish, price: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Dietary Type</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingDish.foodType}
+                    onChange={(v) => setEditingDish({ ...editingDish, foodType: v as 'veg' | 'non_veg' | 'egg' })}
+                    options={[
+                      { value: 'veg', label: 'Pure Veg' },
+                      { value: 'non_veg', label: 'Non-Veg' },
+                      { value: 'egg', label: 'Egg' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Kitchen Station</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingDish.kitchenStation}
+                    onChange={(v) => setEditingDish({ ...editingDish, kitchenStation: v })}
+                    options={[
+                      { value: 'main_kitchen', label: 'Main Kitchen' },
+                      { value: 'tandoor', label: 'Tandoor' },
+                      { value: 'chinese_wok', label: 'Chinese Wok' },
+                      { value: 'bakery_dessert', label: 'Bakery & Desserts' },
+                      { value: 'bar_beverages', label: 'Bar & Beverages' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Description</label>
+                  <input value={editingDish.description} onChange={(e) => setEditingDish({ ...editingDish, description: e.target.value })} placeholder="Ingredients or plating note" className={inputCls} />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingDish(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Dish'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Dining Table Modal */}
+      {editingTable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Dining Table</h3>
+              <button type="button" onClick={() => setEditingTable(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateRestaurantTableAction(editingTable.id, {
+                  tableNumber: editingTable.tableNumber,
+                  capacity: Number(editingTable.capacity) || 4,
+                  section: editingTable.section,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setLocalTables((prev) =>
+                    prev.map((tbl) =>
+                      tbl.id === editingTable.id
+                        ? {
+                            ...tbl,
+                            tableNumber: editingTable.tableNumber,
+                            capacity: Number(editingTable.capacity) || tbl.capacity,
+                            section: editingTable.section,
+                          }
+                        : tbl,
+                    ),
+                  );
+                  setMsg({ type: 'ok', text: `Table "${editingTable.tableNumber}" updated.` }, 'restaurant');
+                  setEditingTable(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update table.' }, 'restaurant');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Table Number *</label>
+                  <input required value={editingTable.tableNumber} onChange={(e) => setEditingTable({ ...editingTable, tableNumber: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Covers / Seats *</label>
+                  <input type="number" min="1" max="50" required value={editingTable.capacity} onChange={(e) => setEditingTable({ ...editingTable, capacity: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Floor Zone / Section *</label>
+                <input required value={editingTable.section} onChange={(e) => setEditingTable({ ...editingTable, section: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingTable(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Table'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Common Expense Template Modal */}
+      {editingCommonExpense && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Common Expense Template</h3>
+              <button type="button" onClick={() => setEditingCommonExpense(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateCommonExpenseAction(editingCommonExpense.id, {
+                  name: editingCommonExpense.name,
+                  categoryCode: editingCommonExpense.categoryCode,
+                  defaultAmount: Number(editingCommonExpense.defaultAmount) || 0,
+                  defaultVendorName: editingCommonExpense.defaultVendorName,
+                  defaultPaymentMode: editingCommonExpense.defaultPaymentMode,
+                  description: editingCommonExpense.description,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || `Template "${editingCommonExpense.name}" updated.` }, 'expenses');
+                  setEditingCommonExpense(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update template.' }, 'expenses');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Template Name *</label>
+                <input required value={editingCommonExpense.name} onChange={(e) => setEditingCommonExpense({ ...editingCommonExpense, name: e.target.value })} className={inputCls} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Expense Category *</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingCommonExpense.categoryCode}
+                    onChange={(v) => setEditingCommonExpense({ ...editingCommonExpense, categoryCode: v })}
+                    options={expenseCategories.map((c) => ({ value: c.code, label: `${c.icon} ${c.name}` }))}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Default Amount (₹)</label>
+                  <input type="number" min="0" step="0.01" value={editingCommonExpense.defaultAmount} onChange={(e) => setEditingCommonExpense({ ...editingCommonExpense, defaultAmount: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Default Vendor</label>
+                  <input value={editingCommonExpense.defaultVendorName} onChange={(e) => setEditingCommonExpense({ ...editingCommonExpense, defaultVendorName: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Disbursed Mode</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingCommonExpense.defaultPaymentMode}
+                    onChange={(v) => setEditingCommonExpense({ ...editingCommonExpense, defaultPaymentMode: v })}
+                    options={[
+                      { value: 'CASH_DRAWER', label: 'Cash Drawer' },
+                      { value: 'UPI', label: 'Business UPI' },
+                      { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+                      { value: 'PETTY_CARD', label: 'Petty Card' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description</label>
+                <input value={editingCommonExpense.description} onChange={(e) => setEditingCommonExpense({ ...editingCommonExpense, description: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingCommonExpense(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Template'}</button>
               </div>
             </form>
           </div>

@@ -264,7 +264,7 @@ export function KitchenInventoryView({
             {lowStockCount} <span className="text-xs font-normal text-amber-600/80">items below min</span>
           </p>
           <p className="mt-1 text-xs text-amber-700/80 dark:text-amber-300">
-            {lowStockCount > 0 ? 'Restock needed immediately to avoid 86\'ing' : 'All raw material stocks healthy'}
+            {lowStockCount > 0 ? 'Restock needed immediately to prevent dishes going out of stock' : 'All raw material stocks healthy'}
           </p>
         </div>
 

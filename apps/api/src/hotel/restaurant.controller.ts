@@ -1312,6 +1312,107 @@ export class RestaurantController {
     });
   }
 
+  @Patch('menu/items/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async updateMenuItem(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      categoryId?: string;
+      name?: string;
+      itemCode?: string;
+      description?: string;
+      price?: number;
+      foodType?: string;
+      sacCode?: string;
+      gstRate?: number;
+      kitchenStation?: string;
+      isAvailable?: boolean;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const cur = (
+        await c.query(`select id, name from menu_items where id = $1 and property_id = $2`, [id, user.propertyId])
+      ).rows[0];
+      if (!cur) throw new NotFoundException('Menu item not found');
+
+      if (body.categoryId) {
+        const catCheck = await c.query(
+          `select id from menu_categories where id = $1 and property_id = $2`,
+          [body.categoryId, user.propertyId],
+        );
+        if (!catCheck.rowCount) throw new NotFoundException('Menu category not found in this property');
+      }
+
+      if (body.price !== undefined && (Number.isNaN(Number(body.price)) || Number(body.price) <= 0)) {
+        throw new BadRequestException('Dish price must be greater than zero.');
+      }
+
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body.categoryId) {
+        params.push(body.categoryId);
+        updates.push(`category_id = $${params.length}`);
+      }
+      if (body.name !== undefined && body.name.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body.itemCode !== undefined) {
+        params.push(body.itemCode.trim() || null);
+        updates.push(`item_code = coalesce($${params.length}, item_code)`);
+      }
+      if (body.description !== undefined) {
+        params.push(body.description.trim() || null);
+        updates.push(`description = $${params.length}`);
+      }
+      if (body.price !== undefined) {
+        params.push(Number(body.price));
+        updates.push(`price = $${params.length}`);
+      }
+      if (body.foodType !== undefined && ['veg', 'non_veg', 'egg'].includes(body.foodType)) {
+        params.push(body.foodType);
+        updates.push(`food_type = $${params.length}`);
+      }
+      if (body.sacCode !== undefined && body.sacCode.trim()) {
+        params.push(body.sacCode.trim());
+        updates.push(`sac_code = $${params.length}`);
+      }
+      if (body.gstRate !== undefined && Number.isFinite(Number(body.gstRate))) {
+        params.push(Number(body.gstRate));
+        updates.push(`gst_rate = $${params.length}`);
+      }
+      if (body.kitchenStation !== undefined) {
+        params.push(body.kitchenStation.trim() || null);
+        updates.push(`kitchen_station = coalesce($${params.length}, kitchen_station)`);
+      }
+      if (typeof body.isAvailable === 'boolean') {
+        params.push(body.isAvailable);
+        updates.push(`is_available = $${params.length}`);
+      }
+
+      if (!updates.length) throw new BadRequestException('No dish fields provided to update.');
+
+      const res = await c.query(
+        `update menu_items
+         set ${updates.join(', ')}, updated_at = now()
+         where id = $1 and property_id = $2
+         returning id, category_id as "categoryId", name, item_code as "itemCode",
+                   description, price::float8 as price, food_type as "foodType", sac_code as "sacCode",
+                   gst_rate::float8 as "gstRate", kitchen_station as "kitchenStation",
+                   is_available as "isAvailable", is_out_of_stock as "isOutOfStock"`,
+        params,
+      );
+
+      return {
+        success: true,
+        item: res.rows[0],
+        message: `Dish "${res.rows[0].name}" updated successfully.`,
+      };
+    });
+  }
+
   @Post('menu/items/bulk-import')
   @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
   async bulkImportMenuItems(
@@ -1821,7 +1922,7 @@ export class RestaurantController {
   }
 
   // -------------------------------------------------------------
-  // Live Item 86'ing & Stock Availability
+  // Live Stock Availability Toggle
   // -------------------------------------------------------------
 
   @Patch('menu/items/:id/toggle-stock')
@@ -1852,7 +1953,7 @@ export class RestaurantController {
       return {
         success: true,
         item: res.rows[0],
-        message: `${res.rows[0].name} marked as ${input.isOutOfStock ? '86 (Out of Stock)' : 'In Stock'}.`,
+        message: `${res.rows[0].name} marked as ${input.isOutOfStock ? 'Out of Stock' : 'In Stock'}.`,
       };
     });
   }

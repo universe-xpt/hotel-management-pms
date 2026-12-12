@@ -27,6 +27,32 @@ export async function createExpenseAction(input: {
   }
 }
 
+export async function updateExpenseAction(
+  id: string,
+  input: {
+    category?: string;
+    amount?: number;
+    paymentMode?: string;
+    paidTo?: string;
+    invoiceRef?: string;
+    notes?: string;
+    expenseDate?: string;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, voucher: res.voucher, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
 export async function deleteExpenseAction(id: string) {
   try {
     const res = await api<any>(`/hotel/expenses/${id}`, {
@@ -193,6 +219,30 @@ export async function createCommonExpenseAction(input: {
   try {
     const res = await api<any>('/hotel/expenses/common-items', {
       method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/settings');
+    return { ok: true, item: res.item, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function updateCommonExpenseAction(
+  id: string,
+  input: {
+    name?: string;
+    categoryCode?: string;
+    defaultAmount?: number;
+    defaultVendorName?: string;
+    defaultPaymentMode?: string;
+    description?: string;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/common-items/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(input),
     });
     revalidatePath('/expenses');

@@ -35,6 +35,7 @@ export class RoomCalendarController {
            FROM rooms r
            JOIN room_types rt ON rt.id = r.room_type_id
            WHERE r.tenant_id = $1 AND r.property_id = $2
+             AND coalesce(r.is_active, true) = true
            ORDER BY r.floor ASC, r.number ASC`,
           [user.tenantId, user.propertyId],
         )

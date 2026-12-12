@@ -129,11 +129,11 @@ export function GuideView({
       badge: 'Dining & Kitchen',
       minRole: 'frontdesk',
       rolesAllowed: ['frontdesk', 'manager', 'owner', 'founder'],
-      desc: 'Multi-outlet touch POS supporting Hotel Integrated Mode (charge to room bill at 5% F&B GST) and Standalone POS Mode. Includes Floor Plan zones, Table Shifting/Merging, Multi-round KOTs, 2–5 way Split Billing, Kitchen Orders Screen (KDS), Kitchen Ingredients & Stock (1-click 86’ing), Swiggy/Zomato webhook hub, Shift Z-Report, and 80mm thermal printing.',
+      desc: 'Multi-outlet touch POS supporting Hotel Integrated Mode (charge to room bill at 5% F&B GST) and Standalone POS Mode. Includes Floor Plan zones, Table Shifting/Merging, Multi-round KOTs, 2–5 way Split Billing, Kitchen Orders Screen (KDS), Kitchen Ingredients & Stock (1-click Out-of-Stock toggle), Swiggy/Zomato webhook hub, Shift Z-Report, and 80mm thermal printing.',
       actions: [
         'Manage multiple dining outlets & floor zone tables',
         'Shift/merge tables, fire +Round KOTs & 2–5 way split bills',
-        'Track Kitchen KDS queues, Recipe BOM stock & 86 toggles',
+        'Track Kitchen KDS queues, Recipe BOM stock & Out-of-Stock toggles',
         'Accept/reject Swiggy & Zomato orders + close Cashier Z-Report',
       ],
       icon: '🍽️',
@@ -1379,7 +1379,7 @@ export function GuideView({
                 <div className="text-xs sm:text-sm text-foreground/90 leading-relaxed space-y-1.5">
                   <p>• Switch outlets (<strong className="text-foreground">+ Add</strong> / <strong className="text-foreground">Outlets</strong>) and toggle <strong className="text-foreground">Hotel Integrated</strong> vs <strong className="text-foreground">Standalone POS</strong> mode.</p>
                   <p>• Manage Floor Zones &amp; Tables (<strong className="text-foreground">Shift ➔</strong>, <strong className="text-foreground">Merge 🔗</strong>), fire <strong className="text-foreground">+ Round</strong> KOTs, split checks 2–5 ways, and post charges to Guest Room Folios at 5% F&amp;B GST (SAC <code className="bg-muted px-1 py-0.5 rounded font-mono text-xs">996331</code>).</p>
-                  <p>• Operate <strong className="text-foreground">Captain Handheld Mode</strong> (<code className="bg-muted px-1 py-0.5 rounded font-mono text-xs">/restaurant/captain</code>), accept/reject Swiggy &amp; Zomato orders with prep timers, toggle 86 items in Kitchen Stock, track Kitchen KDS stations, and close Cashier Shift Z-Reports.</p>
+                  <p>• Operate <strong className="text-foreground">Captain Handheld Mode</strong> (<code className="bg-muted px-1 py-0.5 rounded font-mono text-xs">/restaurant/captain</code>), accept/reject Swiggy &amp; Zomato orders with prep timers, mark out-of-stock items in Kitchen Stock, track Kitchen KDS stations, and close Cashier Shift Z-Reports.</p>
                 </div>
               </div>
             </div>

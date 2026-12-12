@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   CreateRoomInput, CreateRoomTypeInput, FEATURES, PERMISSIONS, createRoomSchema, createRoomTypeSchema, updateRoomSchema, updateRoomTypeSchema, updateRoomStatusSchema, RoomStatus, UpdateRoomInput, UpdateRoomTypeInput,
 } from '@erp/shared';
@@ -192,7 +192,9 @@ export class RoomsController {
       (
         await c.query(
           `select r.id, r.number, r.floor, r.status, coalesce(r.lock_type, 'both') as "lockType", r.room_type_id as "roomTypeId", rt.name as "roomType", coalesce(r.hourly_rate, rt.hourly_rate, rt.base_rate / 24.0)::float8 as "hourlyRate", r.hourly_rate::float8 as "hourlyRateOverride", coalesce(r.base_rate, rt.base_rate)::float8 as "baseRate", r.base_rate::float8 as "baseRateOverride"
-           from rooms r join room_types rt on rt.id = r.room_type_id order by r.floor, r.number`,
+           from rooms r join room_types rt on rt.id = r.room_type_id
+           where coalesce(r.is_active, true) = true
+           order by r.floor, r.number`,
         )
       ).rows,
     );
@@ -202,7 +204,7 @@ export class RoomsController {
   @RequirePermission(PERMISSIONS.ROOM_CONFIGURATION_WRITE)
   createRoom(@CurrentUser() user: AuthUser, @Body(new ZodPipe(createRoomSchema)) b: CreateRoomInput) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const countRes = await c.query(`select count(*)::int as count from rooms where tenant_id = $1 and property_id = $2`, [user.tenantId, user.propertyId]);
+      const countRes = await c.query(`select count(*)::int as count from rooms where tenant_id = $1 and property_id = $2 and coalesce(is_active, true) = true`, [user.tenantId, user.propertyId]);
       const currentRooms = Number(countRes.rows[0]?.count ?? 0);
       await this.entitlements.assertWithinLimit(user.tenantId, user.propertyId, FEATURES.HOTEL_ROOMS, currentRooms);
 
@@ -257,7 +259,7 @@ export class RoomsController {
 
       // 2. Limit check
       const countRes = await c.query(
-        `select count(*)::int as count from rooms where tenant_id = $1 and property_id = $2`,
+        `select count(*)::int as count from rooms where tenant_id = $1 and property_id = $2 and coalesce(is_active, true) = true`,
         [user.tenantId, user.propertyId]
       );
       const currentRooms = Number(countRes.rows[0]?.count ?? 0);
@@ -283,7 +285,8 @@ export class RoomsController {
                room_type_id = excluded.room_type_id,
                floor = excluded.floor,
                base_rate = coalesce(excluded.base_rate, rooms.base_rate),
-               hourly_rate = coalesce(excluded.hourly_rate, rooms.hourly_rate)
+               hourly_rate = coalesce(excluded.hourly_rate, rooms.hourly_rate),
+               is_active = true
              returning id, number, floor, status`,
             [user.tenantId, user.propertyId, rtId, roomNum, floorNum, baseRate, hourlyRate]
           )
@@ -333,6 +336,123 @@ export class RoomsController {
       if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Room not found' });
       await this.audit.log(c, { tenantId: user.tenantId, userId: user.id, action: 'room.update', entity: 'room', entityId: id });
       return row;
+    });
+  }
+
+  @Delete('rooms/:id')
+  @RequirePermission(PERMISSIONS.ROOM_CONFIGURATION_WRITE)
+  async deleteRoom(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body?: { targetRoomId?: string },
+    @Query('targetRoomId') queryTargetRoomId?: string,
+  ) {
+    const targetRoomId = (body?.targetRoomId || queryTargetRoomId || '').trim() || undefined;
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const room = (
+        await c.query(
+          `select id, number, floor, status from rooms where id = $1 and tenant_id = $2 and property_id = $3 and coalesce(is_active, true) = true for update`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Room not found' });
+
+      const activeStayCount = Number(
+        (await c.query(`select count(*)::int as n from reservations where room_id = $1 and status = 'checked_in'`, [id])).rows[0]?.n ?? 0,
+      );
+      if (activeStayCount > 0) {
+        throw new ConflictException(
+          `Room ${room.number} currently has an in-house checked-in guest. Check out or move the stay before removing this room.`,
+        );
+      }
+
+      const upcomingCount = Number(
+        (await c.query(`select count(*)::int as n from reservations where room_id = $1 and status = 'reserved'`, [id])).rows[0]?.n ?? 0,
+      );
+      let transferredCount = 0;
+
+      if (upcomingCount > 0) {
+        if (!targetRoomId || targetRoomId === id) {
+          throw new BadRequestException(
+            `Room ${room.number} has ${upcomingCount} upcoming reservation(s). Select another active room to transfer them first.`,
+          );
+        }
+        const targetRoom = (
+          await c.query(
+            `select id, number from rooms where id = $1 and tenant_id = $2 and property_id = $3 and coalesce(is_active, true) = true for update`,
+            [targetRoomId, user.tenantId, user.propertyId],
+          )
+        ).rows[0];
+        if (!targetRoom) throw new BadRequestException('Selected replacement room was not found or is inactive.');
+
+        const overlap = (
+          await c.query(
+            `select 1
+             from reservations r1
+             join reservations r2 on r2.room_id = $2 and r2.status in ('reserved', 'checked_in')
+             where r1.room_id = $1 and r1.status = 'reserved'
+               and r1.stay_time && r2.stay_time
+             limit 1`,
+            [id, targetRoomId],
+          )
+        ).rowCount;
+        if (overlap) {
+          throw new ConflictException(
+            `Room ${targetRoom.number} already has an overlapping booking during one of Room ${room.number}'s upcoming reservations. Choose another room.`,
+          );
+        }
+
+        const moved = await c.query(
+          `update reservations set room_id = $2 where room_id = $1 and status = 'reserved' and property_id = $3`,
+          [id, targetRoomId, user.propertyId],
+        );
+        transferredCount = moved.rowCount || 0;
+      }
+
+      const historyCheck = (
+        await c.query(
+          `select (
+             exists(select 1 from reservations where room_id = $1)
+             or exists(select 1 from housekeeping_logs where room_id = $1)
+           ) as has_history`,
+          [id],
+        )
+      ).rows[0];
+      const archived = Boolean(historyCheck?.has_history);
+
+      if (archived) {
+        await c.query(
+          `update rooms set is_active = false, status = 'maintenance' where id = $1 and tenant_id = $2 and property_id = $3`,
+          [id, user.tenantId, user.propertyId],
+        );
+      } else {
+        await c.query(`delete from rooms where id = $1 and tenant_id = $2 and property_id = $3`, [
+          id,
+          user.tenantId,
+          user.propertyId,
+        ]);
+      }
+
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: archived ? 'room.archive' : 'room.delete',
+        entity: 'room',
+        entityId: id,
+        meta: { number: room.number, transferredCount, targetRoomId: targetRoomId || null },
+      });
+
+      return {
+        success: true,
+        archived,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Room ${room.number} removed and ${transferredCount} upcoming booking(s) transferred cleanly.`
+            : archived
+              ? `Room ${room.number} archived from active inventory (historical stay records preserved).`
+              : `Room ${room.number} deleted permanently.`,
+      };
     });
   }
 
@@ -851,7 +971,7 @@ export class RoomsController {
     const baseRate = body.baseRate || 1000;
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       // Calculate current occupancy
-      const total = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE property_id = $1`, [user.propertyId])).rows[0]?.n || 0);
+      const total = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE property_id = $1 AND coalesce(is_active, true) = true`, [user.propertyId])).rows[0]?.n || 0);
       const occupied = Number(
         (await c.query(`SELECT count(*)::int AS n FROM reservations WHERE property_id = $1 AND status = 'checked_in'`, [user.propertyId])).rows[0]?.n || 0,
       );

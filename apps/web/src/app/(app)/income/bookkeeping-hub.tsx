@@ -840,6 +840,39 @@ export function ChartOfAccountsManager({
   const [subCategory, setSubCategory] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingAccount, setEditingAccount] = useState<{
+    id: string;
+    accountCode: string;
+    accountName: string;
+    subCategory: string;
+  } | null>(null);
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    setSaving(true);
+    setError(null);
+    const res = await updateChartAccountAction(editingAccount.id, {
+      accountName: editingAccount.accountName.trim(),
+      subCategory: editingAccount.subCategory.trim(),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setError(res.error || 'Could not update GL account');
+      return;
+    }
+    if (res.account) {
+      setAccounts((prev) =>
+        prev.map((a) =>
+          a.id === editingAccount.id
+            ? { ...a, accountName: res.account.accountName, subCategory: res.account.subCategory }
+            : a,
+        ),
+      );
+    }
+    setEditingAccount(null);
+    router.refresh();
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -930,6 +963,21 @@ export function ChartOfAccountsManager({
                 <td className="px-3 py-2 text-right space-x-2 whitespace-nowrap">
                   <button
                     type="button"
+                    onClick={() => {
+                      setError(null);
+                      setEditingAccount({
+                        id: acc.id,
+                        accountCode: acc.accountCode,
+                        accountName: acc.accountName,
+                        subCategory: acc.subCategory || '',
+                      });
+                    }}
+                    className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                  >
+                    ✏️ Edit
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleToggleActive(acc)}
                     className="text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
                   >
@@ -991,6 +1039,46 @@ export function ChartOfAccountsManager({
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
                 <button type="button" onClick={() => setIsAddOpen(false)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">Cancel</button>
                 <button type="submit" disabled={saving} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground cursor-pointer">{saving ? 'Saving…' : 'Create Account'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h4 className="text-sm font-bold text-foreground">
+                ✏️ Edit GL Account · <span className="font-mono">{editingAccount.accountCode}</span>
+              </h4>
+              <button type="button" onClick={() => setEditingAccount(null)} className="text-muted-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            {error && <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-semibold text-rose-800">{error}</div>}
+            <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Account Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingAccount.accountName}
+                  onChange={(e) => setEditingAccount({ ...editingAccount, accountName: e.target.value })}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Sub-Category</label>
+                <input
+                  type="text"
+                  value={editingAccount.subCategory}
+                  onChange={(e) => setEditingAccount({ ...editingAccount, subCategory: e.target.value })}
+                  placeholder="e.g. Operating Expenses"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingAccount(null)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={saving} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground cursor-pointer">{saving ? 'Saving…' : 'Save Account'}</button>
               </div>
             </form>
           </div>

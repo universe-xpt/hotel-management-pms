@@ -29,6 +29,7 @@ import {
   updateMenuCategoryAction,
   deleteMenuCategoryAction,
   createMenuItemAction,
+  updateMenuItemAction,
   deleteMenuItemAction,
   toggleMenuItemStockAction,
   updateAggregatorOrderStatusAction,
@@ -326,7 +327,17 @@ export function RestaurantPosView({
   const [reviewingIncomingOrder, setReviewingIncomingOrder] = useState<KotOrderDto | null>(null);
   const [selectedAcceptPrepTime, setSelectedAcceptPrepTime] = useState<number>(20);
   const [isRejectReasonOpen, setIsRejectReasonOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState('Item 86 Out of Stock');
+  const [rejectReason, setRejectReason] = useState('Item Out of Stock');
+  const [editingDish, setEditingDish] = useState<{
+    id: string;
+    categoryId: string;
+    name: string;
+    itemCode: string;
+    price: string;
+    foodType: 'veg' | 'non_veg' | 'egg';
+    description: string;
+    kitchenStation: string;
+  } | null>(null);
   const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'incoming' | 'preparing' | 'ready' | 'dispatched'>('all');
 
   // Menu Navigation & Filters
@@ -1029,7 +1040,7 @@ export function RestaurantPosView({
     }
   }
 
-  // Item 86 / Stock Availability Toggle
+  // Live Stock Availability Toggle
   async function handleToggleItemStock(itemId: string, currentStockState?: boolean) {
     const nextOutOfStock = !currentStockState;
     setSubmitting(true);
@@ -2050,7 +2061,7 @@ export function RestaurantPosView({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        title={item.isOutOfStock ? 'Mark In Stock' : 'Mark 86 (Out of Stock)'}
+                        title={item.isOutOfStock ? 'Mark In Stock' : 'Mark Out of Stock'}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleToggleItemStock(item.id, item.isOutOfStock);
@@ -2061,7 +2072,7 @@ export function RestaurantPosView({
                             : 'bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700'
                         }`}
                       >
-                        {item.isOutOfStock ? '🔴 86' : '🟢 Stock'}
+                        {item.isOutOfStock ? '🔴 Out of Stock' : '🟢 Stock'}
                       </button>
                       {!item.isOutOfStock ? (
                         <button
@@ -2327,7 +2338,7 @@ export function RestaurantPosView({
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground font-medium">
-                  Centralized order ingestion, prep timers, rider OTP tracking, and multi-channel item 86&apos;ing
+                  Centralized order ingestion, prep timers, rider OTP tracking, and multi-channel stock availability
                 </p>
               </div>
             </div>
@@ -3549,7 +3560,7 @@ export function RestaurantPosView({
                     Menu Dishes &amp; Indian GST 5% Master (SAC 996331)
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    Catalog dishes, prices, dietary classification, kitchen routing stations, and live stock 86&apos;ing
+                    Catalog dishes, prices, dietary classification, kitchen routing stations, and live stock availability
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -3740,20 +3751,43 @@ export function RestaurantPosView({
                                 : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                             }`}
                           >
-                            {it.isOutOfStock ? '⚠️ 86 (Out of Stock)' : '✓ In Stock'}
+                            {it.isOutOfStock ? '⚠️ Out of Stock' : '✓ In Stock'}
                           </button>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => handleDeleteDish(it.id, it.name)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer disabled:opacity-40"
-                            title={`Delete "${it.name}" from menu`}
-                          >
-                            <span>🗑️</span>
-                            <span>Delete</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() =>
+                                setEditingDish({
+                                  id: it.id,
+                                  categoryId: it.categoryId,
+                                  name: it.name,
+                                  itemCode: it.itemCode || '',
+                                  price: String(it.price),
+                                  foodType: (it.foodType as 'veg' | 'non_veg' | 'egg') || 'veg',
+                                  description: it.description || '',
+                                  kitchenStation: it.kitchenStation || 'main_kitchen',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 transition-all shadow-2xs cursor-pointer disabled:opacity-40"
+                              title={`Edit "${it.name}"`}
+                            >
+                              <span>✏️</span>
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => handleDeleteDish(it.id, it.name)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-600 hover:text-white transition-all shadow-2xs cursor-pointer disabled:opacity-40"
+                              title={`Delete "${it.name}" from menu`}
+                            >
+                              <span>🗑️</span>
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -5398,7 +5432,7 @@ export function RestaurantPosView({
                   <strong>Two-Way Kitchen Sync:</strong> When you accept an order or click <em>Food Ready</em> in Aura Dine, an automated status update signals the delivery rider app that the packet is packed and ready for pickup.
                 </li>
                 <li>
-                  <strong>Item 86 Auto-Delisting:</strong> Toggling <em>Item 86</em> in the POS counter instantly instructs Swiggy &amp; Zomato to mark the dish out-of-stock across customer apps.
+                  <strong>Out-of-Stock Auto-Sync:</strong> Marking a dish <em>Out of Stock</em> in the POS counter instantly instructs Swiggy &amp; Zomato to mark it unavailable across customer apps.
                 </li>
               </ol>
             </div>
@@ -5758,7 +5792,7 @@ export function RestaurantPosView({
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {[
-                      'Item 86 Out of Stock',
+                      'Item Out of Stock',
                       'Kitchen Overloaded (Peak Rush)',
                       'Restaurant Closing Soon',
                       'Delivery Address Unserviceable',
@@ -5833,6 +5867,103 @@ export function RestaurantPosView({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Menu Dish Modal */}
+      {editingDish && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="font-display text-base font-black text-foreground">✏️ Edit Menu Dish</h3>
+              <button type="button" onClick={() => setEditingDish(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSubmitting(true);
+                const res = await updateMenuItemAction(editingDish.id, {
+                  categoryId: editingDish.categoryId,
+                  name: editingDish.name,
+                  itemCode: editingDish.itemCode || undefined,
+                  price: Number(editingDish.price),
+                  foodType: editingDish.foodType,
+                  description: editingDish.description,
+                  kitchenStation: editingDish.kitchenStation,
+                });
+                setSubmitting(false);
+                if (res.ok) {
+                  setFeedbackMsg({ type: 'ok', text: res.message || `Dish "${editingDish.name}" updated.` });
+                  setEditingDish(null);
+                  router.refresh();
+                } else {
+                  setFeedbackMsg({ type: 'err', text: res.error || 'Failed to update dish.' });
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold mb-1 text-foreground">Dish Name *</label>
+                  <input required value={editingDish.name} onChange={(e) => setEditingDish({ ...editingDish, name: e.target.value })} className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-foreground">Item Code</label>
+                  <input value={editingDish.itemCode} onChange={(e) => setEditingDish({ ...editingDish, itemCode: e.target.value })} className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-mono uppercase text-foreground" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1 text-foreground">Category *</label>
+                  <CustomDropdown
+                    value={editingDish.categoryId}
+                    onChange={(v) => setEditingDish({ ...editingDish, categoryId: v })}
+                    options={uniqueCategories.map((c) => ({ value: c.id, label: c.name }))}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-foreground">Tariff Price (₹) *</label>
+                  <input type="number" step="0.01" min="1" required value={editingDish.price} onChange={(e) => setEditingDish({ ...editingDish, price: e.target.value })} className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-foreground">Dietary Type</label>
+                  <CustomDropdown
+                    value={editingDish.foodType}
+                    onChange={(v) => setEditingDish({ ...editingDish, foodType: v as 'veg' | 'non_veg' | 'egg' })}
+                    options={[
+                      { value: 'veg', label: '🟢 Pure Veg' },
+                      { value: 'non_veg', label: '🔴 Non-Veg' },
+                      { value: 'egg', label: '🥚 Egg' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1 text-foreground">Kitchen Station</label>
+                  <CustomDropdown
+                    value={editingDish.kitchenStation}
+                    onChange={(v) => setEditingDish({ ...editingDish, kitchenStation: v })}
+                    options={[
+                      { value: 'main_kitchen', label: 'Main Kitchen' },
+                      { value: 'tandoor', label: 'Tandoor' },
+                      { value: 'chinese_wok', label: 'Chinese Wok' },
+                      { value: 'bakery_dessert', label: 'Bakery & Desserts' },
+                      { value: 'bar_beverages', label: 'Bar & Beverages' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1 text-foreground">Description</label>
+                  <input value={editingDish.description} onChange={(e) => setEditingDish({ ...editingDish, description: e.target.value })} placeholder="Ingredients or plating note" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button type="button" onClick={() => setEditingDish(null)} className="rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground hover:bg-muted cursor-pointer">Cancel</button>
+                <button type="submit" disabled={submitting} className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 cursor-pointer">{submitting ? 'Saving…' : 'Save Dish Changes'}</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

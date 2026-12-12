@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
@@ -1689,6 +1691,163 @@ export class BillingController {
       });
 
       return row;
+    });
+  }
+
+  @Patch(['corporate-accounts/:id', 'billing/corporate-accounts/:id'])
+  @RequireFeature(FEATURES.HOTEL_CORPORATE_LEDGER)
+  @RequirePermission(PERMISSIONS.CORPORATE_ACCOUNT_MANAGE)
+  async updateCorporateAccount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    b: {
+      companyName?: string;
+      gstin?: string;
+      panNumber?: string;
+      contactPerson?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      creditLimit?: number;
+      creditPeriodDays?: number;
+      isActive?: boolean;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const cur = (
+        await c.query(
+          `SELECT id, company_name AS "companyName" FROM corporate_accounts WHERE id = $1 AND tenant_id = $2 AND property_id = $3 FOR UPDATE`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (!cur) throw new NotFoundException('Corporate account not found.');
+
+      const updates: string[] = [];
+      const params: any[] = [id, user.tenantId, user.propertyId];
+      if (b.companyName !== undefined && b.companyName.trim()) {
+        params.push(b.companyName.trim());
+        updates.push(`company_name = $${params.length}`);
+      }
+      if (b.gstin !== undefined) {
+        params.push(b.gstin.trim() || null);
+        updates.push(`gstin = $${params.length}`);
+      }
+      if (b.panNumber !== undefined) {
+        params.push(b.panNumber.trim() || null);
+        updates.push(`pan_number = $${params.length}`);
+      }
+      if (b.contactPerson !== undefined) {
+        params.push(b.contactPerson.trim() || null);
+        updates.push(`contact_person = $${params.length}`);
+      }
+      if (b.contactEmail !== undefined) {
+        params.push(b.contactEmail.trim() || null);
+        updates.push(`contact_email = $${params.length}`);
+      }
+      if (b.contactPhone !== undefined) {
+        params.push(b.contactPhone.trim() || null);
+        updates.push(`contact_phone = $${params.length}`);
+      }
+      if (b.creditLimit !== undefined && Number.isFinite(Number(b.creditLimit)) && Number(b.creditLimit) >= 0) {
+        params.push(Number(b.creditLimit));
+        updates.push(`credit_limit = $${params.length}`);
+      }
+      if (b.creditPeriodDays !== undefined && Number.isFinite(Number(b.creditPeriodDays)) && Number(b.creditPeriodDays) >= 0) {
+        params.push(Math.round(Number(b.creditPeriodDays)));
+        updates.push(`credit_period_days = $${params.length}`);
+      }
+      if (typeof b.isActive === 'boolean') {
+        params.push(b.isActive);
+        updates.push(`is_active = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('No corporate account fields provided to update.');
+
+      const row = (
+        await c.query(
+          `UPDATE corporate_accounts
+           SET ${updates.join(', ')}, updated_at = now()
+           WHERE id = $1 AND tenant_id = $2 AND property_id = $3
+           RETURNING id, company_name AS "companyName", gstin, pan_number AS "panNumber",
+                     contact_person AS "contactPerson", contact_email AS "contactEmail",
+                     contact_phone AS "contactPhone", credit_limit::float8 AS "creditLimit",
+                     current_balance::float8 AS "currentBalance", credit_period_days AS "creditPeriodDays",
+                     is_active AS "isActive"`,
+          params,
+        )
+      ).rows[0];
+
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'corporate_account.update',
+        entity: 'corporate_account',
+        entityId: id,
+        meta: { companyName: row.companyName },
+      });
+
+      return row;
+    });
+  }
+
+  @Delete(['corporate-accounts/:id', 'billing/corporate-accounts/:id'])
+  @RequireFeature(FEATURES.HOTEL_CORPORATE_LEDGER)
+  @RequirePermission(PERMISSIONS.CORPORATE_ACCOUNT_MANAGE)
+  async deleteCorporateAccount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const cur = (
+        await c.query(
+          `SELECT id, company_name AS "companyName", current_balance::float8 AS "currentBalance"
+           FROM corporate_accounts
+           WHERE id = $1 AND tenant_id = $2 AND property_id = $3 FOR UPDATE`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (!cur) throw new NotFoundException('Corporate account not found.');
+
+      if (Math.abs(Number(cur.currentBalance || 0)) > 0.01) {
+        throw new ConflictException(
+          `Cannot remove "${cur.companyName}" while it has an unpaid City Ledger balance of ₹${Number(cur.currentBalance).toFixed(2)}. Record settlement first.`,
+        );
+      }
+
+      const ledgerCount = Number(
+        (await c.query(`SELECT count(*)::int AS n FROM corporate_ledger_entries WHERE corporate_account_id = $1`, [id])).rows[0]?.n ?? 0,
+      );
+
+      if (ledgerCount > 0) {
+        await c.query(`UPDATE corporate_accounts SET is_active = false, updated_at = now() WHERE id = $1`, [id]);
+        await this.audit.log(c, {
+          tenantId: user.tenantId,
+          userId: user.id,
+          action: 'corporate_account.deactivate',
+          entity: 'corporate_account',
+          entityId: id,
+          meta: { companyName: cur.companyName },
+        });
+        return {
+          success: true,
+          archived: true,
+          message: `Corporate account "${cur.companyName}" deactivated (past City Ledger history preserved).`,
+        };
+      }
+
+      await c.query(`DELETE FROM corporate_accounts WHERE id = $1 AND property_id = $2`, [id, user.propertyId]);
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'corporate_account.delete',
+        entity: 'corporate_account',
+        entityId: id,
+        meta: { companyName: cur.companyName },
+      });
+      return {
+        success: true,
+        archived: false,
+        message: `Corporate account "${cur.companyName}" deleted.`,
+      };
     });
   }
 

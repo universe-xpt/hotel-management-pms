@@ -147,6 +147,7 @@ export class ChannelManagerController {
            JOIN room_types rt ON rt.id = r.room_type_id
            WHERE r.tenant_id = $1 AND r.property_id = $2
              AND ($3::uuid IS NULL OR r.room_type_id = $3)
+             AND coalesce(r.is_active, true) = true
              AND r.status <> 'maintenance'
              AND NOT EXISTS (
                SELECT 1 FROM reservations res
@@ -423,7 +424,7 @@ export class ChannelManagerController {
              count(r.id) FILTER (WHERE r.status = 'available') AS "availableRooms"
            FROM room_types rt
            JOIN rooms r ON r.room_type_id = rt.id
-           WHERE rt.tenant_id = $1 AND rt.property_id = $2
+           WHERE rt.tenant_id = $1 AND rt.property_id = $2 AND coalesce(r.is_active, true) = true
            GROUP BY rt.name`,
           [user.tenantId, user.propertyId],
         )

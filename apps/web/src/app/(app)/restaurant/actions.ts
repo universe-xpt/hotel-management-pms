@@ -251,6 +251,34 @@ export async function createMenuItemAction(input: CreateMenuItemInput) {
   }
 }
 
+export async function updateMenuItemAction(
+  id: string,
+  input: {
+    categoryId?: string;
+    name?: string;
+    itemCode?: string;
+    description?: string;
+    price?: number;
+    foodType?: 'veg' | 'non_veg' | 'egg';
+    sacCode?: string;
+    gstRate?: number;
+    kitchenStation?: string;
+    isAvailable?: boolean;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/menu/items/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, data: res, item: res.item, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
 export async function deleteMenuItemAction(id: string) {
   try {
     const res = await api<any>(`/hotel/restaurant/menu/items/${id}`, {
