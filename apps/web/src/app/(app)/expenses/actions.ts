@@ -197,3 +197,42 @@ export async function deleteCommonExpenseAction(id: string) {
     return { ok: false, error: errorMessage(err) };
   }
 }
+
+export async function createCashDepositAction(input: {
+  amount: number;
+  destination: 'BANK_ACCOUNT' | 'OWNER_SAFE';
+  reference?: string;
+  notes?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/expenses/cash-deposits', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, deposit: res.deposit, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function verifyCashDepositAction(
+  id: string,
+  action: 'approve' | 'reject',
+  reason?: string,
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/cash-deposits/${id}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ action, reason }),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, deposit: res.deposit, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

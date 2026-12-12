@@ -8,7 +8,7 @@ interface StaffUser {
   id: string;
   email: string;
   fullName: string;
-  role: 'owner' | 'manager' | 'frontdesk' | 'housekeeping';
+  role: 'owner' | 'manager' | 'accountant' | 'frontdesk' | 'housekeeping';
   department: string;
   shift: string;
   isActive: boolean;
@@ -21,6 +21,7 @@ interface StaffData {
   hierarchy: {
     owners: StaffUser[];
     managers: StaffUser[];
+    accountants?: StaffUser[];
     frontdesk: StaffUser[];
     housekeeping: StaffUser[];
   };
@@ -68,6 +69,8 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
         return { label: 'Property Owner / Director', bg: 'bg-purple-100 text-purple-900 border-purple-300' };
       case 'manager':
         return { label: 'General Manager (GM)', bg: 'bg-blue-100 text-blue-900 border-blue-300' };
+      case 'accountant':
+        return { label: 'Accounts & Finance Officer', bg: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
       case 'frontdesk':
         return { label: 'Front Desk / Reception', bg: 'bg-teal-100 text-teal-900 border-teal-300' };
       case 'housekeeping':
@@ -250,6 +253,7 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                   { value: 'all', label: 'All Roles' },
                   { value: 'owner', label: 'Property Owner' },
                   { value: 'manager', label: 'General Manager' },
+                  { value: 'accountant', label: 'Accounts & Finance' },
                   { value: 'frontdesk', label: 'Front Desk' },
                   { value: 'housekeeping', label: 'Housekeeping' },
                 ]}
@@ -663,6 +667,7 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                     options={[
                       ...(data.allowedRoles.includes('owner') ? [{ value: 'owner', label: 'Property Owner / Co-Director' }] : []),
                       ...(data.allowedRoles.includes('manager') ? [{ value: 'manager', label: 'General Manager (GM)' }] : []),
+                      ...(data.allowedRoles.includes('accountant') ? [{ value: 'accountant', label: 'Accounts & Finance Officer' }] : []),
                       ...(data.allowedRoles.includes('frontdesk') ? [{ value: 'frontdesk', label: 'Front Desk / Receptionist' }] : []),
                       ...(data.allowedRoles.includes('housekeeping') ? [{ value: 'housekeeping', label: 'Housekeeping Attendant' }] : []),
                     ]}

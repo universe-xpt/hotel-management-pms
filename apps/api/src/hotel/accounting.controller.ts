@@ -14,6 +14,7 @@ import {
 import { FEATURES, PERMISSIONS } from '@erp/shared';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { RequirePermission } from '../common/permission-guard';
+import { Roles } from '../common/roles';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 
@@ -26,7 +27,8 @@ export class AccountingController {
   // Chart of Accounts CRUD
   // -------------------------------------------------------------
   @Get('chart-of-accounts')
-  @RequirePermission(PERMISSIONS.BILLING_READ)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_READ)
   async getChartOfAccounts(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const rows = (
@@ -46,7 +48,8 @@ export class AccountingController {
   }
 
   @Post('chart-of-accounts')
-  @RequirePermission(PERMISSIONS.BILLING_CHARGE_POST)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_MANAGE)
   async createAccount(
     @CurrentUser() user: AuthUser,
     @Body() body: { accountCode: string; accountName: string; accountType: string; subCategory?: string },
@@ -92,7 +95,8 @@ export class AccountingController {
   }
 
   @Patch('chart-of-accounts/:id')
-  @RequirePermission(PERMISSIONS.BILLING_CHARGE_POST)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_MANAGE)
   async updateAccount(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -125,7 +129,8 @@ export class AccountingController {
   }
 
   @Delete('chart-of-accounts/:id')
-  @RequirePermission(PERMISSIONS.BILLING_CHARGE_POST)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_MANAGE)
   async deleteAccount(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const cur = (
@@ -151,7 +156,8 @@ export class AccountingController {
   // Journal Entries & Double-Entry Ledger
   // -------------------------------------------------------------
   @Get('journal-entries')
-  @RequirePermission(PERMISSIONS.BILLING_READ)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_READ)
   async getJournalEntries(@CurrentUser() user: AuthUser, @Query('limit') limitStr?: string) {
     const limit = Math.min(100, Math.max(10, parseInt(limitStr || '30', 10)));
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -201,7 +207,8 @@ export class AccountingController {
   }
 
   @Post('journal-entries')
-  @RequirePermission(PERMISSIONS.BILLING_CHARGE_POST)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_MANAGE)
   async postManualJournal(
     @CurrentUser() user: AuthUser,
     @Body()
@@ -278,7 +285,8 @@ export class AccountingController {
   // Financial Statements: Live Trial Balance, P&L, Balance Sheet
   // -------------------------------------------------------------
   @Get('financial-statements')
-  @RequirePermission(PERMISSIONS.BILLING_READ)
+  @Roles('owner', 'accountant')
+  @RequirePermission(PERMISSIONS.ACCOUNTING_READ)
   async getFinancialStatements(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const accounts = (

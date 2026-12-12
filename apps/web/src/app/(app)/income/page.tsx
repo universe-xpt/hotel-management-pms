@@ -9,19 +9,27 @@ export default async function IncomePage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const [me, sp, financialStatements, ent] = await Promise.all([
+  const [me, sp, financialStatements, chartOfAccounts, journalEntries, cashSummary, cashDeposits, expensesList, ent] = await Promise.all([
     getMe(),
     searchParams,
     api<any>('/hotel/accounting/financial-statements').catch(() => null),
+    api<any[]>('/hotel/accounting/chart-of-accounts').catch(() => []),
+    api<any[]>('/hotel/accounting/journal-entries?limit=50').catch(() => []),
+    api<any>('/hotel/expenses/cash-summary').catch(() => ({
+      today: { totalCashIn: 0, totalCashOut: 0, totalDepositedToday: 0, pendingDropsAmount: 0, pendingDropsCount: 0, netDrawerCash: 0, voucherCount: 0 },
+      categoryBreakdownMonth: [],
+    })),
+    api<any[]>('/hotel/expenses/cash-deposits').catch(() => []),
+    api<any[]>('/hotel/expenses').catch(() => []),
     getEntitlements().catch(() => null),
   ]);
 
-  // Strict Role-Based Access Control: Strictly restricted to Property Owners
-  if (me.role !== 'owner') {
+  // Strict Role-Based Access Control: Restricted to Property Owners & Accountants
+  if (me.role !== 'owner' && me.role !== 'accountant') {
     redirect(
       '/dashboard?error=' +
         encodeURIComponent(
-          'Access Restricted: Owner Income & Revenue Analytics is strictly confidential and reserved for Property Owners & Directors.',
+          'Access Restricted: Finance, Income & Bookkeeping is strictly confidential and reserved for Property Owners and Accounts Officers.',
         ),
     );
   }
@@ -30,6 +38,7 @@ export default async function IncomePage({
   const startDate = typeof sp.startDate === 'string' ? sp.startDate : '';
   const endDate = typeof sp.endDate === 'string' ? sp.endDate : '';
   const date = typeof sp.date === 'string' ? sp.date : '';
+  const initialTab = typeof sp.tab === 'string' ? sp.tab : undefined;
 
   const queryParams = new URLSearchParams();
   queryParams.set('period', period);
@@ -76,6 +85,12 @@ export default async function IncomePage({
     <IncomeDashboardView
       initialData={initialData}
       financialStatements={financialStatements}
+      chartOfAccounts={chartOfAccounts}
+      journalEntries={journalEntries}
+      cashSummary={cashSummary}
+      cashDeposits={cashDeposits}
+      expensesList={expensesList}
+      initialTab={initialTab}
       propertyName={me.property?.name ?? 'Grand Azure Hotel'}
       role={me.role}
       hasAccountingGl={Boolean(ent?.features?.[FEATURES.HOTEL_ACCOUNTING_GL])}

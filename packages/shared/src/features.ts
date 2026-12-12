@@ -169,7 +169,7 @@ export const HOSPITALITY_PLAN_TIERS: readonly PlanTierConfig[] = [
   },
 ];
 
-export const ROLES = ['owner', 'manager', 'frontdesk', 'housekeeping'] as const;
+export const ROLES = ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Stable action keys shared by API authorization and UI affordance checks. */
@@ -213,6 +213,9 @@ export const PERMISSIONS = {
   EXPENSES_MANAGE: 'expenses.manage',
   BANQUET_VIEW: 'banquet.view',
   BANQUET_MANAGE: 'banquet.manage',
+  ACCOUNTING_READ: 'accounting.read',
+  ACCOUNTING_MANAGE: 'accounting.manage',
+  CASH_DEPOSIT_APPROVE: 'cash_deposit.approve',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -233,6 +236,21 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     PERMISSIONS.KEYCARD_MANAGE,
     PERMISSIONS.EXPENSES_VIEW, PERMISSIONS.EXPENSES_MANAGE,
     PERMISSIONS.BANQUET_VIEW, PERMISSIONS.BANQUET_MANAGE,
+    PERMISSIONS.CASH_DEPOSIT_APPROVE,
+  ],
+  accountant: [
+    PERMISSIONS.RESERVATION_READ,
+    PERMISSIONS.GUEST_READ,
+    PERMISSIONS.BILLING_READ,
+    PERMISSIONS.BILLING_INVOICE_ISSUE,
+    PERMISSIONS.CORPORATE_ACCOUNT_MANAGE,
+    PERMISSIONS.REPORTS_READ,
+    PERMISSIONS.EXPENSES_VIEW,
+    PERMISSIONS.EXPENSES_MANAGE,
+    PERMISSIONS.BANQUET_VIEW,
+    PERMISSIONS.ACCOUNTING_READ,
+    PERMISSIONS.ACCOUNTING_MANAGE,
+    PERMISSIONS.CASH_DEPOSIT_APPROVE,
   ],
   frontdesk: [
     PERMISSIONS.ROOM_READ, PERMISSIONS.ROOM_STATUS_UPDATE, PERMISSIONS.GUEST_READ, PERMISSIONS.GUEST_WRITE,

@@ -30,6 +30,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: '/housekeeping', label: 'Housekeeping & Cleaning', icon: 'housekeeping', feature: FEATURES.HOTEL_HOUSEKEEPING, group: 'Front Desk & Operations' },
       { href: '/guide', label: 'Help & Training Guide', icon: 'guide', group: 'Help & Support' },
     ];
+  } else if (role === 'accountant') {
+    featureItems = [
+      { href: '/income', label: 'Finance & Bookkeeping', icon: 'income', group: 'Accounts & Bookkeeping' },
+      { href: '/expenses', label: 'Petty Cash & Expenses', icon: 'expenses', feature: FEATURES.HOTEL_EXPENSES, group: 'Accounts & Bookkeeping' },
+      { href: '/corporate', label: 'Corporate & City Ledger', icon: 'corporate', feature: FEATURES.HOTEL_CORPORATE_LEDGER, group: 'Accounts & Bookkeeping' },
+      { href: '/billing', label: 'Guest Folios & Invoices', icon: 'billing', feature: FEATURES.HOTEL_BILLING, group: 'Accounts & Bookkeeping' },
+      { href: '/guide', label: 'Help & Training Guide', icon: 'guide', group: 'Help & Support' },
+    ];
   } else if (role === 'frontdesk') {
     featureItems = [
       { href: '/dashboard', label: 'Today at Front Desk', icon: 'today', group: 'Front Desk & Operations' },
@@ -41,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: '/housekeeping', label: 'Housekeeping & Cleaning', icon: 'housekeeping', feature: FEATURES.HOTEL_HOUSEKEEPING, group: 'Front Desk & Operations' },
       { href: '/restaurant', label: 'Restaurant & Dining', icon: 'food', feature: FEATURES.HOTEL_RESTAURANT_POS, group: 'Front Desk & Operations' },
       { href: '/banquets', label: 'Banquets & Events', icon: 'banquets', group: 'Front Desk & Operations' },
-      { href: '/expenses', label: 'Petty Cash & Expenses', icon: 'expenses', group: 'Front Desk & Operations' },
+      { href: '/expenses', label: 'Petty Cash & Shift Drop', icon: 'expenses', group: 'Front Desk & Operations' },
       { href: '/guide', label: 'Help & Training Guide', icon: 'guide', group: 'Help & Support' },
     ];
   } else {
@@ -65,7 +73,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: '/settings', label: 'Hotel Settings', icon: 'settings', group: 'Management & Setup' },
       ...(role === 'owner'
         ? [
-            { href: '/income', label: 'Income & Revenue', icon: 'income' as const, group: 'Owner & Business' },
+            { href: '/income', label: 'Finance & Bookkeeping', icon: 'income' as const, group: 'Owner & Business' },
             { href: '/upgrade', label: 'Subscription Plans', icon: 'plans' as const, group: 'Owner & Business' },
           ]
         : []),

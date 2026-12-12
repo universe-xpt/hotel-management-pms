@@ -48,9 +48,10 @@ export class UsersController {
            case pu.role
              when 'owner' then 1
              when 'manager' then 2
-             when 'frontdesk' then 3
-             when 'housekeeping' then 4
-             else 5
+             when 'accountant' then 3
+             when 'frontdesk' then 4
+             when 'housekeeping' then 5
+             else 6
            end,
            u.full_name asc`,
         [user.propertyId],
@@ -59,7 +60,7 @@ export class UsersController {
       // Caller permissions and allowed delegation roles
       const allowedRoles =
         user.role === 'owner'
-          ? ['owner', 'manager', 'frontdesk', 'housekeeping']
+          ? ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']
           : user.role === 'manager'
           ? ['frontdesk', 'housekeeping']
           : [];
@@ -68,6 +69,7 @@ export class UsersController {
       const hierarchy = {
         owners: rows.filter((r) => r.role === 'owner'),
         managers: rows.filter((r) => r.role === 'manager'),
+        accountants: rows.filter((r) => r.role === 'accountant'),
         frontdesk: rows.filter((r) => r.role === 'frontdesk'),
         housekeeping: rows.filter((r) => r.role === 'housekeeping'),
       };
@@ -92,9 +94,9 @@ export class UsersController {
     @Body(new ZodPipe(createStaffSchema)) body: CreateStaffInput,
   ) {
     // 1. Strict Role Delegation Hierarchy Check
-    if (user.role === 'manager' && (body.role === 'owner' || body.role === 'manager')) {
+    if (user.role === 'manager' && (body.role === 'owner' || body.role === 'manager' || body.role === 'accountant')) {
       throw new ForbiddenException(
-        'General Managers are strictly permitted to provision Front Desk and Housekeeping staff only. Contact the Property Owner to appoint Managers or Owners.',
+        'General Managers are strictly permitted to provision Front Desk and Housekeeping staff only. Contact the Property Owner to appoint Managers, Accountants, or Owners.',
       );
     }
 
@@ -212,9 +214,9 @@ export class UsersController {
       }
 
       // Role delegation protection:
-      if (user.role === 'manager' && (targetStaff.role === 'owner' || targetStaff.role === 'manager')) {
+      if (user.role === 'manager' && (targetStaff.role === 'owner' || targetStaff.role === 'manager' || targetStaff.role === 'accountant')) {
         throw new ForbiddenException(
-          'General Managers cannot deactivate Property Owners or fellow Managers.',
+          'General Managers cannot deactivate Property Owners, Accountants, or fellow Managers.',
         );
       }
 
@@ -258,9 +260,9 @@ export class UsersController {
         throw new NotFoundException('Staff member not found in this property.');
       }
 
-      if (user.role === 'manager' && (targetStaff.role === 'owner' || targetStaff.role === 'manager')) {
+      if (user.role === 'manager' && (targetStaff.role === 'owner' || targetStaff.role === 'manager' || targetStaff.role === 'accountant')) {
         throw new ForbiddenException(
-          'General Managers cannot remove Property Owners or fellow Managers from the property.',
+          'General Managers cannot remove Property Owners, Accountants, or fellow Managers from the property.',
         );
       }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomDropdown, type DropdownOption } from '@/components/ui';
@@ -8,7 +8,24 @@ import {
   createExpenseAction,
   createVendorAction,
   createCommonExpenseAction,
+  createCashDepositAction,
+  verifyCashDepositAction,
 } from './actions';
+
+export interface CashDepositItem {
+  id: string;
+  amount: number;
+  destination: 'BANK_ACCOUNT' | 'OWNER_SAFE';
+  reference: string | null;
+  notes: string | null;
+  status: 'PENDING_APPROVAL' | 'DEPOSITED' | 'REJECTED';
+  submittedByName: string;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  rejectionReason: string | null;
+  depositDate: string;
+  createdAt: string;
+}
 
 export interface ExpenseVoucher {
   id: string;
@@ -62,8 +79,12 @@ export interface CashSummary {
   today: {
     totalCashIn: number;
     totalCashOut: number;
+    totalDepositedToday?: number;
+    pendingDropsAmount?: number;
+    pendingDropsCount?: number;
     netDrawerCash: number;
     voucherCount: number;
+    isRestrictedShiftView?: boolean;
   };
   categoryBreakdownMonth: {
     category: string;
@@ -89,16 +110,33 @@ export function ExpenseClient({
   initialCategories = [],
   initialVendors = [],
   initialCommonExpenses = [],
+  initialDeposits = [],
+  role = 'owner',
 }: {
   initialExpenses: ExpenseVoucher[];
   initialSummary: CashSummary;
   initialCategories?: ExpenseCategory[];
   initialVendors?: HotelVendor[];
   initialCommonExpenses?: CommonExpenseItem[];
+  initialDeposits?: CashDepositItem[];
+  role?: string;
 }) {
   const router = useRouter();
+  const isFrontDesk = role === 'frontdesk';
+  const canApproveDrops = role === 'owner' || role === 'accountant' || role === 'manager';
+  const canSeeBookkeepingHub = role === 'owner' || role === 'accountant';
   const [expenses, setExpenses] = useState<ExpenseVoucher[]>(initialExpenses);
-  const [summary] = useState<CashSummary>(initialSummary);
+  const [deposits, setDeposits] = useState<CashDepositItem[]>(initialDeposits);
+  const [summary, setSummary] = useState<CashSummary>(initialSummary);
+  useEffect(() => {
+    setExpenses(initialExpenses);
+  }, [initialExpenses]);
+  useEffect(() => {
+    setDeposits(initialDeposits);
+  }, [initialDeposits]);
+  useEffect(() => {
+    setSummary(initialSummary);
+  }, [initialSummary]);
   const [categories] = useState<ExpenseCategory[]>(
     initialCategories.length > 0 ? initialCategories : DEFAULT_CATEGORIES,
   );
@@ -107,10 +145,19 @@ export function ExpenseClient({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCashDropOpen, setIsCashDropOpen] = useState(false);
   const [isShiftHandoverOpen, setIsShiftHandoverOpen] = useState(false);
   const [isQuickAddVendor, setIsQuickAddVendor] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Cash Drop State
+  const [dropAmount, setDropAmount] = useState('');
+  const [dropDestination, setDropDestination] = useState<'BANK_ACCOUNT' | 'OWNER_SAFE'>('BANK_ACCOUNT');
+  const [dropRef, setDropRef] = useState('');
+  const [dropNotes, setDropNotes] = useState('');
+  const [dropSaving, setDropSaving] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
 
   // Form State
   const [selectedCommonItemId, setSelectedCommonItemId] = useState('');
@@ -247,7 +294,21 @@ export function ExpenseClient({
       setCommonItemName('');
       router.refresh();
       if (res.voucher) {
-        setExpenses([res.voucher, ...expenses]);
+        setExpenses((prev) => [res.voucher, ...prev]);
+        if (res.voucher.paymentMode === 'CASH_DRAWER') {
+          const amt = Number(res.voucher.amount) || 0;
+          setSummary((prev) => ({
+            ...prev,
+            today: {
+              ...prev.today,
+              totalCashOut: Math.round((prev.today.totalCashOut + amt) * 100) / 100,
+              voucherCount: prev.today.voucherCount + 1,
+              netDrawerCash: prev.today.isRestrictedShiftView
+                ? prev.today.netDrawerCash
+                : Math.round((prev.today.netDrawerCash - amt) * 100) / 100,
+            },
+          }));
+        }
       }
     } catch (err: any) {
       setError(err.message || 'Error logging voucher');
@@ -282,6 +343,99 @@ export function ExpenseClient({
     }
   };
 
+  const handleSubmitCashDrop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(dropAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setDropError('Enter a valid amount greater than zero.');
+      return;
+    }
+    setDropSaving(true);
+    setDropError(null);
+    const res = await createCashDepositAction({
+      amount: amt,
+      destination: dropDestination,
+      reference: dropRef.trim() || undefined,
+      notes: dropNotes.trim() || undefined,
+    });
+    setDropSaving(false);
+    if (!res.ok) {
+      setDropError(res.error || 'Failed to record cash drop');
+      return;
+    }
+    if (res.deposit) {
+      setDeposits((prev) => [res.deposit, ...prev]);
+      setSummary((prev) => ({
+        ...prev,
+        today: {
+          ...prev.today,
+          totalDepositedToday:
+            res.deposit.status === 'DEPOSITED'
+              ? (prev.today.totalDepositedToday ?? 0) + amt
+              : prev.today.totalDepositedToday,
+          pendingDropsAmount:
+            res.deposit.status === 'PENDING_APPROVAL'
+              ? (prev.today.pendingDropsAmount ?? 0) + amt
+              : prev.today.pendingDropsAmount,
+          pendingDropsCount:
+            res.deposit.status === 'PENDING_APPROVAL'
+              ? (prev.today.pendingDropsCount ?? 0) + 1
+              : prev.today.pendingDropsCount,
+          netDrawerCash:
+            res.deposit.status === 'DEPOSITED'
+              ? Math.round((prev.today.netDrawerCash - amt) * 100) / 100
+              : prev.today.netDrawerCash,
+        },
+      }));
+    }
+    setIsCashDropOpen(false);
+    setDropAmount('');
+    setDropRef('');
+    setDropNotes('');
+    router.refresh();
+  };
+
+  const handleVerifyDrop = async (id: string, action: 'approve' | 'reject') => {
+    setDropSaving(true);
+    const res = await verifyCashDepositAction(id, action);
+    setDropSaving(false);
+    if (!res.ok) {
+      alert(res.error || 'Could not verify cash drop');
+      return;
+    }
+    const target = deposits.find((d) => d.id === id);
+    setDeposits((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? {
+              ...d,
+              status: action === 'approve' ? 'DEPOSITED' : 'REJECTED',
+              approvedByName: res.deposit?.approvedByName ?? 'Verified',
+            }
+          : d,
+      ),
+    );
+    if (target) {
+      setSummary((prev) => ({
+        ...prev,
+        today: {
+          ...prev.today,
+          pendingDropsAmount: Math.max(0, (prev.today.pendingDropsAmount ?? 0) - target.amount),
+          pendingDropsCount: Math.max(0, (prev.today.pendingDropsCount ?? 0) - 1),
+          totalDepositedToday:
+            action === 'approve'
+              ? (prev.today.totalDepositedToday ?? 0) + target.amount
+              : prev.today.totalDepositedToday,
+          netDrawerCash:
+            action === 'approve'
+              ? Math.round((prev.today.netDrawerCash - target.amount) * 100) / 100
+              : prev.today.netDrawerCash,
+        },
+      }));
+    }
+    router.refresh();
+  };
+
   const exportCSV = () => {
     const headers = ['Voucher Number', 'Date', 'Category', 'Amount (INR)', 'Payment Mode', 'Paid To', 'Invoice Ref', 'Logged By', 'Notes'];
     const rows = filteredExpenses.map((e) => [
@@ -312,21 +466,43 @@ export function ExpenseClient({
           <div className="flex items-center gap-2">
             <span className="text-2xl">💵</span>
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
-              Front Desk Petty Cash &amp; Expense Ledger
+              {isFrontDesk ? 'Front Desk Petty Cash & Shift Drop' : 'Petty Cash Drawer & Expense Ledger'}
             </h1>
           </div>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Log physical cash drawer payouts for generator diesel, kitchen groceries, and guest laundry to eliminate cash leakages.
+            {isFrontDesk
+              ? 'Log shift petty cash payouts and submit cash drops for Manager / Accounts verification.'
+              : 'Track cash drawer payouts, verify shift cash drops to Bank, and sync expenses with your General Ledger.'}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap sm:items-center">
-          <Link
-            href="/settings?tab=expenses"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer truncate"
+          {canSeeBookkeepingHub && (
+            <Link
+              href="/income?tab=daybook"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-primary shadow-xs hover:bg-primary/15 cursor-pointer truncate"
+            >
+              <span>📒 Bookkeeping Hub →</span>
+            </Link>
+          )}
+          {!isFrontDesk && (
+            <Link
+              href="/settings?tab=expenses"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer truncate"
+            >
+              <span>⚙️ Categories &amp; Vendors</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setDropError(null);
+              setIsCashDropOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
           >
-            <span>⚙️ Categories &amp; Vendors</span>
-          </Link>
+            <span>🏦 {isFrontDesk ? 'Submit Cash Drop' : 'Cash → Bank Deposit'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsShiftHandoverOpen(true)}
@@ -334,13 +510,15 @@ export function ExpenseClient({
           >
             <span>🖨️ Shift Handover</span>
           </button>
-          <button
-            type="button"
-            onClick={exportCSV}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
-          >
-            <span>📥 Export CSV</span>
-          </button>
+          {!isFrontDesk && (
+            <button
+              type="button"
+              onClick={exportCSV}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 sm:px-3.5 text-[11px] sm:text-xs font-bold text-foreground shadow-xs hover:bg-muted/40 cursor-pointer"
+            >
+              <span>📥 Export CSV</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
@@ -351,63 +529,171 @@ export function ExpenseClient({
         </div>
       </div>
 
-      {/* Cash Drawer Reconciliation Summary Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Cash Collected Today</span>
-            <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-              📥
-            </span>
+      {/* Cash Drawer Summary Cards (Role-Aware: Receptionists never see property-wide Cash In or monthly spending) */}
+      {isFrontDesk ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">Shift Payouts Logged Today</span>
+            <p className="mt-1.5 text-2xl font-black text-rose-600 dark:text-rose-400">
+              ₹{summary.today.totalCashOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">{summary.today.voucherCount} vouchers today</p>
           </div>
-          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
-            ₹{summary.today.totalCashIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </p>
-          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Guest folios &amp; walk-in cash</p>
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Cash Payouts Today</span>
-            <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 font-bold">
-              📤
-            </span>
+          <div className="rounded-2xl border border-amber-300/60 dark:border-amber-800/50 bg-card p-4 shadow-xs text-card-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">Pending Cash Drops (Awaiting Manager)</span>
+            <p className="mt-1.5 text-2xl font-black text-amber-600 dark:text-amber-400">
+              ₹{(summary.today.pendingDropsAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">{summary.today.pendingDropsCount ?? 0} awaiting verification</p>
           </div>
-          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 truncate">
-            ₹{summary.today.totalCashOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </p>
-          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">{summary.today.voucherCount} vouchers paid</p>
-        </div>
-
-        <div className="rounded-2xl border border-primary/25 bg-card p-3 sm:p-4 shadow-xs min-w-0">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] sm:text-xs font-semibold text-foreground truncate">Expected Drawer Cash</span>
-            <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-[11px] sm:text-xs text-primary font-bold">
-              💵
-            </span>
+          <div className="rounded-2xl border border-emerald-300/60 dark:border-emerald-800/50 bg-card p-4 shadow-xs text-card-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">Verified Bank / Safe Drops Today</span>
+            <p className="mt-1.5 text-2xl font-black text-emerald-600 dark:text-emerald-400">
+              ₹{(summary.today.totalDepositedToday ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">Signed off by Manager / Accounts</p>
           </div>
-          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black tracking-tight text-primary truncate">
-            ₹{summary.today.netDrawerCash.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-          </p>
-          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Cash In minus Payouts</p>
         </div>
-
-        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
-          <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Vendors &amp; Categories</span>
-          <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center justify-between gap-1">
-            <div className="min-w-0">
-              <p className="text-base sm:text-lg font-bold text-foreground truncate">{vendors.length} Vendors</p>
-              <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">{categories.length} Categories</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+          <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Cash Collected Today</span>
+              <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                📥
+              </span>
             </div>
-            <Link
-              href="/settings?tab=expenses"
-              className="text-[11px] sm:text-xs font-bold text-primary hover:underline shrink-0"
-            >
-              Configure ›
-            </Link>
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
+              ₹{summary.today.totalCashIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Folios, POS &amp; Banquet cash</p>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Payouts &amp; Bank Drops</span>
+              <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 font-bold">
+                📤
+              </span>
+            </div>
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 truncate">
+              ₹{(summary.today.totalCashOut + (summary.today.totalDepositedToday ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
+              {summary.today.voucherCount} vouchers · ₹{(summary.today.totalDepositedToday ?? 0).toLocaleString('en-IN')} banked
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-primary/25 bg-card p-3 sm:p-4 shadow-xs min-w-0">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] sm:text-xs font-semibold text-foreground truncate">Expected Drawer Cash</span>
+              <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-[11px] sm:text-xs text-primary font-bold">
+                💵
+              </span>
+            </div>
+            <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black tracking-tight text-primary truncate">
+              ₹{summary.today.netDrawerCash.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Cash In − Payouts − Banked</p>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
+            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Pending Drop Approvals</span>
+            <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center justify-between gap-1">
+              <div className="min-w-0">
+                <p className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-400 truncate">
+                  ₹{(summary.today.pendingDropsAmount ?? 0).toLocaleString('en-IN')}
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
+                  {summary.today.pendingDropsCount ?? 0} awaiting verification · {vendors.length} vendors
+                </p>
+              </div>
+              <Link
+                href="/settings?tab=expenses"
+                className="text-[11px] sm:text-xs font-bold text-primary hover:underline shrink-0"
+              >
+                Configure ›
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* 2-Step Shift Cash Drop & Bank Remittance Queue */}
+      {deposits.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <span>🏦</span> Cash Drops &amp; Bank Remittances
+              </h2>
+              <p className="text-[11px] text-muted-foreground">
+                Front desk submits shift cash drops; Manager / Accounts verifies before deducting Cash Drawer and posting to Bank GL.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDropError(null);
+                setIsCashDropOpen(true);
+              }}
+              className="rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted cursor-pointer"
+            >
+              + New Cash Drop
+            </button>
+          </div>
+          <div className="divide-y divide-border text-xs">
+            {deposits.slice(0, 8).map((d) => (
+              <div key={d.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold text-foreground">₹{d.amount.toLocaleString('en-IN')}</span>
+                    <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground">
+                      {d.destination === 'OWNER_SAFE' ? 'Owner Safe' : 'Hotel Bank Account'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        d.status === 'DEPOSITED'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : d.status === 'REJECTED'
+                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {d.status === 'PENDING_APPROVAL' ? 'Pending Verification' : d.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Submitted by {d.submittedByName} · {d.depositDate}
+                    {d.reference ? ` · Ref: ${d.reference}` : ''}
+                    {d.approvedByName ? ` · Verified by ${d.approvedByName}` : ''}
+                  </p>
+                </div>
+                {d.status === 'PENDING_APPROVAL' && canApproveDrops && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={dropSaving}
+                      onClick={() => handleVerifyDrop(d.id, 'approve')}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                    >
+                      ✓ Verify &amp; Bank
+                    </button>
+                    <button
+                      type="button"
+                      disabled={dropSaving}
+                      onClick={() => handleVerifyDrop(d.id, 'reject')}
+                      className="rounded-lg border border-rose-300 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border bg-card p-3.5 shadow-xs text-card-foreground">
@@ -814,20 +1100,42 @@ export function ExpenseClient({
                 <p className="text-slate-500">Date: {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex justify-between font-semibold">
-                  <span>Total Cash Collected from Guests (Folio Cash):</span>
-                  <span>+ ₹{summary.today.totalCashIn.toFixed(2)}</span>
+              {!isFrontDesk && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between font-semibold">
+                    <span>Total Cash Collected from Guests:</span>
+                    <span>+ ₹{summary.today.totalCashIn.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-rose-600">
+                    <span>Less Petty Cash Drawer Payouts Today:</span>
+                    <span>- ₹{summary.today.totalCashOut.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-indigo-600">
+                    <span>Less Verified Bank / Safe Deposits Today:</span>
+                    <span>- ₹{(summary.today.totalDepositedToday ?? 0).toFixed(2)}</span>
+                  </div>
+                  <div className="border-t pt-1 flex justify-between font-black text-sm">
+                    <span>NET PHYSICAL CASH IN DRAWER:</span>
+                    <span className="text-emerald-600">₹{summary.today.netDrawerCash.toFixed(2)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between font-semibold text-rose-600">
-                  <span>Less Petty Cash Drawer Payouts Today:</span>
-                  <span>- ₹{summary.today.totalCashOut.toFixed(2)}</span>
+              )}
+              {isFrontDesk && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between font-semibold text-rose-600">
+                    <span>Shift Petty Cash Payouts Today:</span>
+                    <span>₹{summary.today.totalCashOut.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-amber-600">
+                    <span>Pending Cash Drops (Awaiting Manager):</span>
+                    <span>₹{(summary.today.pendingDropsAmount ?? 0).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-emerald-600">
+                    <span>Verified Bank / Safe Drops Today:</span>
+                    <span>₹{(summary.today.totalDepositedToday ?? 0).toFixed(2)}</span>
+                  </div>
                 </div>
-                <div className="border-t pt-1 flex justify-between font-black text-sm">
-                  <span>NET PHYSICAL CASH IN DRAWER:</span>
-                  <span className="text-emerald-600">₹{summary.today.netDrawerCash.toFixed(2)}</span>
-                </div>
-              </div>
+              )}
 
               <div className="pt-4 border-t">
                 <h4 className="font-bold mb-2">Today&apos;s Disbursed Vouchers:</h4>
@@ -852,6 +1160,101 @@ export function ExpenseClient({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* 2-Step Shift Cash Drop / Bank Deposit Modal */}
+      {isCashDropOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-base font-bold text-foreground">
+                🏦 {isFrontDesk ? 'Submit Shift Cash Drop' : 'Deposit Counter Cash to Bank'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsCashDropOpen(false)}
+                className="text-muted-foreground hover:text-foreground text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isFrontDesk
+                ? 'Seal shift cash in a remittance envelope. Your drawer and General Ledger update once Manager or Accounts verifies receipt.'
+                : 'Moves physical cash out of Front Desk Cash Drawer (1010) into Bank Account (1020) or Owner Safe (3010).'}
+            </p>
+            {dropError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                ⚠️ {dropError}
+              </div>
+            )}
+            <form onSubmit={handleSubmitCashDrop} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Cash Amount (₹ INR) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  required
+                  placeholder="e.g. 25000"
+                  value={dropAmount}
+                  onChange={(e) => setDropAmount(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono font-bold text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Destination</label>
+                <CustomDropdown
+                  value={dropDestination}
+                  onChange={(v) => setDropDestination(v as 'BANK_ACCOUNT' | 'OWNER_SAFE')}
+                  options={[
+                    { value: 'BANK_ACCOUNT', label: 'Hotel Bank Account (1020)' },
+                    { value: 'OWNER_SAFE', label: 'Owner Safe / Cash Vault (3010)' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Deposit Slip / Envelope Ref</label>
+                <input
+                  type="text"
+                  placeholder="e.g. ENV-NIGHT-12 or HDFC-SLIP-401"
+                  value={dropRef}
+                  onChange={(e) => setDropRef(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Notes</label>
+                <input
+                  type="text"
+                  placeholder="Optional remarks"
+                  value={dropNotes}
+                  onChange={(e) => setDropNotes(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsCashDropOpen(false)}
+                  className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={dropSaving}
+                  className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                >
+                  {dropSaving
+                    ? 'Submitting…'
+                    : isFrontDesk
+                    ? 'Submit Cash Drop'
+                    : 'Verify & Deposit to Bank'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

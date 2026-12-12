@@ -461,7 +461,7 @@ export type SimulateOtaBookingInput = z.infer<typeof simulateOtaBookingSchema>;
 export const createStaffSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
   fullName: z.string().trim().min(2, 'Full name is required').max(120),
-  role: z.enum(['owner', 'manager', 'frontdesk', 'housekeeping']),
+  role: z.enum(['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']),
   department: z.string().trim().min(2).max(80).default('Front Office'),
   shift: z.string().trim().min(2).max(80).default('General'),
   password: z.string().min(8, 'Use at least 8 characters').max(200).default('HotelStaff123!'),

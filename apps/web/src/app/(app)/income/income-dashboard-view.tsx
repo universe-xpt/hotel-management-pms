@@ -6,10 +6,25 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { formatMoney } from '@/lib/format';
 import { CustomDatePicker } from '@/components/date-picker';
 import type { IncomeReportDto } from './types';
+import {
+  BookkeepingDaybookTab,
+  CashAndPettyCashTab,
+  ChartOfAccountsManager,
+  TaxAndExportsTab,
+  type ChartAccount,
+  type JournalEntryItem,
+} from './bookkeeping-hub';
+import type { CashDepositItem, CashSummary, ExpenseVoucher } from '../expenses/expense-client';
 
 export function IncomeDashboardView({
   initialData,
   financialStatements,
+  chartOfAccounts = [],
+  journalEntries = [],
+  cashSummary,
+  cashDeposits = [],
+  expensesList = [],
+  initialTab,
   propertyName,
   role,
   hasAccountingGl = true,
@@ -20,6 +35,12 @@ export function IncomeDashboardView({
     profitAndLoss: { revenueItems: any[]; expenseItems: any[]; totalRevenue: number; totalExpenses: number; netProfitOrLoss: number; profitMarginPercent: number };
     balanceSheet: { assetItems: any[]; liabilityItems: any[]; equityItems: any[]; totalAssets: number; totalLiabilities: number; totalEquity: number; isBalanced: boolean };
   } | null;
+  chartOfAccounts?: ChartAccount[];
+  journalEntries?: JournalEntryItem[];
+  cashSummary?: CashSummary;
+  cashDeposits?: CashDepositItem[];
+  expensesList?: ExpenseVoucher[];
+  initialTab?: string;
   propertyName: string;
   role: string;
   hasAccountingGl?: boolean;
@@ -27,7 +48,12 @@ export function IncomeDashboardView({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<'analytics' | 'general_ledger'>('analytics');
+  const validTabs = ['analytics', 'daybook', 'cash_drawer', 'general_ledger', 'exports'] as const;
+  type FinanceTab = (typeof validTabs)[number];
+  const resolvedTab: FinanceTab = validTabs.includes(initialTab as FinanceTab)
+    ? (initialTab as FinanceTab)
+    : 'analytics';
+  const [activeTab, setActiveTab] = useState<FinanceTab>(resolvedTab);
   const [activePeriod, setActivePeriod] = useState<string>(initialData.period || 'monthly');
   const [customStart, setCustomStart] = useState<string>(initialData.startDate);
   const [customEnd, setCustomEnd] = useState<string>(initialData.endDate);
@@ -81,10 +107,10 @@ export function IncomeDashboardView({
           </div>
 
           <h1 className="mt-2 text-xl sm:text-2xl lg:text-3xl font-extrabold text-foreground tracking-tight font-display break-words">
-            Executive Income &amp; Revenue Analytics
+            Finance, Income &amp; Bookkeeping Hub
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground font-medium">
-            Proprietary P&amp;L and revenue intelligence for <strong>{propertyName}</strong>. Track daily, weekly, monthly, quarterly, and annual hotel turnover.
+            Unified USALI revenue analytics, double-entry Daybook, cash drawer reconciliation, P&amp;L, Balance Sheet, and GST exports for <strong>{propertyName}</strong>.
           </p>
         </div>
 
@@ -115,38 +141,79 @@ export function IncomeDashboardView({
         </div>
       </div>
 
-      {/* Primary Navigation: USALI Operational Analytics vs Double-Entry General Ledger */}
-      <div className="flex items-center gap-3 border-b border-border print:hidden">
-        <button
-          type="button"
-          onClick={() => setActiveTab('analytics')}
-          className={`pb-3 text-xs font-bold transition border-b-2 flex items-center gap-2 cursor-pointer ${
-            activeTab === 'analytics'
-              ? 'border-primary text-primary font-extrabold'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <span>📈 USALI Yield &amp; Operational Revenue</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('general_ledger')}
-          className={`pb-3 text-xs font-bold transition border-b-2 flex items-center gap-2 cursor-pointer ${
-            activeTab === 'general_ledger'
-              ? 'border-primary text-primary font-extrabold'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <span>⚖️ Double-Entry General Ledger, P&amp;L &amp; Balance Sheet</span>
-          <span className="rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-bold">
-            Live COA
-          </span>
-        </button>
+      {/* Unified 5-Tab Finance & Bookkeeping Navigation */}
+      <div className="flex items-center gap-4 sm:gap-6 border-b border-border overflow-x-auto print:hidden">
+        {[
+          { id: 'analytics' as const, label: '📈 Revenue & Yield' },
+          { id: 'daybook' as const, label: '📒 Daybook & Journals' },
+          { id: 'cash_drawer' as const, label: '💵 Cash & Petty Cash' },
+          { id: 'general_ledger' as const, label: '⚖️ P&L, Balance Sheet & COA' },
+          { id: 'exports' as const, label: '📤 GSTR-1 & Tally' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`pb-3 text-xs font-bold transition border-b-2 whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              activeTab === t.id
+                ? 'border-primary text-primary font-extrabold'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span>{t.label}</span>
+          </button>
+        ))}
       </div>
+
+      {activeTab === 'daybook' && (
+        <BookkeepingDaybookTab
+          accounts={chartOfAccounts}
+          entries={journalEntries}
+          currency={currency}
+        />
+      )}
+
+      {activeTab === 'cash_drawer' && (
+        <CashAndPettyCashTab
+          accounts={chartOfAccounts}
+          cashSummary={
+            cashSummary || {
+              today: { totalCashIn: 0, totalCashOut: 0, netDrawerCash: 0, voucherCount: 0 },
+              categoryBreakdownMonth: [],
+            }
+          }
+          deposits={cashDeposits}
+          expenses={expensesList}
+          currency={currency}
+        />
+      )}
+
+      {activeTab === 'exports' && (
+        <TaxAndExportsTab
+          defaultFrom={initialData.startDate}
+          defaultTo={initialData.endDate}
+        />
+      )}
 
       {activeTab === 'analytics' && (
         <div className="space-y-6">
+          {/* Plain-English Workflow Strip */}
+          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 text-xs text-foreground flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <span>
+              <strong>Connected Flow:</strong> Guest Folios &amp; POS → <strong>Cash / Bank</strong> · Petty Cash &amp; Cash Drops → <strong>Daybook</strong> → <strong>Live P&amp;L &amp; Balance Sheet</strong>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setActiveTab('daybook')} className="font-bold text-primary hover:underline cursor-pointer">
+                Post Voucher →
+              </button>
+              <Link href="/corporate" className="font-bold text-primary hover:underline">
+                Corporate Ledger →
+              </Link>
+              <Link href="/expenses" className="font-bold text-primary hover:underline">
+                Petty Cash →
+              </Link>
+            </div>
+          </div>
           {/* 2. Interactive Period & Calendar Selection Bar */}
           <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-4 shadow-xs print:hidden">
         <div className="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
@@ -1119,12 +1186,19 @@ export function IncomeDashboardView({
         </div>
 
         <div className="flex items-center gap-3">
-          <Link
-            href="/settings?tab=accounting"
+          <a
+            href="#coa-manager"
             className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20 transition-all"
           >
             ⚙️ Manage Chart of Accounts
-          </Link>
+          </a>
+          <button
+            type="button"
+            onClick={() => setActiveTab('daybook')}
+            className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20 transition-all cursor-pointer"
+          >
+            📒 Post Journal Voucher
+          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -1307,7 +1381,7 @@ export function IncomeDashboardView({
                 <tbody className="divide-y divide-border">
                   {financialStatements.trialBalance.items.map((tb: any) => (
                     <tr key={tb.accountCode} className="hover:bg-muted/30">
-                      <td className="px-3 py-2 font-mono font-bold text-slate-800">{tb.accountCode}</td>
+                      <td className="px-3 py-2 font-mono font-bold text-foreground">{tb.accountCode}</td>
                       <td className="px-3 py-2 font-medium text-foreground">{tb.accountName}</td>
                       <td className="px-3 py-2 text-muted-foreground">{tb.accountType}</td>
                       <td className="px-3 py-2 text-right font-mono text-foreground/90">{tb.debit > 0 ? formatMoney(tb.debit, currency) : '—'}</td>
@@ -1318,10 +1392,19 @@ export function IncomeDashboardView({
               </table>
             </div>
           </div>
+
+          <div id="coa-manager">
+            <ChartOfAccountsManager initialAccounts={chartOfAccounts} currency={currency} />
+          </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
-          Double-entry ledger not initialized. Go to Settings &gt; Chart of Accounts to verify configuration.
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
+            Double-entry statements will populate once accounts and transactions are loaded.
+          </div>
+          <div id="coa-manager">
+            <ChartOfAccountsManager initialAccounts={chartOfAccounts} currency={currency} />
+          </div>
         </div>
       )}
     </div>

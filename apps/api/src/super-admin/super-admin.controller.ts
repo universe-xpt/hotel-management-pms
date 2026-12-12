@@ -38,7 +38,7 @@ const assignStaffSchema = z.object({
   userId: z.string().uuid().optional(),
   email: z.string().email(),
   fullName: z.string().trim().min(2).max(120).optional(),
-  role: z.enum(['owner', 'manager', 'frontdesk', 'housekeeping']).default('manager'),
+  role: z.enum(['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']).default('manager'),
   password: z.string().min(8).max(100).optional(),
 });
 

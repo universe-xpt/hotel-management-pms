@@ -88,7 +88,7 @@ export interface IncomeReportDto {
 
 @Controller('hotel/income')
 @RequireFeature(FEATURES.HOTEL_BILLING)
-@Roles('owner')
+@Roles('owner', 'accountant')
 export class IncomeController {
   constructor(private readonly db: DbService) {}
 
