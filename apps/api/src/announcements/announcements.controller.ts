@@ -69,7 +69,7 @@ export class AnnouncementsController implements OnModuleInit {
         const isPastDue = ent.readOnly || (typeof days === 'number' && days <= 0);
 
         items.push({
-          id: `sub-reminder-${user.propertyId}-${days}`,
+          id: `sub-reminder-${user.propertyId}-${isPastDue ? 'expired' : 'expiring'}`,
           title: isPastDue
             ? 'Subscription Expired — Workspace in Read-Only Mode'
             : typeof days === 'number' && days <= 1
@@ -77,10 +77,10 @@ export class AnnouncementsController implements OnModuleInit {
             : `Subscription Renewal Reminder (${days ?? 0} Days Remaining)`,
           message: isPastDue
             ? 'Your property subscription period has ended. New bookings, folios, and inventory modifications are paused until renewed.'
-            : `Your ${ent.plan ? ent.plan.toUpperCase() : 'hotel'} plan is approaching renewal in ${days} days. Renew now to maintain uninterrupted front desk operations and GST invoicing.`,
+            : `Your ${ent.plan ? ent.plan.toUpperCase() : 'hotel'} plan renews in ${days} ${days === 1 ? 'day' : 'days'}. Renew now to keep front desk operations uninterrupted.`,
           category: 'subscription_reminder',
           badge: isPastDue ? 'Expired' : typeof days === 'number' && days <= 3 ? 'Urgent' : 'Renewal Due',
-          actionLabel: isPastDue ? 'Unlock Workspace & Renew' : 'Renew Subscription Now →',
+          actionLabel: isPastDue ? 'Unlock Workspace & Renew' : 'Renew Plan',
           actionUrl: '/upgrade',
           priority: isPastDue ? 'urgent' : typeof days === 'number' && days <= 3 ? 'urgent' : 'warning',
           daysRemaining: days,
@@ -92,18 +92,19 @@ export class AnnouncementsController implements OnModuleInit {
       this.logger.warn('Error resolving subscription state for announcements:', err);
     }
 
-    // 2. Broadcast and Custom System Updates
+    // 2. Only surface explicit subscription_reminder alerts (no static promo/feature popups)
     try {
       const res = await this.db.query(
         `select id, title, message, category, badge, action_label, action_url, created_at
          from announcements
          where is_active = true
+           and category = 'subscription_reminder'
            and starts_at <= now()
            and (expires_at is null or expires_at > now())
            and (tenant_id is null or tenant_id = $1)
            and $2 = any(target_roles)
          order by created_at desc
-         limit 5`,
+         limit 3`,
         [user.tenantId, user.role],
       );
 

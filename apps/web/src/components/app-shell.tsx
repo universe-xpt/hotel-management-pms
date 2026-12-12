@@ -405,22 +405,34 @@ export function AppShell({
 
         {/* Page Content Body */}
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-6 sm:py-8 lg:px-8 focus:outline-none">
-          {readOnly && (
+          {readOnly ? (
             <div
               role="status"
-              className="mb-6 flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-xs font-medium text-ink shadow-sm"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-xs font-medium text-ink shadow-sm"
             >
-              <span
-                className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-warning/20 text-xs font-bold text-amber-800"
-                aria-hidden
-              >
-                !
-              </span>
-              <p>
-                <strong className="font-bold">Read-only mode:</strong> Your property subscription requires attention.
-                Data can be inspected, but charges, check-ins, and modifications are paused.
-              </p>
+              <div className="flex items-start gap-3">
+                <span
+                  className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-warning/20 text-xs font-bold text-amber-800"
+                  aria-hidden
+                >
+                  !
+                </span>
+                <p>
+                  <strong className="font-bold">Read-only mode:</strong> Your property subscription requires attention.
+                  Data can be inspected, but charges, check-ins, and modifications are paused.
+                </p>
+              </div>
+              {role === 'owner' && (
+                <Link
+                  href="/upgrade"
+                  className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition shrink-0"
+                >
+                  Renew Plan →
+                </Link>
+              )}
             </div>
+          ) : (
+            <SubscriptionReminderPopup />
           )}
           {children}
         </main>
@@ -428,9 +440,6 @@ export function AppShell({
 
       {/* Global Command Search Modal */}
       <CommandSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
-
-      {/* Subscription Expiry & System Updates Popup */}
-      <SubscriptionReminderPopup />
 
       {/* Multi-Hotel AI Assistant Widget */}
       <AiAssistantWidget />
