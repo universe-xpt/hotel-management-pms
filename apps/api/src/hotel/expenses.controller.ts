@@ -1427,15 +1427,17 @@ export class ExpensesController {
         [user.propertyId],
       );
       if (!res.rowCount) {
+        const prop = (await c.query(`select name, contact_phone from properties where id = $1`, [user.propertyId])).rows[0];
+        const safePrefix = String(prop?.name || 'Hotel').replace(/[^A-Za-z0-9]/g, '').slice(0, 14) || 'Hotel';
         return {
-          wifiSsid: 'GrandAzure_Guest_5G',
-          wifiPassword: 'Welcome2026!',
-          receptionPhone: '+91 98765 43210',
-          receptionWhatsapp: '+91 98765 43210',
-          breakfastTiming: '7:00 AM - 10:30 AM (Coral Cafe)',
+          wifiSsid: `${safePrefix}_Guest_5G`,
+          wifiPassword: 'WelcomeGuest',
+          receptionPhone: prop?.contact_phone || '+91 98000 00000',
+          receptionWhatsapp: prop?.contact_phone || '+91 98000 00000',
+          breakfastTiming: '7:30 AM - 10:30 AM (Main Dining)',
           poolTiming: '6:00 AM - 8:00 PM',
           gymTiming: '24 Hours (Keycard Access)',
-          googleReviewUrl: 'https://maps.google.com',
+          googleReviewUrl: '',
         };
       }
       return res.rows[0];
@@ -1482,14 +1484,14 @@ export class ExpensesController {
         [
           user.tenantId,
           user.propertyId,
-          body.wifiSsid || 'GrandAzure_Guest_5G',
-          body.wifiPassword || 'Welcome2026!',
-          body.receptionPhone || '+91 98765 43210',
-          body.receptionWhatsapp || '+91 98765 43210',
-          body.breakfastTiming || '7:00 AM - 10:30 AM (Coral Cafe)',
+          body.wifiSsid || 'Hotel_Guest_5G',
+          body.wifiPassword || 'WelcomeGuest',
+          body.receptionPhone || '',
+          body.receptionWhatsapp || '',
+          body.breakfastTiming || '7:30 AM - 10:30 AM',
           body.poolTiming || '6:00 AM - 8:00 PM',
-          body.gymTiming || '24 Hours (Keycard Access)',
-          body.googleReviewUrl || 'https://maps.google.com',
+          body.gymTiming || '24 Hours',
+          body.googleReviewUrl || '',
         ],
       );
       return { success: true, settings: res.rows[0], message: 'In-Room Digital Concierge configuration saved.' };

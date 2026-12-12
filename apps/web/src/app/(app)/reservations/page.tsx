@@ -39,6 +39,9 @@ export default async function ReservationsPage({
       reservations={reservations}
       rooms={rooms}
       currency={currency}
+      hotelName={me.property.name}
+      defaultCheckInTime={me.property.defaultCheckInTime || '12:00'}
+      defaultCheckOutTime={me.property.defaultCheckOutTime || '11:00'}
       readOnly={ent.readOnly}
       userRole={me.role}
       error={error}

@@ -32,6 +32,9 @@ export class PublicBookingController {
     return this.db.withTenant(tenant.id, null, async (c) => {
       const propRes = await c.query(
         `SELECT id, name, timezone, currency, is_default, status,
+                coalesce(default_check_in_time, '12:00') AS "defaultCheckInTime",
+                coalesce(default_check_out_time, '11:00') AS "defaultCheckOutTime",
+                tagline, contact_phone AS "contactPhone",
                 upi_id AS "upiId", upi_merchant_name AS "upiMerchantName"
          FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC, name ASC`,
         [tenant.id],
@@ -110,13 +113,15 @@ export class PublicBookingController {
       const propRow = (
         await c.query(
           body.propertyId
-            ? `SELECT id, timezone FROM properties WHERE id = $1 AND tenant_id = $2 AND status = 'active'`
-            : `SELECT id, timezone FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC LIMIT 1`,
+            ? `SELECT id, timezone, coalesce(default_check_in_time, '12:00') AS "defaultCheckInTime", coalesce(default_check_out_time, '11:00') AS "defaultCheckOutTime" FROM properties WHERE id = $1 AND tenant_id = $2 AND status = 'active'`
+            : `SELECT id, timezone, coalesce(default_check_in_time, '12:00') AS "defaultCheckInTime", coalesce(default_check_out_time, '11:00') AS "defaultCheckOutTime" FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC LIMIT 1`,
           body.propertyId ? [body.propertyId, tenant.id] : [tenant.id],
         )
       ).rows[0];
       const propId = propRow?.id;
       const propertyTz = propRow?.timezone || 'Asia/Kolkata';
+      const defaultIn = propRow?.defaultCheckInTime || '12:00';
+      const defaultOut = propRow?.defaultCheckOutTime || '11:00';
       if (!propId) throw new NotFoundException('No active property found.');
 
       const roomTypeRes = await c.query(`SELECT id, name, base_rate::float8 as "baseRate" FROM room_types WHERE id = $1 AND property_id = $2`, [body.roomTypeId, propId]);
@@ -131,11 +136,11 @@ export class PublicBookingController {
            SELECT 1 FROM reservations res
            WHERE res.room_id = r.id
              AND res.status IN ('reserved', 'checked_in')
-             AND res.stay_time && tstzrange(($3::text || ' 14:00 ' || $5)::timestamptz, ($4::text || ' 11:00 ' || $5)::timestamptz, '[)')
+             AND res.stay_time && tstzrange(($3::text || ' ' || $6 || ' ' || $5)::timestamptz, ($4::text || ' ' || $7 || ' ' || $5)::timestamptz, '[)')
          )
          FOR UPDATE OF r SKIP LOCKED
          LIMIT 1`,
-        [propId, body.roomTypeId, body.checkIn, body.checkOut, propertyTz],
+        [propId, body.roomTypeId, body.checkIn, body.checkOut, propertyTz, defaultIn, defaultOut],
       );
 
       if (!availRoom.rows[0]) {
@@ -337,7 +342,7 @@ export class PublicBookingController {
         `SELECT id, category_id as "categoryId", name, item_code as "itemCode",
                 description, price::float8, food_type as "foodType", gst_rate::float8 as "gstRate"
          FROM menu_items
-         WHERE property_id = $1 AND is_available = true
+         WHERE property_id = $1 AND is_available = true AND coalesce(is_out_of_stock, false) = false
          ORDER BY name ASC`,
         [property.id]
       );
@@ -683,5 +688,147 @@ export class PublicBookingController {
     await this.db.query(`DELETE FROM kyc_bridge_sessions WHERE session_code = $1`, [sessionId]);
 
     return { success: true, data: res.data };
+  }
+
+  @Public()
+  @Get('concierge/:tenantSlug/:roomNumber')
+  async getPublicConciergePortal(
+    @Param('tenantSlug') tenantSlug: string,
+    @Param('roomNumber') roomNumber: string,
+  ) {
+    const tenantRes = await this.db.query(
+      `SELECT id, slug, name, currency FROM tenants WHERE slug = $1 AND status = 'active'`,
+      [tenantSlug],
+    );
+    if (!tenantRes.rows[0]) throw new NotFoundException(`Hotel '${tenantSlug}' not found.`);
+    const tenant = tenantRes.rows[0];
+
+    return this.db.withTenant(tenant.id, null, async (c) => {
+      const prop = (
+        await c.query(
+          `SELECT id, name, tagline, contact_phone AS "contactPhone",
+                  coalesce(default_check_in_time, '12:00') AS "defaultCheckInTime",
+                  coalesce(default_check_out_time, '11:00') AS "defaultCheckOutTime"
+           FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC LIMIT 1`,
+          [tenant.id],
+        )
+      ).rows[0];
+      if (!prop) throw new NotFoundException('Active property not found.');
+
+      const stay = (
+        await c.query(
+          `SELECT r.id, p.full_name AS "guestName", ro.number AS "roomNumber"
+           FROM reservations r
+           JOIN rooms ro ON ro.id = r.room_id
+           JOIN guests g ON g.id = r.guest_id
+           JOIN parties p ON p.id = g.party_id
+           WHERE r.property_id = $1 AND ro.number = $2 AND r.status = 'checked_in'
+           ORDER BY r.check_in_at DESC LIMIT 1`,
+          [prop.id, roomNumber],
+        )
+      ).rows[0];
+
+      const cs = (
+        await c.query(
+          `SELECT wifi_ssid AS "wifiSsid", wifi_password AS "wifiPassword",
+                  reception_phone AS "receptionPhone", reception_whatsapp AS "receptionWhatsapp",
+                  breakfast_timing AS "breakfastTiming", pool_timing AS "poolTiming",
+                  gym_timing AS "gymTiming", google_review_url AS "googleReviewUrl"
+           FROM concierge_settings WHERE property_id = $1`,
+          [prop.id],
+        )
+      ).rows[0];
+
+      const catRes = await c.query(`SELECT id, name FROM menu_categories WHERE property_id = $1 ORDER BY sort_order ASC, name ASC`, [prop.id]);
+      const itemRes = await c.query(
+        `SELECT id, category_id AS "categoryId", name, description, price::float8, food_type AS "foodType"
+         FROM menu_items WHERE property_id = $1 AND is_available = true AND coalesce(is_out_of_stock, false) = false
+         ORDER BY name ASC`,
+        [prop.id],
+      );
+      const catNameById = new Map(catRes.rows.map((r: any) => [r.id, r.name]));
+
+      const requests = (
+        await c.query(
+          `SELECT id, code, label, icon, description FROM property_lookups
+           WHERE property_id = $1 AND kind = 'concierge_request' AND is_active = true
+           ORDER BY sort_order ASC, label ASC`,
+          [prop.id],
+        )
+      ).rows;
+
+      return {
+        tenantSlug: tenant.slug,
+        hotelName: prop.name,
+        tagline: prop.tagline || 'In-Room Smart Guest Portal',
+        currency: tenant.currency ?? 'INR',
+        defaultCheckInTime: prop.defaultCheckInTime,
+        defaultCheckOutTime: prop.defaultCheckOutTime,
+        roomNumber,
+        hasActiveStay: Boolean(stay),
+        guestName: stay?.guestName || null,
+        conciergeSettings: cs || {
+          wifiSsid: `${String(prop.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}_Guest`,
+          wifiPassword: 'Ask Front Desk',
+          receptionPhone: prop.contactPhone || '',
+          receptionWhatsapp: prop.contactPhone || '',
+          breakfastTiming: '7:30 AM - 10:30 AM',
+          poolTiming: '6:00 AM - 8:00 PM',
+          gymTiming: '24 Hours',
+          googleReviewUrl: '',
+        },
+        menuItems: itemRes.rows.map((it: any) => ({
+          id: it.id,
+          name: it.name,
+          category: catNameById.get(it.categoryId) || 'Dining',
+          price: Number(it.price),
+          isVeg: it.foodType === 'veg',
+          description: it.description || '',
+        })),
+        quickRequests: requests,
+      };
+    });
+  }
+
+  @Public()
+  @Post('concierge/request')
+  async createPublicConciergeRequest(
+    @Body() body: { tenantSlug: string; roomNumber: string; requestTitle: string; category?: string; notes?: string },
+  ) {
+    if (!body?.tenantSlug?.trim() || !body?.roomNumber?.trim() || !body?.requestTitle?.trim()) {
+      throw new BadRequestException('Hotel slug, room number, and request title are required.');
+    }
+    const tenantRes = await this.db.query(`SELECT id FROM tenants WHERE slug = $1 AND status = 'active'`, [body.tenantSlug.trim()]);
+    if (!tenantRes.rows[0]) throw new NotFoundException('Hotel not found.');
+    const tenant = tenantRes.rows[0];
+
+    return this.db.withTenant(tenant.id, null, async (c) => {
+      const prop = (await c.query(`SELECT id FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC LIMIT 1`, [tenant.id])).rows[0];
+      if (!prop) throw new NotFoundException('Active property not found.');
+
+      const stay = (
+        await c.query(
+          `SELECT p.full_name AS "guestName"
+           FROM reservations r
+           JOIN rooms ro ON ro.id = r.room_id
+           JOIN guests g ON g.id = r.guest_id
+           JOIN parties p ON p.id = g.party_id
+           WHERE r.property_id = $1 AND ro.number = $2 AND r.status = 'checked_in'
+           ORDER BY r.check_in_at DESC LIMIT 1`,
+          [prop.id, body.roomNumber.trim()],
+        )
+      ).rows[0];
+
+      const row = (
+        await c.query(
+          `INSERT INTO guest_service_requests (tenant_id, property_id, room_number, guest_name, request_title, category, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING id, room_number AS "roomNumber", request_title AS "requestTitle", status, created_at AS "createdAt"`,
+          [tenant.id, prop.id, body.roomNumber.trim(), stay?.guestName || null, body.requestTitle.trim(), body.category?.trim() || 'housekeeping', body.notes?.trim() || null],
+        )
+      ).rows[0];
+
+      return { success: true, request: row };
+    });
   }
 }

@@ -32,13 +32,14 @@ export default async function BillingPage({
   const { reservationId, mode, groupId, error, ok } = resolvedParams;
   const isGroupMode = mode === 'group' || Boolean(groupId);
 
-  const [me, ent, upiSettings, allReservations, groups, unclaimedReceipts, folioData] = await Promise.all([
+  const [me, ent, upiSettings, allReservations, groups, unclaimedReceipts, ancillaryServices, folioData] = await Promise.all([
     getMe(),
     requireFeature(FEATURES.HOTEL_BILLING),
     api<{ upiId: string; upiMerchantName: string; propertyName: string; isOwner: boolean }>('/hotel/upi-settings').catch(() => null),
     api<ReservationQuickPick[]>('/hotel/reservations').catch(() => []),
     api<BillingGroupSummary[]>('/hotel/billing-groups').catch(() => []),
     api<UnclaimedReceiptItem[]>('/hotel/payments/unclaimed').catch(() => []),
+    api<any[]>('/hotel/config/ancillary-services').catch(() => []),
     !isGroupMode && reservationId
       ? api<FolioData>(`/hotel/folios/reservation/${reservationId}`).catch(() => null)
       : Promise.resolve(null),
@@ -184,6 +185,7 @@ export default async function BillingPage({
               currency={currency}
               readOnly={ent.readOnly}
               userRole={me.role}
+              ancillaryServices={ancillaryServices}
               propertyUpi={
                 upiSettings
                   ? {

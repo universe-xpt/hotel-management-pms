@@ -1230,7 +1230,7 @@ export function RestaurantPosView({
         preparationTimeMinutes: 20,
         aggregatorStatus: 'incoming',
         createdAt: new Date().toISOString(),
-        outletName: activeOutlet?.name || 'Grand Azure Dining',
+        outletName: activeOutlet?.name || 'Hotel Dining Outlet',
         tableNumber: null,
         roomNumber: null,
         items: [

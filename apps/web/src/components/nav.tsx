@@ -35,6 +35,7 @@ export interface NavItem {
   icon: NavIconName;
   group?: string;
   locked?: boolean;
+  tooltip?: string;
 }
 
 export function Nav({
@@ -91,7 +92,7 @@ export function Nav({
                     onNavigate?.();
                   }}
                   aria-current={active ? 'page' : undefined}
-                  title={collapsed ? item.label : undefined}
+                  title={item.tooltip || item.label}
                   className={`group relative flex min-h-[42px] items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-[13.5px] transition-all duration-150 ${
                     active
                       ? 'bg-primary text-primary-foreground font-bold shadow-sm'

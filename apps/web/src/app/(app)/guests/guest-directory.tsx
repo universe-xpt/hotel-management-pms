@@ -73,7 +73,7 @@ export function createWhatsAppBirthdayUrl(phone?: string | null, guestName?: str
   const clean = String(phone).replace(/\D/g, '');
   const name = guestName || 'Guest';
   const text = encodeURIComponent(
-    `Dear ${name}, warm birthday wishes from all of us at Grand Azure Hotel! 🎂 We wish you a wonderful year ahead filled with happiness and success. Enjoy a special complimentary surprise on your next stay with us! 🎉🥂`
+    `Dear ${name}, warm birthday wishes from all of us at our Hotel! 🎂 We wish you a wonderful year ahead filled with happiness and success. Enjoy a special complimentary surprise on your next stay with us! 🎉🥂`
   );
   return `https://wa.me/${clean}?text=${text}`;
 }

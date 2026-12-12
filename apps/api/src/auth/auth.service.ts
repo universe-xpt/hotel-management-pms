@@ -62,7 +62,11 @@ export class AuthService {
     return this.db.withTenant(tenantId, propertyId, async (c) => {
       const row = (await c.query(
         `select u.id, u.email, u.full_name, u.phone, pu.role, t.id as tid, t.slug, t.name, t.vertical, t.currency,
-                p.id as property_id, p.name as property_name, p.timezone as property_timezone, p.currency as property_currency
+                p.id as property_id, p.name as property_name, p.timezone as property_timezone, p.currency as property_currency,
+                coalesce(p.default_check_in_time, '12:00') as default_check_in_time,
+                coalesce(p.default_check_out_time, '11:00') as default_check_out_time,
+                p.tagline as property_tagline,
+                p.contact_phone as property_contact_phone
          from users u
          join tenants t on t.id = u.tenant_id
          join property_users pu on pu.tenant_id = u.tenant_id and pu.user_id = u.id and pu.property_id = $2
@@ -82,7 +86,16 @@ export class AuthService {
       return {
         id: row.id, email: row.email, fullName: row.full_name, phone: row.phone, role: row.role,
         tenant: { id: row.tid, slug: row.slug, name: row.name, vertical: row.vertical, currency: row.currency },
-        property: { id: row.property_id, name: row.property_name, timezone: row.property_timezone, currency: row.property_currency },
+        property: {
+          id: row.property_id,
+          name: row.property_name,
+          timezone: row.property_timezone,
+          currency: row.property_currency,
+          defaultCheckInTime: row.default_check_in_time,
+          defaultCheckOutTime: row.default_check_out_time,
+          tagline: row.property_tagline,
+          contactPhone: row.property_contact_phone,
+        },
         properties,
       };
     });

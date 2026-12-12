@@ -150,3 +150,31 @@ export async function deleteLostAndFoundAction(id: string) {
     return { ok: false, error: errorMessage(err) };
   }
 }
+
+export async function updateGuestRequestStatusAction(
+  id: string,
+  status: 'pending' | 'in_progress' | 'completed',
+  assignedTo?: string,
+) {
+  try {
+    const res = await api<any>(`/hotel/config/guest-requests/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, assignedTo }),
+    });
+    revalidatePath('/housekeeping');
+    revalidatePath('/dashboard');
+    return { ok: true, request: res.request };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteGuestRequestAction(id: string) {
+  try {
+    await api<any>(`/hotel/config/guest-requests/${id}`, { method: 'DELETE' });
+    revalidatePath('/housekeeping');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

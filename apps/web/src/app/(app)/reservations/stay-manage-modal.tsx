@@ -34,6 +34,9 @@ interface StayManageModalProps {
   isOpen: boolean;
   onClose: () => void;
   currency: string;
+  hotelName?: string;
+  defaultCheckInTime?: string;
+  defaultCheckOutTime?: string;
   readOnly?: boolean;
   userRole?: string;
   initialTab?: 'stay' | 'guest' | 'room';
@@ -75,6 +78,9 @@ export function StayManageModal({
   isOpen,
   onClose,
   currency,
+  hotelName = 'Hotel Desk',
+  defaultCheckInTime = '12:00',
+  defaultCheckOutTime = '11:00',
   readOnly = false,
   userRole = 'front_desk',
   initialTab = 'stay',
@@ -94,8 +100,8 @@ export function StayManageModal({
   // Stay form state
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
-  const [checkInTime, setCheckInTime] = useState('12:00');
-  const [checkOutTime, setCheckOutTime] = useState('11:00');
+  const [checkInTime, setCheckInTime] = useState(defaultCheckInTime);
+  const [checkOutTime, setCheckOutTime] = useState(defaultCheckOutTime);
   const [rateMode, setRateMode] = useState<'nightly' | 'hourly'>('nightly');
   const [bookingSource, setBookingSource] = useState('direct');
   const [adults, setAdults] = useState(1);
@@ -136,8 +142,8 @@ export function StayManageModal({
   const hydrateForms = useCallback((d: ReservationStayDetail, allRooms: StayRoomOption[]) => {
     setCheckIn(d.checkIn);
     setCheckOut(d.checkOut);
-    setCheckInTime(d.checkInTime || '12:00');
-    setCheckOutTime(d.checkOutTime || '11:00');
+    setCheckInTime(d.checkInTime || defaultCheckInTime);
+    setCheckOutTime(d.checkOutTime || defaultCheckOutTime);
     setRateMode(d.rateMode);
     setBookingSource((d.bookingSource || 'direct').toLowerCase());
     setAdults(d.adults ?? 1);
@@ -1317,7 +1323,7 @@ export function StayManageModal({
             guestPhone: detail.guestPhone,
             guests: detail.guests.map((g) => ({ id: g.id, name: g.name })),
           }}
-          hotelName="Hotel Desk"
+          hotelName={hotelName}
           currency={currency}
         />
       )}

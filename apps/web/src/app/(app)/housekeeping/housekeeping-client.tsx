@@ -11,6 +11,8 @@ import {
   updateLostAndFoundAction,
   deleteLostAndFoundAction,
   toggleRoomDndAction,
+  updateGuestRequestStatusAction,
+  deleteGuestRequestAction,
 } from './actions';
 
 export interface HousekeepingRoom {
@@ -66,13 +68,28 @@ export interface HousekeepingAttendant {
   shift?: string;
 }
 
+export interface GuestRequestTicket {
+  id: string;
+  roomNumber: string;
+  guestName?: string | null;
+  requestTitle: string;
+  category: string;
+  notes?: string | null;
+  status: 'pending' | 'in_progress' | 'completed';
+  assignedTo?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+}
+
 interface HousekeepingClientProps {
   rooms: HousekeepingRoom[];
   logs: HousekeepingLog[];
   minibarCatalog: MinibarItem[];
   lostAndFound?: LostAndFoundItem[];
   attendants?: HousekeepingAttendant[];
-  initialTab?: 'turnaround' | 'audit' | 'lost_found';
+  guestRequests?: GuestRequestTicket[];
+  lostFoundLockers?: { id: string; label: string; icon?: string }[];
+  initialTab?: 'turnaround' | 'audit' | 'lost_found' | 'requests';
   readOnly?: boolean;
 }
 
@@ -82,11 +99,23 @@ export function HousekeepingClient({
   minibarCatalog,
   lostAndFound = [],
   attendants = [],
+  guestRequests = [],
+  lostFoundLockers = [],
   initialTab = 'turnaround',
   readOnly = false,
 }: HousekeepingClientProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'turnaround' | 'audit' | 'lost_found'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'turnaround' | 'audit' | 'lost_found' | 'requests'>(initialTab);
+  const [reqBusy, setReqBusy] = useState<string | null>(null);
+  const pendingReqCount = guestRequests.filter((r) => r.status !== 'completed').length;
+  const lockerOptions =
+    lostFoundLockers.length > 0
+      ? lostFoundLockers.map((l) => ({ value: l.label, label: `${l.icon || '🗄️'} ${l.label}` }))
+      : [
+          { value: 'Housekeeping Safe Locker A', label: '🗄️ Housekeeping Safe Locker A' },
+          { value: 'Front Office Valuables Locker B', label: '🔐 Front Office Valuables Locker B' },
+          { value: 'Lost & Found Cabinet C (Linen Store)', label: '📦 Lost & Found Cabinet C (Linen Store)' },
+        ];
   const [selectedFloor, setSelectedFloor] = useState<number | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'needs_attention' | 'available' | 'occupied' | 'maintenance'>('needs_attention');
   const [searchQuery, setSearchQuery] = useState('');
@@ -230,6 +259,22 @@ export function HousekeepingClient({
             }`}
           >
             📱 Room Turnaround Hub
+          </button>
+          <button
+            onClick={() => setActiveTab('requests')}
+            title="Live requests submitted by guests from the In-Room QR Portal (towels, water, cleaning, iron)."
+            className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'requests'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-foreground hover:bg-muted/50'
+            }`}
+          >
+            <span>🛎️ Guest QR Requests</span>
+            {pendingReqCount > 0 && (
+              <span className="rounded-full bg-rose-500 text-white px-2 py-0.5 text-[10px] font-black">
+                {pendingReqCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setActiveTab('lost_found')}
@@ -682,6 +727,109 @@ export function HousekeepingClient({
             </>
           )}
         </div>
+      ) : activeTab === 'requests' ? (
+        /* Guest QR Portal Service Requests Queue */
+        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-2xs text-card-foreground">
+          <div className="p-4 border-b border-border bg-muted/40 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">🛎️ Live Guest QR Portal Service Requests</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Instant service requests tapped by checked-in guests from their in-room QR portal.
+              </p>
+            </div>
+            <span className="text-xs font-bold px-3 py-1 rounded-lg border border-border bg-muted text-foreground">
+              {pendingReqCount} Open / {guestRequests.length} Total
+            </span>
+          </div>
+
+          {guestRequests.length === 0 ? (
+            <div className="p-10 text-center text-xs text-muted-foreground space-y-2">
+              <p className="font-semibold text-foreground">No guest QR service requests yet.</p>
+              <p>Requests sent from the Guest QR Portal will appear here live for attendants to fulfill.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {guestRequests.map((req) => (
+                <div key={req.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-muted/30 transition">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="rounded-lg bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 font-mono font-bold">
+                        Room {req.roomNumber}
+                      </span>
+                      <span className="font-bold text-foreground text-sm">{req.requestTitle}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          req.status === 'completed'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : req.status === 'in_progress'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {req.status.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {req.guestName ? `Guest: ${req.guestName} · ` : ''}
+                      Category: {req.category}
+                      {req.assignedTo ? ` · Assigned: ${req.assignedTo}` : ''}
+                      {' · '}
+                      {new Date(req.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                  {!readOnly && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {req.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={reqBusy === req.id}
+                          onClick={async () => {
+                            setReqBusy(req.id);
+                            await updateGuestRequestStatusAction(req.id, 'in_progress');
+                            setReqBusy(null);
+                            router.refresh();
+                          }}
+                          className="rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 px-3 py-1.5 font-bold text-amber-800 dark:text-amber-200 hover:opacity-90 cursor-pointer"
+                        >
+                          Start Handling
+                        </button>
+                      )}
+                      {req.status !== 'completed' && (
+                        <button
+                          type="button"
+                          disabled={reqBusy === req.id}
+                          onClick={async () => {
+                            setReqBusy(req.id);
+                            await updateGuestRequestStatusAction(req.id, 'completed');
+                            setReqBusy(null);
+                            router.refresh();
+                          }}
+                          className="rounded-lg bg-primary px-3 py-1.5 font-bold text-primary-foreground hover:opacity-90 cursor-pointer"
+                        >
+                          ✓ Mark Fulfilled
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={reqBusy === req.id}
+                        onClick={async () => {
+                          if (!confirm(`Delete request "${req.requestTitle}" for Room ${req.roomNumber}?`)) return;
+                          setReqBusy(req.id);
+                          await deleteGuestRequestAction(req.id);
+                          setReqBusy(null);
+                          router.refresh();
+                        }}
+                        className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1.5 font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         /* Audit & Turnaround History Tab */
         <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-2xs text-card-foreground">
@@ -965,12 +1113,11 @@ export function HousekeepingClient({
 
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">Storage Locker / Safe Location *</label>
-                <input
-                  type="text"
+                <CustomDropdown
                   name="storageLocation"
-                  required
-                  defaultValue="Housekeeping Safe Locker A"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/40 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                  defaultValue={lockerOptions[0]?.value || 'Housekeeping Safe Locker A'}
+                  options={lockerOptions}
+                  aria-label="Storage Locker Location"
                 />
               </div>
 
@@ -1122,7 +1269,15 @@ export function HousekeepingClient({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold mb-1">Storage Locker</label>
-                  <input value={editingLostItem.storageLocation} onChange={(e) => setEditingLostItem({ ...editingLostItem, storageLocation: e.target.value })} className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-foreground" />
+                  <CustomDropdown
+                    value={editingLostItem.storageLocation}
+                    onChange={(v) => setEditingLostItem({ ...editingLostItem, storageLocation: v })}
+                    options={
+                      lockerOptions.some((o) => o.value === editingLostItem.storageLocation)
+                        ? lockerOptions
+                        : [{ value: editingLostItem.storageLocation, label: editingLostItem.storageLocation }, ...lockerOptions]
+                    }
+                  />
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Finder Name</label>

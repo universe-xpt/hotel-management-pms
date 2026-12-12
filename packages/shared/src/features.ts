@@ -290,6 +290,15 @@ export interface MeDto {
   phone: string | null;
   role: Role;
   tenant: { id: string; slug: string; name: string; vertical: 'hotel' | 'hospital'; currency: string };
-  property: { id: string; name: string; timezone: string; currency: string };
+  property: {
+    id: string;
+    name: string;
+    timezone: string;
+    currency: string;
+    defaultCheckInTime?: string;
+    defaultCheckOutTime?: string;
+    tagline?: string | null;
+    contactPhone?: string | null;
+  };
   properties: { id: string; name: string; role: Role }[];
 }

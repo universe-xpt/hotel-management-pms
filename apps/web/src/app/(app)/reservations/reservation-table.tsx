@@ -32,11 +32,17 @@ const transitions: Record<ReservationRow['status'], { action: string; label: str
 export function ReservationTable({
   reservations,
   currency,
+  hotelName = 'Hotel Desk',
+  defaultCheckInTime = '12:00',
+  defaultCheckOutTime = '11:00',
   readOnly,
   userRole = 'front_desk',
 }: {
   reservations: ReservationRow[];
   currency: string;
+  hotelName?: string;
+  defaultCheckInTime?: string;
+  defaultCheckOutTime?: string;
   readOnly: boolean;
   userRole?: string;
 }) {
@@ -213,7 +219,7 @@ export function ReservationTable({
             <WhatsAppVoucherModal
               isOpen={true}
               reservation={activeWhatsAppReservation}
-              hotelName="Grand Azure Hotel"
+              hotelName={hotelName}
               currency={currency}
               onClose={() => setActiveWhatsAppReservation(null)}
             />
@@ -224,6 +230,9 @@ export function ReservationTable({
             isOpen={Boolean(managedReservationId)}
             onClose={() => setManagedReservationId(null)}
             currency={currency}
+            hotelName={hotelName}
+            defaultCheckInTime={defaultCheckInTime}
+            defaultCheckOutTime={defaultCheckOutTime}
             readOnly={readOnly}
             userRole={userRole}
             onChanged={() => router.refresh()}

@@ -48,12 +48,17 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
     attendants = [];
   }
 
+  const [guestRequests, lostFoundLockers] = await Promise.all([
+    api<any[]>('/hotel/config/guest-requests').catch(() => []),
+    api<any[]>('/hotel/config/lookups?kind=lost_found_locker').catch(() => []),
+  ]);
+
   return (
     <>
       <PageHeader
         title="Housekeeping & Room Turnaround"
         eyebrow="Operations Hub"
-        description="Mobile-ready attendant workspace for 1-tap room turnaround, maintenance defect ticketing, DND status, and Lost & Found register."
+        description="Mobile-ready attendant workspace for 1-tap room turnaround, guest QR service requests, maintenance defect ticketing, DND status, and Lost & Found register."
       />
       <Banner error={error} ok={ok} />
       <HousekeepingClient
@@ -62,7 +67,9 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
         minibarCatalog={minibarCatalog}
         lostAndFound={lostAndFound}
         attendants={attendants}
-        initialTab={tab === 'lost_found' ? 'lost_found' : 'turnaround'}
+        guestRequests={guestRequests}
+        lostFoundLockers={lostFoundLockers}
+        initialTab={tab === 'lost_found' ? 'lost_found' : tab === 'requests' ? 'requests' : 'turnaround'}
         readOnly={ent.readOnly}
       />
     </>

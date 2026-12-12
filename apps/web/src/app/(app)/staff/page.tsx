@@ -4,10 +4,11 @@ import { FEATURES } from '@erp/shared';
 import { StaffView } from './staff-view';
 
 export default async function StaffPage() {
-  const [me, ent, data] = await Promise.all([
+  const [me, ent, data, lookups] = await Promise.all([
     getMe(),
     requireFeature(FEATURES.CORE_USERS),
     api<any>('/users'),
+    api<any[]>('/hotel/config/lookups').catch(() => []),
   ]);
 
   if (me.role !== 'owner' && me.role !== 'manager') {
@@ -19,5 +20,5 @@ export default async function StaffPage() {
     );
   }
 
-  return <StaffView initialData={data} />;
+  return <StaffView initialData={data} lookups={lookups} />;
 }

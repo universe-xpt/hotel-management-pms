@@ -63,6 +63,12 @@ import {
   logHousekeepingTurnaroundSetting,
   updatePosTerminalAction,
   updateStaffProfileSettingAction,
+  createAncillaryServiceAction,
+  updateAncillaryServiceAction,
+  deleteAncillaryServiceAction,
+  createPropertyLookupAction,
+  updatePropertyLookupAction,
+  deletePropertyLookupAction,
 } from './actions';
 import {
   createBanquetPackageAction,
@@ -199,6 +205,10 @@ interface SettingsViewProps {
     gstin?: string | null;
     fssaiLicenseNumber?: string | null;
     slug?: string;
+    defaultCheckInTime?: string;
+    defaultCheckOutTime?: string;
+    tagline?: string | null;
+    contactPhone?: string | null;
   };
   rooms: RoomRecord[];
   types: RoomTypeRecord[];
@@ -413,6 +423,26 @@ interface SettingsViewProps {
     description?: string | null;
     isActive: boolean;
   }[];
+  ancillaryServices?: {
+    id: string;
+    name: string;
+    categoryCode: string;
+    sacCode: string;
+    gstRate: number;
+    defaultPrice: number;
+    description?: string | null;
+    isActive: boolean;
+  }[];
+  propertyLookups?: {
+    id: string;
+    kind: 'department' | 'shift' | 'storage_location' | 'inventory_unit' | 'lost_found_locker' | 'concierge_request';
+    code: string;
+    label: string;
+    icon: string;
+    description?: string | null;
+    sortOrder?: number;
+    isActive: boolean;
+  }[];
   readOnly: boolean;
 }
 
@@ -444,7 +474,7 @@ export function SettingsView({
     loyaltyPlatinumPct: 15,
     loyaltyPointsPer100: 10,
     reviewDelay: '2_hours',
-    googleReviewUrl: 'https://g.page/r/grandazure/review',
+    googleReviewUrl: 'https://maps.google.com',
   },
   expenseCategories = [],
   expenseVouchers = [],
@@ -466,6 +496,8 @@ export function SettingsView({
   kitchenStations = [],
   diningZones = [],
   banquetPackages = [],
+  ancillaryServices = [],
+  propertyLookups = [],
   readOnly,
 }: SettingsViewProps) {
   const router = useRouter();
@@ -745,6 +777,57 @@ export function SettingsView({
     gstin: string;
     paymentTerms: string;
   } | null>(null);
+  const [editingService, setEditingService] = useState<{
+    id: string;
+    name: string;
+    categoryCode: string;
+    sacCode: string;
+    gstRate: string;
+    defaultPrice: string;
+    description: string;
+  } | null>(null);
+  const [newSvcName, setNewSvcName] = useState('');
+  const [newSvcCategory, setNewSvcCategory] = useState('EXTRA_BED');
+  const [newSvcSac, setNewSvcSac] = useState('996311');
+  const [newSvcGst, setNewSvcGst] = useState('12');
+  const [newSvcPrice, setNewSvcPrice] = useState('1000');
+  const [newSvcDesc, setNewSvcDesc] = useState('');
+
+  const [editingLookup, setEditingLookup] = useState<{
+    id: string;
+    kind: 'department' | 'shift' | 'storage_location' | 'inventory_unit' | 'lost_found_locker' | 'concierge_request';
+    label: string;
+    icon: string;
+    description: string;
+  } | null>(null);
+  const [newLookupInputs, setNewLookupInputs] = useState<
+    Record<string, { label: string; icon: string; description: string }>
+  >({});
+
+  const departmentsList = useMemo(
+    () => propertyLookups.filter((l) => l.kind === 'department' && l.isActive !== false),
+    [propertyLookups],
+  );
+  const shiftsList = useMemo(
+    () => propertyLookups.filter((l) => l.kind === 'shift' && l.isActive !== false),
+    [propertyLookups],
+  );
+  const storageLocationsList = useMemo(
+    () => propertyLookups.filter((l) => l.kind === 'storage_location' && l.isActive !== false),
+    [propertyLookups],
+  );
+  const inventoryUnitsList = useMemo(
+    () => propertyLookups.filter((l) => l.kind === 'inventory_unit' && l.isActive !== false),
+    [propertyLookups],
+  );
+  const lostFoundLockersList = useMemo(
+    () => propertyLookups.filter((l) => l.kind === 'lost_found_locker' && l.isActive !== false),
+    [propertyLookups],
+  );
+  const conciergeRequestsList = useMemo(
+    () => propertyLookups.filter((l) => l.kind === 'concierge_request' && l.isActive !== false),
+    [propertyLookups],
+  );
   const [editBusy, setEditBusy] = useState(false);
 
   const floorGroups = useMemo(() => {
@@ -1063,28 +1146,160 @@ export function SettingsView({
   const safeUsers = Array.isArray(users) ? users : ((users as any)?.staff ?? []);
 
   const tabsList = [
-    { id: 'all', label: 'All Modules Overview', icon: '⚡', count: null },
-    { id: 'theme', label: 'Theme & Accent Color', icon: '🎨', count: 'Bundled Notes' },
-    { id: 'property', label: 'Hotel Profile & Tax IDs', icon: '🏛️', count: property.gstin ? 'GSTIN Set' : 'Setup' },
-    { id: 'rooms', label: 'Rooms & Rates', icon: '🏨', count: `${rooms.length} Rooms` },
-    { id: 'restaurant', label: 'Restaurant & F&B', icon: '🍽️', count: `${tables.length} Tables` },
-    { id: 'payments', label: 'Bank UPI & Hardware', icon: '💳', count: isOwner ? 'Owner' : 'Protected' },
-    { id: 'channels', label: 'OTA Channel APIs', icon: '🌐', count: '5 OTAs' },
-    { id: 'staff', label: 'Staff & Roles', icon: '👥', count: `${safeUsers.length} Staff` },
-    { id: 'compliance', label: 'Police & GST Reports', icon: '⚖️', count: 'Govt Reports' },
-    { id: 'marketing', label: 'Loyalty & Offers', icon: '📣', count: 'Loyalty CRM' },
-    { id: 'keycards', label: 'Door Locks & Keys', icon: '🔑', count: `${keycards.length} Keys` },
-    { id: 'expenses', label: 'Petty Cash & Vendors', icon: '💵', count: `${expenseCategories.length} Cats • ${vendors.length} Vendors` },
-    { id: 'banquets', label: 'Banquets & Lawns', icon: '🎉', count: `${venues.length} Spaces` },
-    { id: 'inventory', label: 'Stores & Stock', icon: '📦', count: `${rawMaterials.length} SKUs` },
-    { id: 'corporate', label: 'Corporate Accounts (BTC)', icon: '💼', count: `${corporateAccounts.length} B2B` },
-    { id: 'concierge', label: 'Digital Guest Concierge', icon: '🛎️', count: 'In-Room QR' },
-    { id: 'nightaudit', label: 'Automated Night Audit', icon: '🌙', count: nightAuditSchedule?.autoAuditEnabled ? 'Auto ON' : 'Manual' },
-    { id: 'accounting', label: 'Chart of Accounts & GL', icon: '📊', count: `${chartOfAccounts?.length || 0} Accounts` },
-    { id: 'recipes', label: 'Recipe Costing & BOM', icon: '🥗', count: `${recipesOverview?.length || 0} Dishes` },
-    { id: 'minibar', label: 'Minibar Catalog', icon: '🍾', count: `${minibarCatalog?.length || 0} Items` },
-    { id: 'pricing', label: 'Dynamic Pricing (RMS)', icon: '📈', count: `${dynamicPricingRules?.length || 0} Rules` },
-    { id: 'housekeeping', label: 'Housekeeping Turnaround', icon: '🧹', count: `${housekeepingLogs?.length || 0} Logs` },
+    {
+      id: 'all',
+      label: 'All Modules Overview',
+      icon: '⚡',
+      count: null,
+      tooltip: 'View all hotel setup sections on one page.',
+    },
+    {
+      id: 'theme',
+      label: 'Theme & Accent Color',
+      icon: '🎨',
+      count: 'Appearance',
+      tooltip: 'Switch Light/Dark theme and choose your brand button & highlight color.',
+    },
+    {
+      id: 'property',
+      label: 'Hotel Profile & Timings',
+      icon: '🏛️',
+      count: property.gstin ? 'GSTIN Set' : 'Setup',
+      tooltip: 'Set hotel trade name, contact phone, GSTIN, FSSAI license, and standard Check-In / Check-Out times.',
+    },
+    {
+      id: 'rooms',
+      label: 'Rooms & Rates',
+      icon: '🏨',
+      count: `${rooms.length} Rooms`,
+      tooltip: 'Manage floors, room types (Deluxe/Suite), nightly rates, hourly packages, and room numbers.',
+    },
+    {
+      id: 'restaurant',
+      label: 'Restaurant & F&B',
+      icon: '🍽️',
+      count: `${tables.length} Tables`,
+      tooltip: 'Configure outlets, floor zones, dining tables, kitchen KOT stations, menu categories, and dish pricing.',
+    },
+    {
+      id: 'payments',
+      label: 'UPI, POS & Extra Charges',
+      icon: '💳',
+      count: isOwner ? 'Owner' : 'Protected',
+      tooltip: 'Set receiving UPI ID, card/QR machines, and 1-click folio service charges (Extra Bed, Pickup, Laundry).',
+    },
+    {
+      id: 'channels',
+      label: 'OTA Channel APIs',
+      icon: '🌐',
+      count: '5 OTAs',
+      tooltip: 'Connect MakeMyTrip, Booking.com, Agoda, Swiggy & Zomato for two-way bookings and orders.',
+    },
+    {
+      id: 'staff',
+      label: 'Staff, Roles & Shifts',
+      icon: '👥',
+      count: `${safeUsers.length} Staff`,
+      tooltip: 'Add team logins, set role permissions, and manage hotel departments & shift timings.',
+    },
+    {
+      id: 'compliance',
+      label: 'Police & GST Reports',
+      icon: '⚖️',
+      count: 'Govt Reports',
+      tooltip: 'Configure BOI C-Form police station details and ₹50,000 Rule 114B cash PAN limits.',
+    },
+    {
+      id: 'marketing',
+      label: 'Loyalty & Offers',
+      icon: '📣',
+      count: 'Loyalty CRM',
+      tooltip: 'Configure Silver/Gold/Platinum repeat-guest discounts and automatic review links.',
+    },
+    {
+      id: 'keycards',
+      label: 'Door Locks & Keys',
+      icon: '🔑',
+      count: `${keycards.length} Keys`,
+      tooltip: 'Switch between physical brass keys, RFID keycards, or hybrid door locks.',
+    },
+    {
+      id: 'expenses',
+      label: 'Petty Cash & Vendors',
+      icon: '💵',
+      count: `${expenseCategories.length} Cats • ${vendors.length} Vendors`,
+      tooltip: 'Manage petty cash expense categories, approved suppliers, and quick recurring expense templates.',
+    },
+    {
+      id: 'banquets',
+      label: 'Banquets & Lawns',
+      icon: '🎉',
+      count: `${venues.length} Spaces`,
+      tooltip: 'Configure marriage halls, lawns, rental rates, and per-plate banquet catering packages.',
+    },
+    {
+      id: 'inventory',
+      label: 'Stores & Stock',
+      icon: '📦',
+      count: `${rawMaterials.length} SKUs`,
+      tooltip: 'Manage raw materials, store categories, storage locations (Chiller/Dry Store), and measurement units.',
+    },
+    {
+      id: 'corporate',
+      label: 'Corporate Accounts (Postpaid B2B)',
+      icon: '💼',
+      count: `${corporateAccounts.length} B2B`,
+      tooltip: 'Register companies allowed to stay or dine on postpaid Bill-to-Company credit limits.',
+    },
+    {
+      id: 'concierge',
+      label: 'Guest QR Portal & Wi-Fi',
+      icon: '🛎️',
+      count: 'In-Room QR',
+      tooltip: 'Customize the QR code page guests scan inside their room: Wi-Fi login, timings, room service & quick requests.',
+    },
+    {
+      id: 'nightaudit',
+      label: 'Automated Night Audit',
+      icon: '🌙',
+      count: nightAuditSchedule?.autoAuditEnabled ? 'Auto ON' : 'Manual',
+      tooltip: 'Schedule automatic midnight day-closing and auto room-charge posting.',
+    },
+    {
+      id: 'accounting',
+      label: 'Chart of Accounts & General Ledger',
+      icon: '📊',
+      count: `${chartOfAccounts?.length || 0} Accounts`,
+      tooltip: 'Add or edit Assets, Liabilities, Revenue & Expense ledger heads synced to Income & Tally exports.',
+    },
+    {
+      id: 'recipes',
+      label: 'Recipe Costing & BOM',
+      icon: '🥗',
+      count: `${recipesOverview?.length || 0} Dishes`,
+      tooltip: 'Link kitchen dishes to raw ingredient quantities for automatic stock deduction on KOT.',
+    },
+    {
+      id: 'minibar',
+      label: 'Minibar Catalog',
+      icon: '🍾',
+      count: `${minibarCatalog?.length || 0} Items`,
+      tooltip: 'Configure in-room fridge snacks & drinks and auto-posting folio prices.',
+    },
+    {
+      id: 'pricing',
+      label: 'Dynamic Pricing (RMS)',
+      icon: '📈',
+      count: `${dynamicPricingRules?.length || 0} Rules`,
+      tooltip: 'Set automatic weekend surge or high-occupancy price multiplier rules.',
+    },
+    {
+      id: 'housekeeping',
+      label: 'Housekeeping & Lost-Found',
+      icon: '🧹',
+      count: `${housekeepingLogs?.length || 0} Logs`,
+      tooltip: 'Log room cleaning turnarounds and manage Lost & Found storage lockers.',
+    },
   ];
 
   const totalMenuItems = menu.reduce((acc, cat) => acc + (cat.items?.length || 0), 0);
@@ -1153,6 +1368,7 @@ export function SettingsView({
               aria-selected={active}
               aria-controls={`panel-${t.id}`}
               type="button"
+              title={t.tooltip}
               onClick={() => switchTab(t.id)}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-2xs ${
                 active
@@ -1207,14 +1423,32 @@ export function SettingsView({
             </Link>
           </div>
 
-          <form action={updatePropertyProfileSetting} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6">
+          <form action={updatePropertyProfileSetting} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 rounded-2xl border border-border bg-muted/20 p-5 sm:p-6">
             <div>
               <label className="block text-xs font-bold text-foreground/80 mb-1">Hotel / Property Name *</label>
               <input
                 name="name"
                 required
                 defaultValue={property.name}
-                placeholder="e.g. Grand Azure Hotel"
+                placeholder="e.g. Hotel Sunrise Grand"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Property Tagline (Shown on Portal)</label>
+              <input
+                name="tagline"
+                defaultValue={property.tagline || ''}
+                placeholder="e.g. Luxury Boutique Hospitality"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Official Contact Phone</label>
+              <input
+                name="contactPhone"
+                defaultValue={property.contactPhone || ''}
+                placeholder="e.g. +91 98765 43210"
                 className={inputCls}
               />
             </div>
@@ -1236,6 +1470,20 @@ export function SettingsView({
                 maxLength={20}
                 placeholder="e.g. 10022021000123"
                 className={`${inputCls} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Default Check-In Time</label>
+              <CustomTimePicker
+                name="defaultCheckInTime"
+                defaultValue={property.defaultCheckInTime || '12:00'}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-foreground/80 mb-1">Default Check-Out Time</label>
+              <CustomTimePicker
+                name="defaultCheckOutTime"
+                defaultValue={property.defaultCheckOutTime || '11:00'}
               />
             </div>
             <div>
@@ -1266,9 +1514,9 @@ export function SettingsView({
                 ]}
               />
             </div>
-            <div className="flex items-end">
-              <button type="submit" disabled={readOnly} className={`${btnCls} w-full`}>
-                Save Property Profile
+            <div className="flex items-end sm:col-span-2 lg:col-span-3">
+              <button type="submit" disabled={readOnly} className={`${btnCls} w-full sm:w-auto`}>
+                Save Property Profile &amp; Standard Timings
               </button>
             </div>
           </form>
@@ -3485,6 +3733,198 @@ export function SettingsView({
               )}
             </div>
           </div>
+
+          {/* 03B. Extra Guest Services & Folio Rate Card (Synced to Billing -> Post New Charge) */}
+          <div className="border-t border-border pt-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>🛎️</span> Extra Guest Services &amp; Folio Rate Card
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Configure preset charges (Extra Bed, Airport Pickup, Express Laundry, Spa, Early Check-In) for 1-click posting on guest bills.
+                </p>
+              </div>
+              <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                {ancillaryServices.length} Services Configured
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await createAncillaryServiceAction({
+                    name: newSvcName.trim(),
+                    categoryCode: newSvcCategory,
+                    sacCode: newSvcSac.trim() || '996311',
+                    gstRate: Number(newSvcGst) || 0,
+                    defaultPrice: Number(newSvcPrice) || 0,
+                    description: newSvcDesc.trim() || undefined,
+                  });
+                  if (res.ok) {
+                    setNewSvcName('');
+                    setNewSvcDesc('');
+                    setMsg({ type: 'ok', text: res.message || 'Service charge added & synced to Billing.' }, 'payments');
+                    router.refresh();
+                  } else {
+                    setMsg({ type: 'error', text: res.error || 'Failed to add service.' }, 'payments');
+                  }
+                }}
+                className="rounded-2xl border border-border bg-muted/20 p-5 space-y-3"
+              >
+                <h4 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Billable Guest Service</h4>
+                <div>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Service / Charge Name *</label>
+                  <input
+                    required
+                    value={newSvcName}
+                    onChange={(e) => setNewSvcName(e.target.value)}
+                    placeholder="e.g. Extra Mattress / Rollaway Bed"
+                    className={inputCls}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Folio Category</label>
+                    <CustomDropdown
+                      size="sm"
+                      value={newSvcCategory}
+                      onChange={setNewSvcCategory}
+                      options={[
+                        { value: 'EXTRA_BED', label: 'Extra Bed' },
+                        { value: 'LAUNDRY', label: 'Laundry' },
+                        { value: 'SPA', label: 'Spa & Wellness' },
+                        { value: 'TRANSPORT', label: 'Cab / Pickup' },
+                        { value: 'MINIBAR', label: 'Minibar' },
+                        { value: 'MISC', label: 'Misc Charge' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Default Rate (₹) *</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={newSvcPrice}
+                      onChange={(e) => setNewSvcPrice(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">GST %</label>
+                    <CustomDropdown
+                      size="sm"
+                      value={newSvcGst}
+                      onChange={setNewSvcGst}
+                      options={[
+                        { value: '0', label: '0% (Exempt)' },
+                        { value: '5', label: '5% GST' },
+                        { value: '12', label: '12% GST' },
+                        { value: '18', label: '18% GST' },
+                        { value: '28', label: '28% GST' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">SAC / HSN Code</label>
+                    <input
+                      value={newSvcSac}
+                      onChange={(e) => setNewSvcSac(e.target.value)}
+                      placeholder="996311"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-foreground/80 mb-1">Description (Optional)</label>
+                  <input
+                    value={newSvcDesc}
+                    onChange={(e) => setNewSvcDesc(e.target.value)}
+                    placeholder="e.g. Per night extra bed with breakfast"
+                    className={inputCls}
+                  />
+                </div>
+                <button type="submit" disabled={readOnly} className={btnCls}>
+                  + Save Service Charge
+                </button>
+              </form>
+
+              <div className="lg:col-span-2 space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Active Folio Rate Card Items (1-Click on Bills &amp; Checkout)
+                </h4>
+                <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
+                  {ancillaryServices.map((svc) => (
+                    <div key={svc.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5 hover:bg-muted/30 transition">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-foreground">{svc.name}</span>
+                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                            {svc.categoryCode}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            SAC {svc.sacCode} · {svc.gstRate}% GST
+                          </span>
+                        </div>
+                        {svc.description && (
+                          <p className="text-[11px] text-muted-foreground mt-0.5">{svc.description}</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold text-foreground">₹{Number(svc.defaultPrice || 0).toLocaleString('en-IN')}</span>
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() =>
+                            setEditingService({
+                              id: svc.id,
+                              name: svc.name,
+                              categoryCode: svc.categoryCode,
+                              sacCode: svc.sacCode,
+                              gstRate: String(svc.gstRate),
+                              defaultPrice: String(svc.defaultPrice),
+                              description: svc.description || '',
+                            })
+                          }
+                          className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={async () => {
+                            if (confirm(`Remove "${svc.name}" from quick folio charges?`)) {
+                              const res = await deleteAncillaryServiceAction(svc.id);
+                              if (res.ok) {
+                                setMsg({ type: 'ok', text: res.message || `Service "${svc.name}" deleted.` }, 'payments');
+                                router.refresh();
+                              } else {
+                                setMsg({ type: 'error', text: res.error || 'Failed to delete service.' }, 'payments');
+                              }
+                            }
+                          }}
+                          className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {ancillaryServices.length === 0 && (
+                    <div className="p-6 text-center text-muted-foreground">
+                      No ancillary services added yet. Add Extra Bed, Airport Pickup, or Express Laundry on the left.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
       )}
 
@@ -3750,14 +4190,48 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-foreground/80 mb-1">Department</label>
-                  <input
+                  <CustomDropdown
                     name="department"
-                    defaultValue="Front Office"
-                    placeholder="Front Office, Housekeeping, F&B"
-                    className={inputCls}
+                    defaultValue={departmentsList[0]?.label || 'Front Office'}
+                    options={(departmentsList.length > 0
+                      ? departmentsList
+                      : [
+                          { label: 'Front Office', icon: '🛎️' },
+                          { label: 'Housekeeping', icon: '🧹' },
+                          { label: 'F&B Service', icon: '🍽️' },
+                          { label: 'Kitchen / Culinary', icon: '🍳' },
+                          { label: 'Accounts & Finance', icon: '📊' },
+                          { label: 'Maintenance & Engineering', icon: '🔧' },
+                          { label: 'Management', icon: '👔' },
+                        ]
+                    ).map((d: any) => ({
+                      value: d.label,
+                      label: d.label,
+                      icon: <span>{d.icon || '🏢'}</span>,
+                    }))}
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-bold text-foreground/80 mb-1">Shift</label>
+                  <CustomDropdown
+                    name="shift"
+                    defaultValue={shiftsList[0]?.label || 'Morning Shift (07:00 - 15:00)'}
+                    options={(shiftsList.length > 0
+                      ? shiftsList
+                      : [
+                          { label: 'Morning Shift (07:00 - 15:00)', icon: '🌅' },
+                          { label: 'Evening Shift (15:00 - 23:00)', icon: '🌆' },
+                          { label: 'Night Shift (23:00 - 07:00)', icon: '🌙' },
+                          { label: 'General Shift (10:00 - 19:00)', icon: '☀️' },
+                        ]
+                    ).map((s: any) => ({
+                      value: s.label,
+                      label: s.label,
+                      icon: <span>{s.icon || '⏰'}</span>,
+                    }))}
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-foreground/80 mb-1">Initial Password</label>
                   <input
                     name="password"
@@ -3896,6 +4370,103 @@ export function SettingsView({
               </div>
             </div>
           )}
+
+          {/* Hotel Departments & Shift Timings Master Lists (Synced to Staff & Inventory) */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 border-t border-border pt-6">
+            {([
+              { kind: 'department' as const, title: 'Hotel Departments', list: departmentsList, placeholder: 'e.g. Concierge & Bell Desk', defaultIcon: '🏢' },
+              { kind: 'shift' as const, title: 'Work Shift Schedules', list: shiftsList, placeholder: 'e.g. Split Shift (08:00-12:00 / 18:00-22:00)', defaultIcon: '⏰' },
+            ]).map((cfg) => {
+              const draft = newLookupInputs[cfg.kind] || { label: '', icon: cfg.defaultIcon, description: '' };
+              return (
+                <div key={cfg.kind} className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-foreground">{cfg.title} ({cfg.list.length})</h4>
+                    <span className="text-[10px] text-muted-foreground">Synced across Staff &amp; Inventory</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={draft.icon}
+                      onChange={(e) => setNewLookupInputs({ ...newLookupInputs, [cfg.kind]: { ...draft, icon: e.target.value } })}
+                      className={`${inputCls} w-12 text-center`}
+                    />
+                    <input
+                      value={draft.label}
+                      onChange={(e) => setNewLookupInputs({ ...newLookupInputs, [cfg.kind]: { ...draft, label: e.target.value } })}
+                      placeholder={cfg.placeholder}
+                      className={inputCls}
+                    />
+                    <button
+                      type="button"
+                      disabled={readOnly || !draft.label.trim()}
+                      onClick={async () => {
+                        const res = await createPropertyLookupAction({
+                          kind: cfg.kind,
+                          label: draft.label.trim(),
+                          icon: draft.icon.trim() || cfg.defaultIcon,
+                        });
+                        if (res.ok) {
+                          setNewLookupInputs({ ...newLookupInputs, [cfg.kind]: { label: '', icon: cfg.defaultIcon, description: '' } });
+                          setMsg({ type: 'ok', text: res.message || `Added "${draft.label}".` }, 'staff');
+                          router.refresh();
+                        } else {
+                          setMsg({ type: 'error', text: res.error || 'Failed to add.' }, 'staff');
+                        }
+                      }}
+                      className={`${btnCls} shrink-0`}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  <div className="divide-y divide-border rounded-xl border border-border bg-card max-h-48 overflow-y-auto">
+                    {cfg.list.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span className="font-semibold text-foreground truncate">
+                          {item.icon} {item.label}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              setEditingLookup({
+                                id: item.id,
+                                kind: cfg.kind,
+                                label: item.label,
+                                icon: item.icon || cfg.defaultIcon,
+                                description: item.description || '',
+                              })
+                            }
+                            className="rounded border border-border px-2 py-0.5 text-[10px] font-bold hover:bg-muted cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={async () => {
+                              if (confirm(`Delete "${item.label}"?`)) {
+                                const res = await deletePropertyLookupAction(item.id);
+                                if (res.ok) {
+                                  setMsg({ type: 'ok', text: res.message || `"${item.label}" removed.` }, 'staff');
+                                  router.refresh();
+                                } else {
+                                  setMsg({ type: 'error', text: res.error || 'Failed to delete.' }, 'staff');
+                                }
+                              }
+                            }}
+                            className="rounded bg-rose-50 dark:bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
+                          >
+                            Del
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -5150,25 +5721,48 @@ export function SettingsView({
                     <label className="block text-[11px] font-bold text-foreground/80 mb-1">Unit</label>
                     <CustomDropdown
                       name="unit"
-                      defaultValue="kg"
-                      options={[
-                        { value: 'kg', label: 'kg (Kilograms)' },
-                        { value: 'litres', label: 'litres (Litres)' },
-                        { value: 'packets', label: 'packets (Packs)' },
-                        { value: 'pcs', label: 'pcs (Pieces)' },
-                        { value: 'grams', label: 'grams (Grams)' },
-                        { value: 'tins', label: 'tins (Cans)' },
-                        { value: 'bottles', label: 'bottles' },
-                        { value: 'boxes', label: 'boxes' },
-                      ]}
+                      defaultValue={inventoryUnitsList[0]?.label || 'kg'}
+                      options={(inventoryUnitsList.length > 0
+                        ? inventoryUnitsList
+                        : [
+                            { label: 'kg', description: 'Kilograms' },
+                            { label: 'litres', description: 'Litres' },
+                            { label: 'packets', description: 'Packs' },
+                            { label: 'pcs', description: 'Pieces' },
+                            { label: 'grams', description: 'Grams' },
+                            { label: 'tins', description: 'Cans' },
+                            { label: 'bottles', description: 'Bottles' },
+                            { label: 'boxes', description: 'Boxes' },
+                          ]
+                      ).map((u: any) => ({
+                        value: u.label,
+                        label: u.description ? `${u.label} (${u.description})` : u.label,
+                      }))}
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground/80">Storage Location</label>
-                    <input name="storageLocation" placeholder="e.g. Main Dry Store, Chiller" defaultValue="Main Store" className={inputCls} />
+                    <label className="block text-[11px] font-bold text-foreground/80 mb-1">Storage Location</label>
+                    <CustomDropdown
+                      name="storageLocation"
+                      defaultValue={storageLocationsList[0]?.label || 'Main Dry Store'}
+                      options={(storageLocationsList.length > 0
+                        ? storageLocationsList
+                        : [
+                            { label: 'Main Dry Store', icon: '🏬' },
+                            { label: 'Walk-in Chiller', icon: '❄️' },
+                            { label: 'Deep Freezer', icon: '🧊' },
+                            { label: 'Housekeeping Linen Room', icon: '🧺' },
+                            { label: 'Bar & Beverage Cellar', icon: '🍾' },
+                          ]
+                      ).map((loc: any) => ({
+                        value: loc.label,
+                        label: loc.label,
+                        icon: <span>{loc.icon || '📍'}</span>,
+                      }))}
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-foreground/80">Default Supplier</label>
@@ -5482,16 +6076,22 @@ export function SettingsView({
                       <CustomDropdown
                         name="unit"
                         defaultValue={editingSku.unit}
-                        options={[
-                          { value: 'kg', label: 'kg (Kilograms)' },
-                          { value: 'litres', label: 'litres (Litres)' },
-                          { value: 'packets', label: 'packets (Packs)' },
-                          { value: 'pcs', label: 'pcs (Pieces)' },
-                          { value: 'grams', label: 'grams (Grams)' },
-                          { value: 'tins', label: 'tins (Cans)' },
-                          { value: 'bottles', label: 'bottles' },
-                          { value: 'boxes', label: 'boxes' },
-                        ]}
+                        options={(inventoryUnitsList.length > 0
+                          ? inventoryUnitsList
+                          : [
+                              { label: 'kg', description: 'Kilograms' },
+                              { label: 'litres', description: 'Litres' },
+                              { label: 'packets', description: 'Packs' },
+                              { label: 'pcs', description: 'Pieces' },
+                              { label: 'grams', description: 'Grams' },
+                              { label: 'tins', description: 'Cans' },
+                              { label: 'bottles', description: 'Bottles' },
+                              { label: 'boxes', description: 'Boxes' },
+                            ]
+                        ).map((u: any) => ({
+                          value: u.label,
+                          label: u.description ? `${u.label} (${u.description})` : u.label,
+                        }))}
                       />
                     </div>
                   </div>
@@ -5499,7 +6099,24 @@ export function SettingsView({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-bold text-foreground/80 mb-1">Storage Location</label>
-                      <input name="storageLocation" defaultValue={editingSku.storageLocation || 'Main Store'} className={inputCls} />
+                      <CustomDropdown
+                        name="storageLocation"
+                        defaultValue={editingSku.storageLocation || storageLocationsList[0]?.label || 'Main Dry Store'}
+                        options={(storageLocationsList.length > 0
+                          ? storageLocationsList
+                          : [
+                              { label: 'Main Dry Store', icon: '🏬' },
+                              { label: 'Walk-in Chiller', icon: '❄️' },
+                              { label: 'Deep Freezer', icon: '🧊' },
+                              { label: 'Housekeeping Linen Room', icon: '🧺' },
+                              { label: 'Bar & Beverage Cellar', icon: '🍾' },
+                            ]
+                        ).map((loc: any) => ({
+                          value: loc.label,
+                          label: loc.label,
+                          icon: <span>{loc.icon || '📍'}</span>,
+                        }))}
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-foreground/80 mb-1">Default Supplier</label>
@@ -5538,6 +6155,103 @@ export function SettingsView({
               </div>
             </div>
           )}
+
+          {/* Storage Locations & Measurement Units Master Lists */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 border-t border-border pt-6">
+            {([
+              { kind: 'storage_location' as const, title: 'Store Rooms & Cold Storage Locations', list: storageLocationsList, placeholder: 'e.g. Basement Spice Store', defaultIcon: '🏬', tabKey: 'inventory' },
+              { kind: 'inventory_unit' as const, title: 'Stock Measurement Units (UOM)', list: inventoryUnitsList, placeholder: 'e.g. trays / dozen / barrels', defaultIcon: '⚖️', tabKey: 'inventory' },
+            ]).map((cfg) => {
+              const draft = newLookupInputs[cfg.kind] || { label: '', icon: cfg.defaultIcon, description: '' };
+              return (
+                <div key={cfg.kind} className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-foreground">{cfg.title} ({cfg.list.length})</h4>
+                    <span className="text-[10px] text-muted-foreground">Synced to Stores &amp; GRN</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={draft.icon}
+                      onChange={(e) => setNewLookupInputs({ ...newLookupInputs, [cfg.kind]: { ...draft, icon: e.target.value } })}
+                      className={`${inputCls} w-12 text-center`}
+                    />
+                    <input
+                      value={draft.label}
+                      onChange={(e) => setNewLookupInputs({ ...newLookupInputs, [cfg.kind]: { ...draft, label: e.target.value } })}
+                      placeholder={cfg.placeholder}
+                      className={inputCls}
+                    />
+                    <button
+                      type="button"
+                      disabled={readOnly || !draft.label.trim()}
+                      onClick={async () => {
+                        const res = await createPropertyLookupAction({
+                          kind: cfg.kind,
+                          label: draft.label.trim(),
+                          icon: draft.icon.trim() || cfg.defaultIcon,
+                        });
+                        if (res.ok) {
+                          setNewLookupInputs({ ...newLookupInputs, [cfg.kind]: { label: '', icon: cfg.defaultIcon, description: '' } });
+                          setMsg({ type: 'ok', text: res.message || `Added "${draft.label}".` }, cfg.tabKey);
+                          router.refresh();
+                        } else {
+                          setMsg({ type: 'error', text: res.error || 'Failed to add.' }, cfg.tabKey);
+                        }
+                      }}
+                      className={`${btnCls} shrink-0`}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  <div className="divide-y divide-border rounded-xl border border-border bg-card max-h-48 overflow-y-auto">
+                    {cfg.list.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span className="font-semibold text-foreground truncate">
+                          {item.icon} {item.label}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              setEditingLookup({
+                                id: item.id,
+                                kind: cfg.kind,
+                                label: item.label,
+                                icon: item.icon || cfg.defaultIcon,
+                                description: item.description || '',
+                              })
+                            }
+                            className="rounded border border-border px-2 py-0.5 text-[10px] font-bold hover:bg-muted cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={async () => {
+                              if (confirm(`Delete "${item.label}"?`)) {
+                                const res = await deletePropertyLookupAction(item.id);
+                                if (res.ok) {
+                                  setMsg({ type: 'ok', text: res.message || `"${item.label}" removed.` }, cfg.tabKey);
+                                  router.refresh();
+                                } else {
+                                  setMsg({ type: 'error', text: res.error || 'Failed to delete.' }, cfg.tabKey);
+                                }
+                              }
+                            }}
+                            className="rounded bg-rose-50 dark:bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
+                          >
+                            Del
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -5673,22 +6387,23 @@ export function SettingsView({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl">🛎️</span>
-                <h2 className="text-lg font-bold text-foreground">In-Room Digital Guest Concierge Configuration</h2>
+                <h2 className="text-lg font-bold text-foreground">Guest QR Portal &amp; In-Room Wi-Fi Setup</h2>
                 <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
-                  Guest QR Portal
+                  In-Room QR Experience
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Configure in-room guest Wi-Fi details, front desk WhatsApp helpline, hotel amenity timings, and Google review link.
+                Guests scan the room tent-card QR code to view Wi-Fi password, order live Room Service to their room, or tap 1-click housekeeping request buttons (routed directly to Housekeeping &amp; Front Desk).
               </p>
             </div>
             <a
               href="/guest-portal?room=204"
               target="_blank"
               rel="noreferrer"
+              title="Open a live guest-facing preview of what Room 204 sees when scanning the bedside QR code."
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition"
             >
-              <span>Preview Live In-Room Concierge (Room 204) ›</span>
+              <span>Preview Live Guest QR Portal (Room 204) ›</span>
             </a>
           </div>
 
@@ -5703,7 +6418,7 @@ export function SettingsView({
                     <input
                       name="wifiSsid"
                       required
-                      defaultValue={conciergeSettings?.wifiSsid || 'GrandAzure_Guest_5G'}
+                      defaultValue={conciergeSettings?.wifiSsid || `${property.name.replace(/\s+/g, '')}_Guest`}
                       className={inputCls}
                     />
                   </div>
@@ -5753,7 +6468,7 @@ export function SettingsView({
                   <label className="block text-[11px] font-bold text-foreground/80">Breakfast Buffet Hours</label>
                   <input
                     name="breakfastTiming"
-                    defaultValue={conciergeSettings?.breakfastTiming || '7:00 AM - 10:30 AM (Coral Cafe)'}
+                    defaultValue={conciergeSettings?.breakfastTiming || '7:00 AM - 10:30 AM (Main Restaurant)'}
                     className={inputCls}
                   />
                 </div>
@@ -5787,9 +6502,130 @@ export function SettingsView({
             </div>
 
             <button type="submit" disabled={readOnly} className={btnCls}>
-              Save In-Room Digital Concierge Settings
+              Save Guest QR Portal &amp; Wi-Fi Settings
             </button>
           </form>
+
+          {/* Guest Portal 1-Click Quick Request Buttons CRUD */}
+          <div className="border-t border-border pt-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>✨</span> Customizable 1-Click Guest Request Buttons
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Configure the quick buttons shown on the Guest QR Portal (e.g., Fresh Towels, Room Cleaning, Extra Water). Tapping any button creates a live ticket for Housekeeping.
+                </p>
+              </div>
+              <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                {conciergeRequestsList.length} Buttons Live
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 text-xs">
+              <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+                <h4 className="font-bold uppercase tracking-wider text-foreground/80">+ Add Quick Request Button</h4>
+                {(() => {
+                  const draft = newLookupInputs['concierge_request'] || { label: '', icon: '🛎️', description: '' };
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex gap-2">
+                        <input
+                          value={draft.icon}
+                          onChange={(e) => setNewLookupInputs({ ...newLookupInputs, concierge_request: { ...draft, icon: e.target.value } })}
+                          className={`${inputCls} w-14 text-center`}
+                          placeholder="🛎️"
+                        />
+                        <input
+                          value={draft.label}
+                          onChange={(e) => setNewLookupInputs({ ...newLookupInputs, concierge_request: { ...draft, label: e.target.value } })}
+                          className={inputCls}
+                          placeholder="e.g. Request Iron & Board"
+                        />
+                      </div>
+                      <input
+                        value={draft.description}
+                        onChange={(e) => setNewLookupInputs({ ...newLookupInputs, concierge_request: { ...draft, description: e.target.value } })}
+                        className={inputCls}
+                        placeholder="Category / Note (e.g. Housekeeping / Concierge)"
+                      />
+                      <button
+                        type="button"
+                        disabled={readOnly || !draft.label.trim()}
+                        onClick={async () => {
+                          const res = await createPropertyLookupAction({
+                            kind: 'concierge_request',
+                            label: draft.label.trim(),
+                            icon: draft.icon.trim() || '🛎️',
+                            description: draft.description.trim() || 'Housekeeping & Guest Comfort',
+                          });
+                          if (res.ok) {
+                            setNewLookupInputs({ ...newLookupInputs, concierge_request: { label: '', icon: '🛎️', description: '' } });
+                            setMsg({ type: 'ok', text: res.message || `Added request button "${draft.label}".` }, 'concierge');
+                            router.refresh();
+                          } else {
+                            setMsg({ type: 'error', text: res.error || 'Failed to add request button.' }, 'concierge');
+                          }
+                        }}
+                        className={btnCls}
+                      >
+                        + Add Button to QR Portal
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+              <div className="lg:col-span-2 divide-y divide-border rounded-2xl border border-border bg-card max-h-60 overflow-y-auto">
+                {conciergeRequestsList.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2 p-3">
+                    <div className="min-w-0">
+                      <div className="font-bold text-foreground">
+                        {item.icon} {item.label}
+                      </div>
+                      {item.description && (
+                        <p className="text-[11px] text-muted-foreground">{item.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() =>
+                          setEditingLookup({
+                            id: item.id,
+                            kind: 'concierge_request',
+                            label: item.label,
+                            icon: item.icon || '🛎️',
+                            description: item.description || '',
+                          })
+                        }
+                        className="rounded border border-border px-2.5 py-1 text-[11px] font-bold hover:bg-muted cursor-pointer"
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={async () => {
+                          if (confirm(`Remove "${item.label}" from Guest QR Portal?`)) {
+                            const res = await deletePropertyLookupAction(item.id);
+                            if (res.ok) {
+                              setMsg({ type: 'ok', text: res.message || `Removed "${item.label}".` }, 'concierge');
+                              router.refresh();
+                            } else {
+                              setMsg({ type: 'error', text: res.error || 'Failed to delete.' }, 'concierge');
+                            }
+                          }
+                        }}
+                        className="rounded bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </section>
       )}
 
@@ -6514,6 +7350,99 @@ export function SettingsView({
                   ))
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* Lost & Found Storage Lockers CRUD */}
+          <div className="border-t border-border pt-6 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">🗄️ Lost &amp; Found Storage Lockers / Cabinets</h3>
+                <p className="text-xs text-muted-foreground">Synced directly into the Lost &amp; Found Locker selector on the Housekeeping page.</p>
+              </div>
+              <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold">
+                {lostFoundLockersList.length} Lockers
+              </span>
+            </div>
+            {(() => {
+              const draft = newLookupInputs['lost_found_locker'] || { label: '', icon: '🗄️', description: '' };
+              return (
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={draft.icon}
+                    onChange={(e) => setNewLookupInputs({ ...newLookupInputs, lost_found_locker: { ...draft, icon: e.target.value } })}
+                    className={`${inputCls} w-12 text-center`}
+                  />
+                  <input
+                    value={draft.label}
+                    onChange={(e) => setNewLookupInputs({ ...newLookupInputs, lost_found_locker: { ...draft, label: e.target.value } })}
+                    placeholder="e.g. Executive Office Vault D"
+                    className={`${inputCls} max-w-xs`}
+                  />
+                  <button
+                    type="button"
+                    disabled={readOnly || !draft.label.trim()}
+                    onClick={async () => {
+                      const res = await createPropertyLookupAction({
+                        kind: 'lost_found_locker',
+                        label: draft.label.trim(),
+                        icon: draft.icon.trim() || '🗄️',
+                      });
+                      if (res.ok) {
+                        setNewLookupInputs({ ...newLookupInputs, lost_found_locker: { label: '', icon: '🗄️', description: '' } });
+                        setMsg({ type: 'ok', text: res.message || `Added locker "${draft.label}".` }, 'housekeeping');
+                        router.refresh();
+                      } else {
+                        setMsg({ type: 'error', text: res.error || 'Failed to add locker.' }, 'housekeeping');
+                      }
+                    }}
+                    className={btnCls}
+                  >
+                    + Add Locker
+                  </button>
+                </div>
+              );
+            })()}
+            <div className="flex flex-wrap gap-2">
+              {lostFoundLockersList.map((item) => (
+                <div key={item.id} className="inline-flex items-center gap-2 rounded-xl border border-border bg-muted/20 px-3 py-1.5">
+                  <span className="font-semibold text-foreground">{item.icon} {item.label}</span>
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() =>
+                      setEditingLookup({
+                        id: item.id,
+                        kind: 'lost_found_locker',
+                        label: item.label,
+                        icon: item.icon || '🗄️',
+                        description: item.description || '',
+                      })
+                    }
+                    className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    onClick={async () => {
+                      if (confirm(`Delete locker "${item.label}"?`)) {
+                        const res = await deletePropertyLookupAction(item.id);
+                        if (res.ok) {
+                          setMsg({ type: 'ok', text: res.message || `Locker "${item.label}" removed.` }, 'housekeeping');
+                          router.refresh();
+                        } else {
+                          setMsg({ type: 'error', text: res.error || 'Failed to delete locker.' }, 'housekeeping');
+                        }
+                      }
+                    }}
+                    className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -7306,7 +8235,23 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Department</label>
-                  <input value={editingStaff.department} onChange={(e) => setEditingStaff({ ...editingStaff, department: e.target.value })} className={inputCls} />
+                  <CustomDropdown
+                    size="sm"
+                    value={editingStaff.department}
+                    onChange={(v) => setEditingStaff({ ...editingStaff, department: v })}
+                    options={(departmentsList.length > 0
+                      ? departmentsList
+                      : [
+                          { label: 'Front Office', icon: '🛎️' },
+                          { label: 'Housekeeping', icon: '🧹' },
+                          { label: 'F&B Service', icon: '🍽️' },
+                          { label: 'Kitchen / Culinary', icon: '🍳' },
+                          { label: 'Accounts & Finance', icon: '📊' },
+                          { label: 'Maintenance & Engineering', icon: '🔧' },
+                          { label: 'Management', icon: '👔' },
+                        ]
+                    ).map((d: any) => ({ value: d.label, label: `${d.icon || '🏢'} ${d.label}` }))}
+                  />
                 </div>
               </div>
               <div>
@@ -7315,12 +8260,15 @@ export function SettingsView({
                   size="sm"
                   value={editingStaff.shift}
                   onChange={(v) => setEditingStaff({ ...editingStaff, shift: v })}
-                  options={[
-                    { value: 'Morning Shift', label: 'Morning Shift' },
-                    { value: 'Evening Shift', label: 'Evening Shift' },
-                    { value: 'Night Shift', label: 'Night Shift' },
-                    { value: 'General', label: 'General / Split' },
-                  ]}
+                  options={(shiftsList.length > 0
+                    ? shiftsList
+                    : [
+                        { label: 'Morning Shift (07:00 - 15:00)', icon: '🌅' },
+                        { label: 'Evening Shift (15:00 - 23:00)', icon: '🌆' },
+                        { label: 'Night Shift (23:00 - 07:00)', icon: '🌙' },
+                        { label: 'General Shift (10:00 - 19:00)', icon: '☀️' },
+                      ]
+                  ).map((s: any) => ({ value: s.label, label: `${s.icon || '⏰'} ${s.label}` }))}
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
@@ -7375,6 +8323,148 @@ export function SettingsView({
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
                 <button type="button" onClick={() => setEditingPkg(null)} className={btnGhostCls}>Cancel</button>
                 <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Package'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Ancillary Service Modal */}
+      {editingService && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Guest Service Rate Card</h3>
+              <button type="button" onClick={() => setEditingService(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateAncillaryServiceAction(editingService.id, {
+                  name: editingService.name.trim(),
+                  categoryCode: editingService.categoryCode,
+                  sacCode: editingService.sacCode.trim() || '996311',
+                  gstRate: Number(editingService.gstRate) || 0,
+                  defaultPrice: Number(editingService.defaultPrice) || 0,
+                  description: editingService.description.trim() || undefined,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || `Updated "${editingService.name}".` }, 'payments');
+                  setEditingService(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update service.' }, 'payments');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Service Name *</label>
+                <input required value={editingService.name} onChange={(e) => setEditingService({ ...editingService, name: e.target.value })} className={inputCls} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Category</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingService.categoryCode}
+                    onChange={(v) => setEditingService({ ...editingService, categoryCode: v })}
+                    options={[
+                      { value: 'EXTRA_BED', label: 'Extra Bed' },
+                      { value: 'LAUNDRY', label: 'Laundry' },
+                      { value: 'SPA', label: 'Spa & Wellness' },
+                      { value: 'TRANSPORT', label: 'Cab / Pickup' },
+                      { value: 'MINIBAR', label: 'Minibar' },
+                      { value: 'MISC', label: 'Misc Charge' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Default Rate (₹) *</label>
+                  <input type="number" min="0" step="1" required value={editingService.defaultPrice} onChange={(e) => setEditingService({ ...editingService, defaultPrice: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">GST %</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingService.gstRate}
+                    onChange={(v) => setEditingService({ ...editingService, gstRate: v })}
+                    options={[
+                      { value: '0', label: '0% (Exempt)' },
+                      { value: '5', label: '5% GST' },
+                      { value: '12', label: '12% GST' },
+                      { value: '18', label: '18% GST' },
+                      { value: '28', label: '28% GST' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">SAC / HSN</label>
+                  <input value={editingService.sacCode} onChange={(e) => setEditingService({ ...editingService, sacCode: e.target.value })} className={`${inputCls} font-mono`} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description</label>
+                <input value={editingService.description} onChange={(e) => setEditingService({ ...editingService, description: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingService(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Service'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Property Lookup Modal (Departments / Shifts / Storage Locations / Units / Lockers / Guest Requests) */}
+      {editingLookup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Master List Item</h3>
+              <button type="button" onClick={() => setEditingLookup(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updatePropertyLookupAction(editingLookup.id, {
+                  label: editingLookup.label.trim(),
+                  icon: editingLookup.icon.trim() || undefined,
+                  description: editingLookup.description.trim() || undefined,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || `Updated "${editingLookup.label}".` }, tab !== 'all' ? tab : 'property');
+                  setEditingLookup(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update item.' }, tab !== 'all' ? tab : 'property');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Icon</label>
+                  <input value={editingLookup.icon} onChange={(e) => setEditingLookup({ ...editingLookup, icon: e.target.value })} className={`${inputCls} text-center`} />
+                </div>
+                <div className="col-span-3">
+                  <label className="block font-bold mb-1">Label *</label>
+                  <input required value={editingLookup.label} onChange={(e) => setEditingLookup({ ...editingLookup, label: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description / Subtitle (Optional)</label>
+                <input value={editingLookup.description} onChange={(e) => setEditingLookup({ ...editingLookup, description: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingLookup(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Item'}</button>
               </div>
             </form>
           </div>

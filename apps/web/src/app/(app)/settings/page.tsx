@@ -53,6 +53,8 @@ export default async function SettingsHubPage({
     kitchenStations,
     diningZones,
     banquetPackages,
+    ancillaryServices,
+    propertyLookups,
   ] = await Promise.all([
     getMe(),
     searchParams,
@@ -134,6 +136,8 @@ export default async function SettingsHubPage({
     api<any[]>('/hotel/restaurant/kitchen-stations').catch(() => []),
     api<any[]>('/hotel/restaurant/zones').catch(() => []),
     api<any[]>('/hotel/banquets/packages').catch(() => []),
+    api<any[]>('/hotel/config/ancillary-services').catch(() => []),
+    api<any[]>('/hotel/config/lookups').catch(() => []),
   ]);
 
   const staffList = Array.isArray(users) ? users : (users?.staff ?? []);
@@ -195,6 +199,8 @@ export default async function SettingsHubPage({
         kitchenStations={kitchenStations}
         diningZones={diningZones}
         banquetPackages={banquetPackages}
+        ancillaryServices={ancillaryServices}
+        propertyLookups={propertyLookups}
         readOnly={ent.readOnly}
       />
     </>

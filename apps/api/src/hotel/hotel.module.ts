@@ -24,6 +24,7 @@ import { AccountingController } from './accounting.controller';
 import { GroupsBillingController } from './groups-billing.controller';
 import { PaymentEventsService } from './payment-events.service';
 import { PaymentWebhooksController } from './payment-webhooks.controller';
+import { HotelConfigController } from './hotel-config.controller';
 
 @Module({
   imports: [EntitlementsModule],
@@ -49,6 +50,7 @@ import { PaymentWebhooksController } from './payment-webhooks.controller';
     AccountingController,
     GroupsBillingController,
     PaymentWebhooksController,
+    HotelConfigController,
   ],
   providers: [CustomFieldsService, InvoiceSequenceService, PaymentEventsService],
   exports: [InvoiceSequenceService, PaymentEventsService],

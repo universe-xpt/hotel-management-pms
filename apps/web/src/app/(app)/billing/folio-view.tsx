@@ -161,6 +161,7 @@ export function FolioView({
   readOnly,
   userRole,
   propertyUpi,
+  ancillaryServices = [],
 }: {
   folioData: FolioData;
   currency: string;
@@ -171,6 +172,15 @@ export function FolioView({
     upiMerchantName: string | null;
     propertyName: string;
   };
+  ancillaryServices?: {
+    id: string;
+    name: string;
+    categoryCode: string;
+    sacCode: string;
+    gstRate: number;
+    defaultPrice: number;
+    description?: string | null;
+  }[];
 }) {
   const router = useRouter();
   const { reservation, folio } = folioData;
@@ -198,6 +208,10 @@ export function FolioView({
   const [viewingSlip, setViewingSlip] = useState<any | null>(null);
   const [showManageStay, setShowManageStay] = useState(false);
   const [manageStayTab, setManageStayTab] = useState<'stay' | 'guest' | 'room'>('stay');
+  const [selectedPresetSvc, setSelectedPresetSvc] = useState<string>('custom');
+  const [chargeCategory, setChargeCategory] = useState('FNB_ROOM_SERVICE');
+  const [chargeDescription, setChargeDescription] = useState('');
+  const [chargeUnitPrice, setChargeUnitPrice] = useState('');
   const [cashTendered, setCashTendered] = useState<string>('');
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [refundMethod, setRefundMethod] = useState<'cash' | 'upi' | 'bank_transfer' | 'card'>('cash');
@@ -698,18 +712,56 @@ export function FolioView({
                 </div>
               )}
 
+              {ancillaryServices.length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1.5">
+                    ⚡ Quick-Select Preset Charge (Rate Card)
+                  </label>
+                  <CustomDropdown
+                    size="sm"
+                    value={selectedPresetSvc}
+                    onChange={(val) => {
+                      setSelectedPresetSvc(val);
+                      if (val === 'custom') return;
+                      const svc = ancillaryServices.find((s) => s.id === val);
+                      if (!svc) return;
+                      const catMap: Record<string, string> = {
+                        EXTRA_BED: 'ACCOMMODATION',
+                        LAUNDRY: 'LAUNDRY',
+                        SPA: 'SPA',
+                        TRANSPORT: 'OTHER',
+                        MINIBAR: 'FNB_ROOM_SERVICE',
+                        MISC: 'OTHER',
+                      };
+                      setChargeCategory(catMap[svc.categoryCode] || 'OTHER');
+                      setChargeDescription(svc.name);
+                      setChargeUnitPrice(String(svc.defaultPrice));
+                    }}
+                    options={[
+                      { value: 'custom', label: 'Custom Charge (Type Manually)' },
+                      ...ancillaryServices.map((svc) => ({
+                        value: svc.id,
+                        label: `${svc.name} — ₹${Number(svc.defaultPrice).toLocaleString('en-IN')}`,
+                      })),
+                    ]}
+                    aria-label="Quick-Select Service Charge"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-foreground mb-1.5">Service Category</label>
                 <CustomDropdown
                   name="category"
-                  defaultValue="FNB_ROOM_SERVICE"
+                  value={chargeCategory}
+                  onChange={setChargeCategory}
                   options={[
-                    { value: 'ACCOMMODATION', label: 'Accommodation (SAC 996311 - 5%/18% GST)' },
+                    { value: 'ACCOMMODATION', label: 'Accommodation / Extra Bed (SAC 996311)' },
                     { value: 'FNB_ROOM_SERVICE', label: 'Room Service (SAC 996331 - 5% GST)' },
                     { value: 'FNB_REST', label: 'Restaurant Dining (SAC 996331 - 5% GST)' },
                     { value: 'LAUNDRY', label: 'Guest Laundry (SAC 9997 - 18% GST)' },
                     { value: 'SPA', label: 'Spa & Wellness (SAC 999721 - 18% GST)' },
-                    { value: 'OTHER', label: 'Incidentals / Other (18% GST)' },
+                    { value: 'OTHER', label: 'Incidentals / Pickup / Other (18% GST)' },
                   ]}
                   aria-label="Service Category"
                 />
@@ -720,7 +772,9 @@ export function FolioView({
                 <input
                   name="description"
                   required
-                  placeholder="e.g. Club Sandwich & Cold Beverage"
+                  value={chargeDescription}
+                  onChange={(e) => setChargeDescription(e.target.value)}
+                  placeholder="e.g. Extra Bed or Club Sandwich"
                   className={`${inputCls} mt-1.5`}
                 />
               </label>
@@ -747,6 +801,8 @@ export function FolioView({
                     step="0.01"
                     min="0"
                     required
+                    value={chargeUnitPrice}
+                    onChange={(e) => setChargeUnitPrice(e.target.value)}
                     placeholder="0.00"
                     className={`${inputCls} mt-1.5`}
                   />

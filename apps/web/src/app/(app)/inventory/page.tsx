@@ -8,7 +8,7 @@ export const metadata = {
 };
 
 export default async function InventoryPage() {
-  const [ent, [materials, categories, movements, vendors, recipesOverview, menuCategories]] = await Promise.all([
+  const [ent, [materials, categories, movements, vendors, recipesOverview, menuCategories, lookups]] = await Promise.all([
     requireFeature(FEATURES.HOTEL_INVENTORY),
     Promise.all([
       api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
@@ -17,6 +17,7 @@ export default async function InventoryPage() {
       api<any[]>('/hotel/expenses/vendors').catch(() => []),
       api<any[]>('/hotel/restaurant/inventory/recipes-overview').catch(() => []),
       api<any[]>('/hotel/restaurant/menu').catch(() => []),
+      api<any[]>('/hotel/config/lookups').catch(() => []),
     ]),
   ]);
 
@@ -28,6 +29,7 @@ export default async function InventoryPage() {
       vendors={vendors}
       recipesOverview={recipesOverview}
       menuCategories={menuCategories}
+      lookups={lookups}
       hasRecipesBom={Boolean(ent.features[FEATURES.HOTEL_RECIPES_BOM])}
     />
   );

@@ -34,7 +34,45 @@ interface StaffData {
   };
 }
 
-export function StaffView({ initialData }: { initialData: StaffData }) {
+export function StaffView({
+  initialData,
+  lookups = [],
+}: {
+  initialData: StaffData;
+  lookups?: {
+    id: string;
+    kind: string;
+    code: string;
+    label: string;
+    icon?: string;
+    description?: string | null;
+    isActive?: boolean;
+  }[];
+}) {
+  const departmentOptions = (() => {
+    const db = lookups.filter((l) => l.kind === 'department' && l.isActive !== false);
+    if (db.length > 0) return db.map((d) => ({ value: d.label, label: `${d.icon || '🏢'} ${d.label}` }));
+    return [
+      { value: 'Front Office', label: '🛎️ Front Office' },
+      { value: 'Housekeeping', label: '🧹 Housekeeping' },
+      { value: 'F&B Service', label: '🍽️ F&B Service' },
+      { value: 'Kitchen / Culinary', label: '🍳 Kitchen / Culinary' },
+      { value: 'Accounts & Finance', label: '📊 Accounts & Finance' },
+      { value: 'Maintenance & Engineering', label: '🔧 Maintenance & Engineering' },
+      { value: 'Management', label: '👔 Management' },
+    ];
+  })();
+
+  const shiftOptions = (() => {
+    const db = lookups.filter((l) => l.kind === 'shift' && l.isActive !== false);
+    if (db.length > 0) return db.map((s) => ({ value: s.label, label: `${s.icon || '⏰'} ${s.label}` }));
+    return [
+      { value: 'Morning Shift (07:00 - 15:00)', label: '🌅 Morning Shift (07:00 - 15:00)' },
+      { value: 'Evening Shift (15:00 - 23:00)', label: '🌆 Evening Shift (15:00 - 23:00)' },
+      { value: 'Night Shift (23:00 - 07:00)', label: '🌙 Night Shift (23:00 - 07:00)' },
+      { value: 'General Shift (10:00 - 19:00)', label: '☀️ General Shift (10:00 - 19:00)' },
+    ];
+  })();
   const [data, setData] = useState(initialData);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'all' | 'hierarchy' | 'shifts'>('all');
@@ -755,12 +793,11 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
 
                 <div>
                   <label htmlFor="staff-department" className="block font-bold text-slate-900 mb-1">Department</label>
-                  <input
-                    id="staff-department"
+                  <CustomDropdown
                     name="department"
-                    defaultValue="Front Office"
-                    placeholder="e.g. Front Office, F&B, Housekeeping"
-                    className="h-9 w-full rounded-xl border border-slate-300 px-3 font-medium text-slate-900 focus:border-teal-500 focus:outline-none"
+                    defaultValue={departmentOptions[0]?.value || 'Front Office'}
+                    size="sm"
+                    options={departmentOptions}
                   />
                 </div>
               </div>
@@ -770,14 +807,9 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                   <label id="staff-shift-label" className="block font-bold text-slate-900 mb-1">Assigned Shift</label>
                   <CustomDropdown
                     name="shift"
-                    defaultValue="Morning (07:00 - 15:30)"
+                    defaultValue={shiftOptions[0]?.value || 'Morning Shift (07:00 - 15:00)'}
                     size="sm"
-                    options={[
-                      { value: 'Morning (07:00 - 15:30)', label: 'Morning (07:00 - 15:30)' },
-                      { value: 'Evening (15:00 - 23:30)', label: 'Evening (15:00 - 23:30)' },
-                      { value: 'Night (23:00 - 07:30)', label: 'Night (23:00 - 07:30)' },
-                      { value: 'General', label: 'General (09:00 - 18:00)' },
-                    ]}
+                    options={shiftOptions}
                     aria-labelledby="staff-shift-label"
                   />
                 </div>
@@ -845,10 +877,10 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                 </div>
                 <div>
                   <label className="block font-bold text-slate-900 mb-1">Department</label>
-                  <input
+                  <CustomDropdown
                     value={editingStaff.department}
-                    onChange={(e) => setEditingStaff({ ...editingStaff, department: e.target.value })}
-                    className="h-9 w-full rounded-xl border border-slate-300 px-3 font-medium text-slate-900"
+                    onChange={(v) => setEditingStaff({ ...editingStaff, department: v })}
+                    options={departmentOptions}
                   />
                 </div>
               </div>
@@ -857,12 +889,7 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                 <CustomDropdown
                   value={editingStaff.shift}
                   onChange={(v) => setEditingStaff({ ...editingStaff, shift: v })}
-                  options={[
-                    { value: 'Morning Shift', label: 'Morning Shift' },
-                    { value: 'Evening Shift', label: 'Evening Shift' },
-                    { value: 'Night Shift', label: 'Night Shift' },
-                    { value: 'General', label: 'General' },
-                  ]}
+                  options={shiftOptions}
                 />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

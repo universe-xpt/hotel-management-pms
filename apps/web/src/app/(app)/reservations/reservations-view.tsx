@@ -21,6 +21,9 @@ interface ReservationsViewProps {
   reservations: ReservationRow[];
   rooms: Room[];
   currency: string;
+  hotelName?: string;
+  defaultCheckInTime?: string;
+  defaultCheckOutTime?: string;
   readOnly: boolean;
   userRole?: string;
   error?: string;
@@ -34,6 +37,9 @@ export function ReservationsView({
   reservations,
   rooms,
   currency,
+  hotelName = 'Hotel Desk',
+  defaultCheckInTime = '12:00',
+  defaultCheckOutTime = '11:00',
   readOnly,
   userRole,
   error,
@@ -246,7 +252,7 @@ export function ReservationsView({
                       </label>
                       <CustomTimePicker
                         name="checkInTime"
-                        defaultValue="12:00"
+                        defaultValue={defaultCheckInTime}
                         required
                         aria-label="Check-in time"
                       />
@@ -257,7 +263,7 @@ export function ReservationsView({
                       </label>
                       <CustomTimePicker
                         name="checkOutTime"
-                        defaultValue="11:00"
+                        defaultValue={defaultCheckOutTime}
                         required
                         aria-label="Check-out time"
                       />
@@ -346,6 +352,9 @@ export function ReservationsView({
       <ReservationTable
         reservations={reservations}
         currency={currency}
+        hotelName={hotelName}
+        defaultCheckInTime={defaultCheckInTime}
+        defaultCheckOutTime={defaultCheckOutTime}
         readOnly={readOnly}
         userRole={userRole}
       />

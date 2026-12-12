@@ -809,6 +809,10 @@ export async function updatePropertyProfileSetting(fd: FormData) {
   const currency = String(fd.get('currency') ?? 'INR').trim().toUpperCase();
   const gstin = String(fd.get('gstin') ?? '').trim().toUpperCase();
   const fssaiLicenseNumber = String(fd.get('fssaiLicenseNumber') ?? '').trim();
+  const defaultCheckInTime = String(fd.get('defaultCheckInTime') ?? '').trim();
+  const defaultCheckOutTime = String(fd.get('defaultCheckOutTime') ?? '').trim();
+  const tagline = String(fd.get('tagline') ?? '').trim();
+  const contactPhone = String(fd.get('contactPhone') ?? '').trim();
 
   try {
     await api('/properties/current', {
@@ -819,6 +823,10 @@ export async function updatePropertyProfileSetting(fd: FormData) {
         currency,
         gstin: gstin || null,
         fssaiLicenseNumber: fssaiLicenseNumber || null,
+        ...(defaultCheckInTime ? { defaultCheckInTime } : {}),
+        ...(defaultCheckOutTime ? { defaultCheckOutTime } : {}),
+        tagline: tagline || null,
+        contactPhone: contactPhone || null,
       }),
     });
   } catch (e) {
@@ -826,12 +834,14 @@ export async function updatePropertyProfileSetting(fd: FormData) {
   }
   revalidatePath('/settings');
   revalidatePath('/dashboard');
+  revalidatePath('/reservations');
   revalidatePath('/billing');
   revalidatePath('/restaurant');
+  revalidatePath('/guest-portal');
   if (error) {
     redirect(`/settings?tab=property&error=${encodeURIComponent(error)}`);
   }
-  redirect('/settings?tab=property&ok=Hotel+profile+and+tax+IDs+updated+successfully');
+  redirect('/settings?tab=property&ok=Hotel+profile+and+check-in%2Fcheck-out+policy+updated+successfully');
 }
 
 // --- Individual Room Update ---
@@ -1125,5 +1135,124 @@ export async function updateMinibarItemSetting(fd: FormData) {
     redirect(`/settings?tab=minibar&error=${encodeURIComponent(error)}`);
   }
   redirect('/settings?tab=minibar&ok=Minibar+item+updated+successfully');
+}
+
+// --- Ancillary Services Rate Card CRUD ---
+export async function createAncillaryServiceAction(input: {
+  name: string;
+  categoryCode?: string;
+  sacCode?: string;
+  gstRate?: number;
+  defaultPrice?: number;
+  description?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/config/ancillary-services', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/billing');
+    return { ok: true, service: res.service, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function updateAncillaryServiceAction(
+  id: string,
+  input: {
+    name?: string;
+    categoryCode?: string;
+    sacCode?: string;
+    gstRate?: number;
+    defaultPrice?: number;
+    description?: string;
+    isActive?: boolean;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/config/ancillary-services/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/billing');
+    return { ok: true, service: res.service, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function deleteAncillaryServiceAction(id: string) {
+  try {
+    const res = await api<any>(`/hotel/config/ancillary-services/${id}`, { method: 'DELETE' });
+    revalidatePath('/settings');
+    revalidatePath('/billing');
+    return { ok: true, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+// --- Property Lookups CRUD (Departments, Shifts, Storage Locations, Units, Lockers, Guest Requests) ---
+export async function createPropertyLookupAction(input: {
+  kind: 'department' | 'shift' | 'storage_location' | 'inventory_unit' | 'lost_found_locker' | 'concierge_request';
+  label: string;
+  code?: string;
+  icon?: string;
+  description?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/config/lookups', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/inventory');
+    revalidatePath('/staff');
+    revalidatePath('/housekeeping');
+    revalidatePath('/guest-portal');
+    return { ok: true, item: res.item, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function updatePropertyLookupAction(
+  id: string,
+  input: { label?: string; icon?: string; description?: string; isActive?: boolean },
+) {
+  try {
+    const res = await api<any>(`/hotel/config/lookups/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/inventory');
+    revalidatePath('/staff');
+    revalidatePath('/housekeeping');
+    revalidatePath('/guest-portal');
+    return { ok: true, item: res.item, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function deletePropertyLookupAction(id: string, targetLabel?: string) {
+  try {
+    const res = await api<any>(`/hotel/config/lookups/${id}`, {
+      method: 'DELETE',
+      body: targetLabel ? JSON.stringify({ targetLabel }) : undefined,
+    });
+    revalidatePath('/settings');
+    revalidatePath('/inventory');
+    revalidatePath('/staff');
+    revalidatePath('/housekeeping');
+    revalidatePath('/guest-portal');
+    return { ok: true, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
 }
 

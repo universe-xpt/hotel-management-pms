@@ -49,7 +49,7 @@ export function PlanCards({
   isOwner,
   highlightFeature,
   subDetails,
-  hotelName = 'Grand Azure Hotel',
+  hotelName = 'Hotel Property',
   customerEmail,
   customerName,
 }: PlanCardsProps) {

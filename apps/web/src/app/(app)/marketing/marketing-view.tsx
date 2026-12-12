@@ -957,7 +957,7 @@ export function MarketingView({ initialData }: { initialData: MarketingData }) {
                   rows={3}
                   required
                   placeholder="Enter message template with offer details and call to action..."
-                  defaultValue="Experience royal luxury at Grand Azure Hotel. Enjoy 25% savings on all suites, complimentary high tea, and late checkout with code LUXURY25."
+                  defaultValue="Enjoy 25% savings on suites, complimentary high tea, and late checkout with code LUXURY25."
                   className="mt-1 w-full rounded-xl border border-slate-300 p-3 font-medium text-slate-900 focus:border-teal-500 focus:outline-none"
                 />
               </div>

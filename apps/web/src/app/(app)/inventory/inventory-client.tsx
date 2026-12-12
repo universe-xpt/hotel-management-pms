@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomDropdown, type DropdownOption } from '@/components/ui';
@@ -81,6 +81,7 @@ export function InventoryClient({
   vendors = [],
   recipesOverview = [],
   menuCategories = [],
+  lookups = [],
   hasRecipesBom = true,
 }: {
   initialMaterials: RawMaterial[];
@@ -101,9 +102,66 @@ export function InventoryClient({
     name: string;
     items?: Array<{ id: string; name: string; price: number }>;
   }>;
+  lookups?: {
+    id: string;
+    kind: string;
+    code: string;
+    label: string;
+    icon?: string;
+    description?: string | null;
+    isActive?: boolean;
+  }[];
   hasRecipesBom?: boolean;
 }) {
   const router = useRouter();
+  const unitDropdownOptions: DropdownOption[] = useMemo(() => {
+    const dbUnits = lookups.filter((l) => l.kind === 'inventory_unit' && l.isActive !== false);
+    if (dbUnits.length === 0) return UNIT_OPTIONS;
+    return dbUnits.map((u) => ({
+      value: u.label,
+      label: u.description ? `${u.label} (${u.description})` : u.label,
+    }));
+  }, [lookups]);
+
+  const storageDropdownOptions: DropdownOption[] = useMemo(() => {
+    const dbLocs = lookups.filter((l) => l.kind === 'storage_location' && l.isActive !== false);
+    const fallback = [
+      { value: 'Main Dry Store', label: '🏬 Main Dry Store' },
+      { value: 'Walk-in Chiller', label: '❄️ Walk-in Chiller' },
+      { value: 'Deep Freezer', label: '🧊 Deep Freezer' },
+      { value: 'Housekeeping Linen Room', label: '🧺 Housekeeping Linen Room' },
+      { value: 'Bar & Beverage Cellar', label: '🍾 Bar & Beverage Cellar' },
+    ];
+    if (dbLocs.length === 0) return fallback;
+    return dbLocs.map((l) => ({
+      value: l.label,
+      label: `${l.icon || '📍'} ${l.label}`,
+    }));
+  }, [lookups]);
+
+  const deptDropdownOptions: DropdownOption[] = useMemo(() => {
+    const dbDepts = lookups.filter((l) => l.kind === 'department' && l.isActive !== false);
+    if (dbDepts.length === 0) {
+      return [
+        { value: 'Main Kitchen', label: 'Main Kitchen' },
+        { value: 'Banquet Kitchen', label: 'Banquet Kitchen' },
+        { value: 'Bar & Lounge', label: 'Bar & Lounge' },
+        { value: 'Housekeeping', label: 'Housekeeping' },
+        { value: 'Staff Welfare Mess', label: 'Staff Mess' },
+      ];
+    }
+    return dbDepts.map((d) => ({
+      value: d.label,
+      label: `${d.icon || '🏢'} ${d.label}`,
+    }));
+  }, [lookups]);
+
+  const vendorDropdownOptions: DropdownOption[] = useMemo(() => {
+    return [
+      { value: '', label: 'Select Approved Vendor (Optional)' },
+      ...vendors.map((v) => ({ value: v.name, label: `🚚 ${v.name}` })),
+    ];
+  }, [vendors]);
   const [activeTab, setActiveTab] = useState<'ledger' | 'movements' | 'recipes'>('ledger');
   const [materials, setMaterials] = useState<RawMaterial[]>(initialMaterials);
   const [categories, setCategories] = useState<InventoryCategory[]>(
@@ -1015,7 +1073,7 @@ export function InventoryClient({
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Unit of Measurement *
                   </label>
-                  <CustomDropdown value={unit} onChange={setUnit} options={UNIT_OPTIONS} />
+                  <CustomDropdown value={unit} onChange={setUnit} options={unitDropdownOptions} />
                 </div>
               </div>
 
@@ -1068,12 +1126,10 @@ export function InventoryClient({
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Storage Location / Shelf
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Dry Store Rack A, Walk-In Chiller"
+                  <CustomDropdown
                     value={storageLocation}
-                    onChange={(e) => setStorageLocation(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                    onChange={setStorageLocation}
+                    options={storageDropdownOptions}
                   />
                 </div>
 
@@ -1081,13 +1137,21 @@ export function InventoryClient({
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Preferred Supplier / Vendor
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Metro Cash & Carry, Amrit Dairy"
-                    value={defaultVendorName}
-                    onChange={(e) => setDefaultVendorName(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
-                  />
+                  {vendors.length > 0 ? (
+                    <CustomDropdown
+                      value={defaultVendorName}
+                      onChange={setDefaultVendorName}
+                      options={vendorDropdownOptions}
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      placeholder="e.g. Metro Cash & Carry, Amrit Dairy"
+                      value={defaultVendorName}
+                      onChange={(e) => setDefaultVendorName(e.target.value)}
+                      className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -1254,6 +1318,19 @@ export function InventoryClient({
                 </div>
               </div>
 
+              {vendors.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                    Approved Supplier / Vendor (GRN)
+                  </label>
+                  <CustomDropdown
+                    value={restockVendor}
+                    onChange={setRestockVendor}
+                    options={vendorDropdownOptions}
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                   Vendor Bill / Supplier Note
@@ -1366,13 +1443,7 @@ export function InventoryClient({
                     <CustomDropdown
                       value={adjustDept}
                       onChange={setAdjustDept}
-                      options={[
-                        { value: 'Main Kitchen', label: 'Main Kitchen' },
-                        { value: 'Banquet Kitchen', label: 'Banquet Kitchen' },
-                        { value: 'Bar & Lounge', label: 'Bar & Lounge' },
-                        { value: 'Housekeeping', label: 'Housekeeping' },
-                        { value: 'Staff Welfare Mess', label: 'Staff Mess' },
-                      ]}
+                      options={deptDropdownOptions}
                     />
                   </div>
                 )}
@@ -1459,7 +1530,7 @@ export function InventoryClient({
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Unit *
                   </label>
-                  <CustomDropdown value={editUnit} onChange={setEditUnit} options={UNIT_OPTIONS} />
+                  <CustomDropdown value={editUnit} onChange={setEditUnit} options={unitDropdownOptions} />
                 </div>
               </div>
 
@@ -1498,11 +1569,10 @@ export function InventoryClient({
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Storage Location
                   </label>
-                  <input
-                    type="text"
+                  <CustomDropdown
                     value={editStorageLoc}
-                    onChange={(e) => setEditStorageLoc(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                    onChange={setEditStorageLoc}
+                    options={storageDropdownOptions}
                   />
                 </div>
 
@@ -1510,12 +1580,20 @@ export function InventoryClient({
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Default Supplier
                   </label>
-                  <input
-                    type="text"
-                    value={editVendor}
-                    onChange={(e) => setEditVendor(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
-                  />
+                  {vendors.length > 0 ? (
+                    <CustomDropdown
+                      value={editVendor}
+                      onChange={setEditVendor}
+                      options={vendorDropdownOptions}
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value={editVendor}
+                      onChange={(e) => setEditVendor(e.target.value)}
+                      className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                    />
+                  )}
                 </div>
               </div>
 

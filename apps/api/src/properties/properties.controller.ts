@@ -16,6 +16,10 @@ const updatePropertySchema = z.object({
   currency: z.string().trim().min(3).max(8).optional(),
   gstin: z.string().trim().max(15).optional().nullable(),
   fssaiLicenseNumber: z.string().trim().max(20).optional().nullable(),
+  defaultCheckInTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  defaultCheckOutTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  tagline: z.string().trim().max(140).optional().nullable(),
+  contactPhone: z.string().trim().max(30).optional().nullable(),
 });
 
 @Controller('properties')
@@ -44,7 +48,10 @@ export class PropertiesController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const row = (
         await c.query(
-          `select id, name, timezone, currency, gstin, fssai_license_number as "fssaiLicenseNumber"
+          `select id, name, timezone, currency, gstin, fssai_license_number as "fssaiLicenseNumber",
+                  coalesce(default_check_in_time, '12:00') as "defaultCheckInTime",
+                  coalesce(default_check_out_time, '11:00') as "defaultCheckOutTime",
+                  tagline, contact_phone as "contactPhone"
            from properties where id = $1 and tenant_id = $2`,
           [user.propertyId, user.tenantId],
         )
@@ -74,9 +81,16 @@ export class PropertiesController {
                timezone = coalesce($4, timezone),
                currency = coalesce($5, currency),
                gstin = $6,
-               fssai_license_number = $7
+               fssai_license_number = $7,
+               default_check_in_time = coalesce($8, default_check_in_time),
+               default_check_out_time = coalesce($9, default_check_out_time),
+               tagline = $10,
+               contact_phone = $11
            where id = $1 and tenant_id = $2
-           returning id, name, timezone, currency, gstin, fssai_license_number as "fssaiLicenseNumber"`,
+           returning id, name, timezone, currency, gstin, fssai_license_number as "fssaiLicenseNumber",
+                     coalesce(default_check_in_time, '12:00') as "defaultCheckInTime",
+                     coalesce(default_check_out_time, '11:00') as "defaultCheckOutTime",
+                     tagline, contact_phone as "contactPhone"`,
           [
             user.propertyId,
             user.tenantId,
@@ -85,6 +99,10 @@ export class PropertiesController {
             body.currency?.toUpperCase() || null,
             cleanGstin,
             cleanFssai,
+            body.defaultCheckInTime || null,
+            body.defaultCheckOutTime || null,
+            body.tagline?.trim() || null,
+            body.contactPhone?.trim() || null,
           ],
         )
       ).rows[0];

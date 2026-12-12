@@ -22,6 +22,8 @@ export function CaptainPosView({
   categories,
   kots,
   checkedInRooms,
+  kitchenStations = [],
+  diningZones = [],
 }: {
   user: { fullName?: string; email?: string; role?: string };
   outlets: OutletDto[];
@@ -29,6 +31,8 @@ export function CaptainPosView({
   categories: MenuCategoryDto[];
   kots: KotOrderDto[];
   checkedInRooms: CheckedInRoomDto[];
+  kitchenStations?: { id: string; code: string; name: string; icon: string; printerName?: string | null }[];
+  diningZones?: { id: string; name: string; icon: string }[];
 }) {
   const router = useRouter();
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
@@ -59,10 +63,12 @@ export function CaptainPosView({
     ) || null;
   }, [kots, selectedTable]);
 
-  // Sections list for filtering tables
+  // Sections list for filtering tables (synced with DB Dining Zones)
   const sections = useMemo(() => {
-    return Array.from(new Set(tables.map((t) => t.section || 'General')));
-  }, [tables]);
+    const dbNames = diningZones.map((z) => z.name);
+    const tableNames = tables.map((t) => t.section || 'General');
+    return Array.from(new Set([...dbNames, ...tableNames])).filter(Boolean);
+  }, [diningZones, tables]);
 
   // Filtered tables
   const filteredTables = useMemo(() => {
@@ -281,7 +287,9 @@ export function CaptainPosView({
           <div>
             <div className="flex items-center justify-between pb-3">
               <h2 className="text-sm font-bold text-slate-300">Select Floor Table</h2>
-              <span className="text-xs text-slate-500">{tables.length} Tables</span>
+              <span className="text-xs text-slate-500">
+                {tables.length} Tables{kitchenStations.length > 0 ? ` · ${kitchenStations.length} Kitchen Stations` : ''}
+              </span>
             </div>
 
             {/* Section Filter Pills */}
