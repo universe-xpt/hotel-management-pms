@@ -69,7 +69,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     highlights: [
       'Diplomatic Delegations & Embassy Folios',
       'Bespoke F&B charges (Bukhara & Dum Pukht Dining)',
-      'Multi-Day Visual Tape Chart Room Rack',
+      'Multi-Day Visual Room Calendar Grid',
       'Corporate AR Aging & GST Tax Invoicing',
     ],
   },
@@ -172,7 +172,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
       'Full 365 Days of unbroken historical booking capsules',
       'Test anything freely without altering client presentation accounts',
       'Reconciled Owner Income & Revenue Analytics across all time ranges',
-      'Front Desk Gantt Tape Chart with interactive range selection',
+      'Front Desk Room Calendar with interactive range selection',
     ],
   },
   {

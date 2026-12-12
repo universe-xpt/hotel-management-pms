@@ -4,7 +4,7 @@ import type { FeatureKey } from '@erp/shared';
 export const FEATURE_LABELS: Partial<Record<FeatureKey, string>> = {
   'hotel.rooms': 'Room inventory management',
   'hotel.reservations': 'Reservations & frontdesk stays',
-  'hotel.tape_chart': 'Interactive Tape Chart Room Rack',
+  'hotel.tape_chart': 'Interactive Room Calendar & Availability Grid',
   'hotel.billing': 'Folio cashiering & GST tax invoices',
   'hotel.compliance': 'Daily Police Beat Sheet & BoI Form C',
   'hotel.housekeeping': 'Housekeeping board & room turns',

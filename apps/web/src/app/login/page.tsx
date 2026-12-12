@@ -57,7 +57,7 @@ export default async function LoginPage({
                 <div>
                   <p className="text-xs font-bold text-white">Unified Front Desk &amp; Room Rack</p>
                   <p className="text-[11px] text-slate-400 leading-normal mt-0.5">
-                    Multi-day visual tape chart, instant stay allocation, and real-time room status transitions.
+                    Multi-day visual room calendar, instant stay allocation, and real-time room status transitions.
                   </p>
                 </div>
               </div>

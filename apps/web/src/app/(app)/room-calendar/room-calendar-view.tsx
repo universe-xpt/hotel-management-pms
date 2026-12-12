@@ -15,7 +15,7 @@ import {
 import { getRoomTypeTheme } from '@/lib/room-types';
 import { StayManageModal } from '../reservations/stay-manage-modal';
 
-export interface RoomTape {
+export interface RoomCalendarRoom {
   id: string;
   number: string;
   floor: number;
@@ -24,7 +24,7 @@ export interface RoomTape {
   baseRate: number;
 }
 
-export interface ReservationTape {
+export interface RoomCalendarReservation {
   id: string;
   roomId: string;
   status: string;
@@ -51,7 +51,7 @@ function cleanGuestName(name: string): string {
  * Booking channel tag: Returns the distribution source only.
  * VIP is a guest attribute, NEVER a channel, preventing duplicate VIP pills.
  */
-function getChannelTag(res: ReservationTape): { label: string } {
+function getChannelTag(res: RoomCalendarReservation): { label: string } {
   if (res.bookingSource === 'makemytrip') return { label: 'MMT' };
   if (res.bookingSource === 'booking_com') return { label: 'Booking' };
   if (res.bookingSource === 'agoda') return { label: 'Agoda' };
@@ -89,13 +89,16 @@ interface TimelineSegment {
   type: 'reservation' | 'empty';
   span: number;
   dateStr: string;
-  reservation?: ReservationTape;
+  reservation?: RoomCalendarReservation;
   isContinuingBefore?: boolean;
   isContinuingAfter?: boolean;
   totalNights?: number;
 }
 
-function getRoomSegments(roomReservations: ReservationTape[], dates: string[]): TimelineSegment[] {
+function getRoomSegments(
+  roomReservations: RoomCalendarReservation[],
+  dates: string[],
+): TimelineSegment[] {
   const segments: TimelineSegment[] = [];
   let dayIdx = 0;
 
@@ -159,18 +162,18 @@ function getRoomSegments(roomReservations: ReservationTape[], dates: string[]): 
   return segments;
 }
 
-export interface DragSelection {
+export interface CalendarSelection {
   roomId: string;
   roomNumber: string;
   roomType: string;
-  startDate: string;     // Check-in date
-  endDate: string;       // Check-out date
+  startDate: string; // Check-in date
+  endDate: string; // Check-out date (exclusive night)
   nights: number;
-  startCellDate: string; // First night cell
-  endCellDate: string;   // Last night cell
+  startCellDate: string; // First selected night cell
+  endCellDate: string; // Last selected night cell
 }
 
-export function TapeChartView({
+export function RoomCalendarView({
   initialStartDate,
   initialDays = 7,
   rooms,
@@ -181,8 +184,8 @@ export function TapeChartView({
 }: {
   initialStartDate: string;
   initialDays?: number;
-  rooms: RoomTape[];
-  reservations: ReservationTape[];
+  rooms: RoomCalendarRoom[];
+  reservations: RoomCalendarReservation[];
   currency: string;
   readOnly?: boolean;
   userRole?: string;
@@ -203,7 +206,7 @@ export function TapeChartView({
     setDaysCount(initialDays);
   }, [initialDays]);
 
-  // Drag-to-select stay range booking state
+  // Drag-to-select & multi-click stay range selection state
   const [isDragging, setIsDragging] = useState(false);
   const [dragAnchor, setDragAnchor] = useState<{
     roomId: string;
@@ -211,26 +214,51 @@ export function TapeChartView({
     roomNumber: string;
     roomType: string;
   } | null>(null);
-  const [selection, setSelection] = useState<DragSelection | null>(null);
+  const [selection, setSelection] = useState<CalendarSelection | null>(null);
   const [isRangeAnchorActive, setIsRangeAnchorActive] = useState(false);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
 
-  // Guards to prevent click-event race conditions between selection creation and deselection
-  const justSelectedRef = useRef(false);
+  // Suppress ONLY the phantom `click` emitted synchronously after `mousedown -> mouseup` swaps an empty cell into a selected cell
+  const skipNextSelectedClickRef = useRef(false);
   const hasDraggedRef = useRef(false);
-  const lastSelectionTimeRef = useRef(0);
+
+  function clearSelection() {
+    setSelection(null);
+    setDragAnchor(null);
+    setIsDragging(false);
+    setIsRangeAnchorActive(false);
+    setHoverDate(null);
+    skipNextSelectedClickRef.current = false;
+    hasDraggedRef.current = false;
+  }
+
+  function hasRoomReservationOverlap(
+    roomId: string,
+    startCell: string,
+    endCell: string,
+  ): boolean {
+    return reservations.some((r) => {
+      if (r.roomId !== roomId) return false;
+      if (r.rateMode === 'hourly' || r.checkIn === r.checkOut) {
+        return r.checkIn >= startCell && r.checkIn <= endCell;
+      }
+      return r.checkIn <= endCell && r.checkOut > startCell;
+    });
+  }
 
   useEffect(() => {
     function onGlobalMouseUp() {
       setIsDragging(false);
+      // Clear phantom-click guard on the next tick so the browser's synchronous `click` right after `mouseup` is ignored,
+      // while subsequent deliberate clicks (e.g. Trim Start / Trim End) always fire with 0ms delay.
+      window.setTimeout(() => {
+        skipNextSelectedClickRef.current = false;
+        hasDraggedRef.current = false;
+      }, 0);
     }
     function onGlobalKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setSelection(null);
-        setDragAnchor(null);
-        setIsDragging(false);
-        setIsRangeAnchorActive(false);
-        setHoverDate(null);
+        clearSelection();
       }
     }
     function onGlobalPointerDown(e: MouseEvent) {
@@ -247,12 +275,7 @@ export function TapeChartView({
         return;
       }
 
-      // Clicked outside on headers, columns, background, navbar, etc. -> deselect all!
-      setSelection(null);
-      setDragAnchor(null);
-      setIsDragging(false);
-      setIsRangeAnchorActive(false);
-      setHoverDate(null);
+      clearSelection();
     }
 
     window.addEventListener('mouseup', onGlobalMouseUp);
@@ -299,7 +322,7 @@ export function TapeChartView({
   const roomTypes = useMemo(() => Array.from(new Set(rooms.map((r) => r.roomType))), [rooms]);
 
   const floors = useMemo(() => {
-    const map = new Map<number, RoomTape[]>();
+    const map = new Map<number, RoomCalendarRoom[]>();
     for (const room of filteredRooms) {
       const list = map.get(room.floor) ?? [];
       list.push(room);
@@ -326,65 +349,61 @@ export function TapeChartView({
     navigateDate(next.toISOString().slice(0, 10), daysCount);
   }
 
-  function handleCellMouseDown(room: RoomTape, dateStr: string) {
-    // 1. If 2-click continuous range selection is active on this same room (user clicked start date previously, now clicking 2nd date):
-    if (
-      isRangeAnchorActive &&
-      selection &&
-      selection.roomId === room.id &&
-      selection.startCellDate === selection.endCellDate &&
-      selection.startCellDate !== dateStr
-    ) {
-      const d1 = selection.startCellDate;
-      const d2 = dateStr;
-      const startCell = d1 < d2 ? d1 : d2;
-      const endCell = d1 < d2 ? d2 : d1;
+  function selectOrExtendDate(room: RoomCalendarRoom, dateStr: string, viaKeyboard = false) {
+    if (!viaKeyboard) {
+      skipNextSelectedClickRef.current = true;
+    }
+    hasDraggedRef.current = false;
 
-      // Check if any reservation overlaps between startCell and endCell
-      const roomReservations = reservations.filter((r) => r.roomId === room.id);
-      const overlaps = roomReservations.some((r) => {
-        if (r.rateMode === 'hourly' || r.checkIn === r.checkOut) {
-          return r.checkIn >= startCell && r.checkIn <= endCell;
-        }
-        return r.checkIn <= endCell && r.checkOut > startCell;
-      });
+    // 1. If a selection already exists on THIS same room, extend continuously (forward or backward)
+    //    across 2nd, 3rd, 4th... clicks as long as no existing reservation sits in between.
+    if (selection && selection.roomId === room.id) {
+      const nextStart = dateStr < selection.startCellDate ? dateStr : selection.startCellDate;
+      const nextEnd = dateStr > selection.endCellDate ? dateStr : selection.endCellDate;
 
-      if (!overlaps) {
-        const checkOut = addDays(endCell, 1);
-        const nights = diffDays(startCell, checkOut);
-        justSelectedRef.current = true;
-        hasDraggedRef.current = false;
-        lastSelectionTimeRef.current = Date.now();
+      if (!hasRoomReservationOverlap(room.id, nextStart, nextEnd)) {
+        const checkOut = addDays(nextEnd, 1);
+        const nights = diffDays(nextStart, checkOut);
         setSelection({
           roomId: room.id,
           roomNumber: room.number,
           roomType: room.roomType,
-          startDate: startCell,
+          startDate: nextStart,
           endDate: checkOut,
           nights,
-          startCellDate: startCell,
-          endCellDate: endCell,
+          startCellDate: nextStart,
+          endCellDate: nextEnd,
         });
-        setIsRangeAnchorActive(false);
-        setDragAnchor(null);
-        setIsDragging(false);
+        setIsRangeAnchorActive(true);
         setHoverDate(null);
+
+        if (!viaKeyboard) {
+          setIsDragging(true);
+          setDragAnchor({
+            roomId: room.id,
+            dateStr,
+            roomNumber: room.number,
+            roomType: room.roomType,
+          });
+        }
         return;
       }
     }
 
-    // 2. Normal first-click or drag start:
-    justSelectedRef.current = true;
-    hasDraggedRef.current = false;
-    lastSelectionTimeRef.current = Date.now();
-    setIsDragging(true);
+    // 2. First click (or switched room, or blocked by reservation in between): start fresh 1-night selection
+    if (!viaKeyboard) {
+      setIsDragging(true);
+      setDragAnchor({
+        roomId: room.id,
+        dateStr,
+        roomNumber: room.number,
+        roomType: room.roomType,
+      });
+    } else {
+      setIsDragging(false);
+      setDragAnchor(null);
+    }
     setIsRangeAnchorActive(true);
-    setDragAnchor({
-      roomId: room.id,
-      dateStr,
-      roomNumber: room.number,
-      roomType: room.roomType,
-    });
     const checkOut = addDays(dateStr, 1);
     setSelection({
       roomId: room.id,
@@ -399,29 +418,18 @@ export function TapeChartView({
     setHoverDate(null);
   }
 
-  function handleCellMouseEnter(
-    room: RoomTape,
-    dateStr: string,
-    roomReservations: ReservationTape[],
-  ) {
-    // If dragging with mouse down:
+  function handleCellMouseEnter(room: RoomCalendarRoom, dateStr: string) {
+    // 1. Dragging with mouse button held down: drag across cells to select [anchor .. current]
     if (isDragging && dragAnchor && dragAnchor.roomId === room.id) {
-      hasDraggedRef.current = true;
-      lastSelectionTimeRef.current = Date.now();
+      if (dateStr !== dragAnchor.dateStr) {
+        hasDraggedRef.current = true;
+      }
       const d1 = dragAnchor.dateStr;
       const d2 = dateStr;
       const startCell = d1 < d2 ? d1 : d2;
       const endCell = d1 < d2 ? d2 : d1;
 
-      // Check if any reservation overlaps the dragged range
-      const overlaps = roomReservations.some((r) => {
-        if (r.rateMode === 'hourly' || r.checkIn === r.checkOut) {
-          return r.checkIn >= startCell && r.checkIn <= endCell;
-        }
-        return r.checkIn <= endCell && r.checkOut > startCell;
-      });
-
-      if (overlaps) return;
+      if (hasRoomReservationOverlap(room.id, startCell, endCell)) return;
 
       const checkOut = addDays(endCell, 1);
       const nights = diffDays(startCell, checkOut);
@@ -439,35 +447,32 @@ export function TapeChartView({
       return;
     }
 
-    // If 2-click anchor is active (hovering before 2nd click on same room):
-    if (
-      isRangeAnchorActive &&
-      selection &&
-      selection.roomId === room.id &&
-      selection.startCellDate === selection.endCellDate
-    ) {
+    // 2. Multi-click continuous hover preview on the active room (works for 2nd, 3rd, Nth click!)
+    if (isRangeAnchorActive && selection && selection.roomId === room.id) {
       setHoverDate(dateStr);
     }
   }
 
   function handleCellMouseUp() {
     setIsDragging(false);
-    // If user dragged across multiple cells, commit the multi-day range and turn off 2-click anchor
-    if (selection && selection.startCellDate !== selection.endCellDate) {
-      setIsRangeAnchorActive(false);
-      setDragAnchor(null);
+    setDragAnchor(null);
+    if (hasDraggedRef.current) {
       setHoverDate(null);
     }
+    window.setTimeout(() => {
+      skipNextSelectedClickRef.current = false;
+      hasDraggedRef.current = false;
+    }, 0);
   }
 
   function handleSelectedDateClick(e: React.MouseEvent, dateStr: string) {
     e.stopPropagation();
     if (!selection) return;
 
-    // Guard: ignore clicks that occur as the tail end of selection creation or dragging
-    const elapsed = Date.now() - lastSelectionTimeRef.current;
-    if (justSelectedRef.current || hasDraggedRef.current || elapsed < 350) {
-      justSelectedRef.current = false;
+    // Ignore the synchronous click produced immediately after empty-cell mousedown swapped DOM under pointer,
+    // or right after finishing a drag gesture.
+    if (skipNextSelectedClickRef.current || hasDraggedRef.current) {
+      skipNextSelectedClickRef.current = false;
       hasDraggedRef.current = false;
       return;
     }
@@ -477,75 +482,46 @@ export function TapeChartView({
     const isSingle = isStart && isEnd;
     const isMiddle = !isStart && !isEnd;
 
-    // 1. Single night selected -> delete it (deselect all)
-    if (isSingle) {
-      setSelection(null);
-      setDragAnchor(null);
-      setIsDragging(false);
-      setIsRangeAnchorActive(false);
-      setHoverDate(null);
+    // 1. Single night or middle night clicked -> clear selection
+    if (isSingle || isMiddle) {
+      clearSelection();
       return;
     }
 
-    // 2. Clicked in the middle of a continuous range -> "delete all if i delete from mid"
-    if (isMiddle) {
-      setSelection(null);
-      setDragAnchor(null);
-      setIsDragging(false);
-      setIsRangeAnchorActive(false);
-      setHoverDate(null);
-      return;
-    }
-
-    // 3. Clicked the start edge -> delete individual start date (trim start)
+    // 2. Clicked the start edge -> trim start date
     if (isStart) {
       const newStart = addDays(selection.startCellDate, 1);
       if (newStart > selection.endCellDate) {
-        setSelection(null);
-        setDragAnchor(null);
-        setIsDragging(false);
-        setIsRangeAnchorActive(false);
-        setHoverDate(null);
+        clearSelection();
         return;
       }
       const newNights = diffDays(newStart, selection.endDate);
-      justSelectedRef.current = true;
-      lastSelectionTimeRef.current = Date.now();
       setSelection({
         ...selection,
         startDate: newStart,
         startCellDate: newStart,
         nights: newNights,
       });
-      setIsRangeAnchorActive(false);
       setHoverDate(null);
       return;
     }
 
-    // 4. Clicked the end edge -> delete individual end date (trim end)
+    // 3. Clicked the end edge -> trim end date
     if (isEnd) {
       const newEndCell = addDays(selection.endCellDate, -1);
       if (newEndCell < selection.startCellDate) {
-        setSelection(null);
-        setDragAnchor(null);
-        setIsDragging(false);
-        setIsRangeAnchorActive(false);
-        setHoverDate(null);
+        clearSelection();
         return;
       }
       const newCheckOut = addDays(newEndCell, 1);
       const newNights = diffDays(selection.startDate, newCheckOut);
-      justSelectedRef.current = true;
-      lastSelectionTimeRef.current = Date.now();
       setSelection({
         ...selection,
         endDate: newCheckOut,
         endCellDate: newEndCell,
         nights: newNights,
       });
-      setIsRangeAnchorActive(false);
       setHoverDate(null);
-      return;
     }
   }
 
@@ -576,7 +552,7 @@ export function TapeChartView({
               {rooms.length} Keys
             </span>
             <span className="text-[10px] sm:text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
-              Across 3 Floors
+              Across {Math.max(1, floors.length)} Floors
             </span>
           </div>
         </div>
@@ -635,7 +611,6 @@ export function TapeChartView({
 
       {/* 2. Room Type Category Filter Bar & Toolbar */}
       <div className="space-y-4 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs">
-        {/* Top: Room Type Filter Chips */}
         <div className="flex items-center justify-between gap-3 flex-wrap border-b border-border pb-4">
           <div className="flex flex-wrap items-center gap-2.5 pb-1">
             <span className="text-xs sm:text-sm font-extrabold text-foreground uppercase tracking-wider shrink-0 mr-1">
@@ -687,11 +662,7 @@ export function TapeChartView({
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setSelection(null);
-                  setDragAnchor(null);
-                  setIsDragging(false);
-                }}
+                onClick={clearSelection}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/80 hover:bg-rose-500/10 hover:border-rose-500/30 hover:text-rose-600 px-3 py-1 text-xs font-bold text-foreground transition-all cursor-pointer shadow-2xs"
                 title="Deselect stay range (or press Esc)"
               >
@@ -703,7 +674,7 @@ export function TapeChartView({
             </div>
           ) : (
             <p className="text-xs sm:text-sm font-medium text-muted-foreground hidden sm:block">
-              💡 Drag across empty days to select · Click selected date or press <kbd className="rounded bg-muted border border-border px-1.5 py-0.5 font-mono text-xs text-foreground font-bold">Esc</kbd> to deselect
+              💡 Click dates one by one or drag across empty cells · Press <kbd className="rounded bg-muted border border-border px-1.5 py-0.5 font-mono text-xs text-foreground font-bold">Esc</kbd> to deselect
             </p>
           )}
         </div>
@@ -853,7 +824,7 @@ export function TapeChartView({
         </div>
       </div>
 
-      {/* 3. Multi-Day Spanning Gantt Grid (Light Luxury Design with Drag-to-Select) */}
+      {/* 3. Multi-Day Spanning Calendar Grid */}
       <div className="overflow-x-auto rounded-3xl border border-border bg-card text-card-foreground shadow-sm custom-scrollbar relative">
         {isPending && (
           <div className="absolute inset-0 bg-background/60 backdrop-blur-[1px] z-40 flex items-center justify-center">
@@ -930,10 +901,7 @@ export function TapeChartView({
                 <Fragment key={`floor-group-${floor}`}>
                   {/* Floor Divider Bar */}
                   <tr className="bg-card/95 border-y border-border">
-                    <td
-                      colSpan={dates.length + 1}
-                      className="p-0 border-0"
-                    >
+                    <td colSpan={dates.length + 1} className="p-0 border-0">
                       <div className="sticky left-0 z-10 inline-flex flex-wrap items-center gap-2 sm:gap-3 px-3 sm:px-6 py-2 bg-card/95 backdrop-blur-sm border-r border-border shadow-xs">
                         <span className="font-black text-primary uppercase tracking-wider text-[11px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-primary/10 border border-primary/20">
                           Floor {floor}
@@ -958,7 +926,7 @@ export function TapeChartView({
                         key={room.id}
                         className="hover:bg-slate-50/40 dark:hover:bg-white/[0.02] transition-colors h-20 sm:h-24"
                       >
-                        {/* Sticky Left Room Identification Cell with Signature Accent Dash & Colors */}
+                        {/* Sticky Left Room Identification Cell */}
                         <td className="sticky left-0 z-20 w-48 min-w-[195px] sm:w-64 sm:min-w-[250px] lg:w-72 lg:min-w-[280px] border-r border-border bg-card px-2.5 sm:px-4 lg:px-6 py-2 sm:py-3.5 shadow-[2px_0_8px_rgba(0,0,0,0.03)]">
                           <div className="flex items-center justify-between gap-1.5 sm:gap-3">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3.5 min-w-0 flex-1">
@@ -1043,10 +1011,10 @@ export function TapeChartView({
                                       isSingle
                                         ? `Room ${room.number}: 1 night on ${formatCellDate(segment.dateStr)} · Click to deselect`
                                         : isStart
-                                        ? `Check-in: ${formatCellDate(segment.dateStr)} · Click to trim this start date`
+                                        ? `Check-in: ${formatCellDate(segment.dateStr)} · Click to trim start date`
                                         : isEnd
-                                        ? `Last night: ${formatCellDate(segment.dateStr)} (Checkout ${formatCellDate(selection.endDate)}) · Click to trim this end date`
-                                        : `Stay night ${nightNum} of ${selection.nights}: ${formatCellDate(segment.dateStr)} · Click to clear entire stay`
+                                        ? `Night ${nightNum} of ${selection.nights}: ${formatCellDate(segment.dateStr)} (Checkout ${formatCellDate(selection.endDate)}) · Click to trim end date`
+                                        : `Stay night ${nightNum} of ${selection.nights}: ${formatCellDate(segment.dateStr)} · Click to clear stay`
                                     }
                                   >
                                     {isSingle ? (
@@ -1078,7 +1046,7 @@ export function TapeChartView({
                                     ) : isEnd ? (
                                       <div className="flex flex-col items-center gap-0.5 text-center w-full px-1">
                                         <span className="text-[10px] sm:text-xs font-black text-sky-400 uppercase tracking-wider whitespace-nowrap">
-                                          Checkout ({selection.nights}n)
+                                          Last Night ({selection.nights}n)
                                         </span>
                                         <span className="text-xs sm:text-sm md:text-base font-extrabold text-white leading-tight whitespace-nowrap">
                                           {formatCellDate(segment.dateStr)}
@@ -1105,45 +1073,59 @@ export function TapeChartView({
                                   </div>
                                 );
                               })() : (() => {
-                                const isPreview =
+                                const previewStart =
                                   isRangeAnchorActive &&
                                   selection &&
                                   selection.roomId === room.id &&
-                                  selection.startCellDate === selection.endCellDate &&
-                                  hoverDate &&
-                                  segment.dateStr >= (selection.startCellDate < hoverDate ? selection.startCellDate : hoverDate) &&
-                                  segment.dateStr <= (selection.startCellDate < hoverDate ? hoverDate : selection.startCellDate);
+                                  hoverDate
+                                    ? hoverDate < selection.startCellDate
+                                      ? hoverDate
+                                      : selection.startCellDate
+                                    : null;
+                                const previewEnd =
+                                  isRangeAnchorActive &&
+                                  selection &&
+                                  selection.roomId === room.id &&
+                                  hoverDate
+                                    ? hoverDate > selection.endCellDate
+                                      ? hoverDate
+                                      : selection.endCellDate
+                                    : null;
+
+                                const isPreview =
+                                  Boolean(previewStart && previewEnd) &&
+                                  segment.dateStr >= previewStart! &&
+                                  segment.dateStr <= previewEnd! &&
+                                  !hasRoomReservationOverlap(room.id, previewStart!, previewEnd!);
 
                                 if (isPreview) {
                                   return (
                                     <div
                                       role="button"
                                       tabIndex={0}
-                                      aria-label={`Connect stay range to ${formatCellDate(segment.dateStr)} for Room ${room.number}`}
+                                      aria-label={`Extend stay range to ${formatCellDate(segment.dateStr)} for Room ${room.number}`}
                                       data-empty-cell="true"
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                           e.preventDefault();
-                                          handleCellMouseDown(room, segment.dateStr);
+                                          selectOrExtendDate(room, segment.dateStr, true);
                                         }
                                       }}
                                       onMouseDown={(e) => {
                                         if (e.button === 0) {
-                                          handleCellMouseDown(room, segment.dateStr);
+                                          selectOrExtendDate(room, segment.dateStr, false);
                                         }
                                       }}
-                                      onMouseEnter={() =>
-                                        handleCellMouseEnter(room, segment.dateStr, roomReservations)
-                                      }
+                                      onMouseEnter={() => handleCellMouseEnter(room, segment.dateStr)}
                                       onMouseUp={handleCellMouseUp}
                                       className="flex flex-col items-center justify-center w-full h-20 sm:h-24 rounded-xl border-2 border-dashed border-emerald-500 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100 transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                                      title={`Click to connect stay range to ${formatCellDate(segment.dateStr)}`}
+                                      title={`Click to include ${formatCellDate(segment.dateStr)}`}
                                     >
                                       <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                                        + To {formatShortDate(segment.dateStr)}
+                                        + Include {formatShortDate(segment.dateStr)}
                                       </span>
                                       <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                        Click to connect range
+                                        Click to extend stay
                                       </span>
                                     </div>
                                   );
@@ -1158,20 +1140,18 @@ export function TapeChartView({
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault();
-                                        handleCellMouseDown(room, segment.dateStr);
+                                        selectOrExtendDate(room, segment.dateStr, true);
                                       }
                                     }}
                                     onMouseDown={(e) => {
                                       if (e.button === 0) {
-                                        handleCellMouseDown(room, segment.dateStr);
+                                        selectOrExtendDate(room, segment.dateStr, false);
                                       }
                                     }}
-                                    onMouseEnter={() =>
-                                      handleCellMouseEnter(room, segment.dateStr, roomReservations)
-                                    }
+                                    onMouseEnter={() => handleCellMouseEnter(room, segment.dateStr)}
                                     onMouseUp={handleCellMouseUp}
                                     className="flex items-center justify-center w-full h-20 sm:h-24 rounded-xl border border-dashed border-border hover:border-primary hover:bg-primary/5 transition-all text-xs font-bold text-muted-foreground cursor-crosshair group/empty focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                    title={`Click to select check-in date or drag across dates`}
+                                    title="Click to select/extend dates or drag across dates"
                                   >
                                     <span className="opacity-0 group-hover/empty:opacity-100 transition-opacity font-extrabold text-primary flex items-center gap-1 text-xs sm:text-sm">
                                       + Select / Drag
@@ -1192,7 +1172,6 @@ export function TapeChartView({
                           const channel = getChannelTag(res);
                           const displayName = cleanGuestName(res.guestName);
 
-                          // Distinct Modern Luminous Themes for Capsules
                           const theme = isHourly
                             ? {
                                 card: 'bg-[#faf8ff] dark:bg-[#1c1424] hover:bg-purple-100/90 dark:hover:bg-[#281c34] border-purple-200/90 dark:border-purple-800/60 border-l-[4px] border-l-purple-600',
@@ -1242,7 +1221,6 @@ export function TapeChartView({
                                 className={`group relative flex h-20 sm:h-24 w-full flex-col justify-between rounded-xl p-2.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${theme.card}`}
                                 title={`${displayName} (${res.checkIn} → ${res.checkOut}) · Total: ${currency} ${res.totalAmount.toLocaleString()} · Click to manage or edit stay`}
                               >
-                                {/* Top Row: Channel Badge, Guest Name, Duration, and SINGLE VIP Badge */}
                                 <div className="flex items-center justify-between gap-2 min-w-0 w-full">
                                   <div className="flex items-center gap-2 min-w-0">
                                     <span
@@ -1255,7 +1233,6 @@ export function TapeChartView({
                                     <span className="font-extrabold text-sm sm:text-base text-foreground truncate">
                                       {displayName}
                                     </span>
-                                    {/* Single VIP Badge (Eliminated double VIP bug) */}
                                     {res.vip && (
                                       <span className="rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-600 px-2 py-0.5 text-[10px] font-black text-amber-950 dark:text-amber-200 uppercase tracking-wider shrink-0 flex items-center gap-0.5 shadow-2xs">
                                         👑 VIP
@@ -1269,7 +1246,6 @@ export function TapeChartView({
                                   </div>
                                 </div>
 
-                                {/* Bottom Row: Status Tag & Amount */}
                                 <div className="flex items-center justify-between gap-2 text-xs w-full">
                                   <span
                                     className={`inline-flex items-center gap-1.5 font-bold ${theme.statusText}`}
@@ -1296,10 +1272,10 @@ export function TapeChartView({
         </table>
       </div>
 
-      {/* 4. Minimalist Modern Legend */}
+      {/* 4. Legend */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card px-5 py-3.5 shadow-xs text-xs">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-bold text-foreground text-xs">Rack Legend:</span>
+          <span className="font-bold text-foreground text-xs">Room Calendar Legend:</span>
 
           <span className="inline-flex items-center gap-1.5 text-muted-foreground font-medium">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -1333,18 +1309,17 @@ export function TapeChartView({
         </div>
 
         <div className="text-muted-foreground text-xs font-medium">
-          Click any reservation to view folio · Drag across empty cells to select dates
+          Click any reservation to view folio · Click dates one by one or drag across empty cells to select stay
         </div>
       </div>
 
-      {/* 5. Floating Action Dock for Dragged Date Range Selection */}
+      {/* 5. Floating Action Dock for Selected Date Range */}
       {selection && (
         <div
           data-floating-dock="true"
           className="fixed bottom-3 inset-x-3 sm:bottom-5 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 w-auto max-w-[calc(100vw-1.5rem)] rounded-2xl bg-slate-950/95 dark:bg-[#0c1322]/95 backdrop-blur-xl border border-slate-700/90 dark:border-white/20 px-4 py-3 sm:px-6 sm:py-3.5 text-white shadow-[0_20px_50px_rgba(0,0,0,0.5),0_0_0_1px_rgba(255,255,255,0.08)] animate-in fade-in slide-in-from-bottom-5"
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-6">
-            {/* Left Info: Room Badge + Stay Dates */}
             <div className="flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                 <span className="grid h-8 w-11 place-items-center rounded-lg bg-white/10 font-mono text-xs font-black text-white shrink-0 border border-white/15 shadow-inner">
@@ -1370,7 +1345,6 @@ export function TapeChartView({
               </span>
             </div>
 
-            {/* Right Actions: Book Now + Deselect */}
             <div className="flex items-center gap-2.5 shrink-0 border-t border-white/10 pt-2.5 md:border-t-0 md:pt-0">
               <Link
                 href={`/reservations?roomId=${selection.roomId}&checkIn=${selection.startDate}&checkOut=${selection.endDate}#new-reservation`}
@@ -1381,11 +1355,7 @@ export function TapeChartView({
               </Link>
               <button
                 type="button"
-                onClick={() => {
-                  setSelection(null);
-                  setDragAnchor(null);
-                  setIsDragging(false);
-                }}
+                onClick={clearSelection}
                 className="rounded-xl border border-white/20 bg-white/10 hover:bg-rose-500/25 hover:border-rose-400/50 hover:text-white active:scale-95 text-slate-200 px-3.5 py-2 text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap min-h-[40px] shrink-0"
                 title="Deselect stay range (or press Esc)"
               >

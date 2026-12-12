@@ -20,7 +20,7 @@ const body = Inter({
 
 export const metadata: Metadata = {
   title: 'Hotel Operations ERP — Luxury & Boutique PMS',
-  description: 'Enterprise hotel operations, Indian GST invoicing, tape chart, and front-desk PMS',
+  description: 'Enterprise hotel operations, Indian GST invoicing, room calendar, and front-desk PMS',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -11,7 +11,7 @@ import { GuestDocumentsController } from './guest-documents.controller';
 import { NightAuditController } from './night-audit.controller';
 import { ReservationsController } from './reservations.controller';
 import { RoomsController } from './rooms.controller';
-import { TapeChartController } from './tape-chart.controller';
+import { RoomCalendarController } from './room-calendar.controller';
 import { MarketingController } from './marketing.controller';
 import { IncomeController } from './income.controller';
 import { PublicBookingController } from './public-booking.controller';
@@ -36,7 +36,7 @@ import { PaymentWebhooksController } from './payment-webhooks.controller';
     BillingController,
     NightAuditController,
     ComplianceController,
-    TapeChartController,
+    RoomCalendarController,
     ChannelManagerController,
     MarketingController,
     IncomeController,

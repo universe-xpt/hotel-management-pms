@@ -3064,7 +3064,7 @@ export function SettingsView({
                     <span className="rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 px-2 py-0.5 text-[10px]">Front Office Execution</span>
                   </div>
                   <p className="text-muted-foreground text-[11px]">
-                    Check-in, check-out, tape chart, guest master, billing folios, F&amp;B POS orders, BoI Form C. No configuration access.
+                    Check-in, check-out, room calendar, guest master, billing folios, F&amp;B POS orders, BoI Form C. No configuration access.
                   </p>
                 </div>
 

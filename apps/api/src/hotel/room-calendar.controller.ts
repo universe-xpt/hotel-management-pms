@@ -9,14 +9,14 @@ import { RequirePermission } from '../common/permission-guard';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 
-@Controller('hotel/tape-chart')
+@Controller(['hotel/room-calendar', 'hotel/tape-chart'])
 @RequireFeature(FEATURES.HOTEL_TAPE_CHART)
-export class TapeChartController {
+export class RoomCalendarController {
   constructor(private readonly db: DbService) {}
 
   @Get()
   @RequirePermission(PERMISSIONS.ROOM_READ)
-  async getTapeChart(
+  async getRoomCalendar(
     @CurrentUser() user: AuthUser,
     @Query('startDate') startDateQuery?: string,
     @Query('days') daysQuery?: string,

@@ -30,7 +30,7 @@ export async function saveChannelConnection(fd: FormData) {
       }),
     });
     revalidatePath('/channel-manager');
-    revalidatePath('/tape-chart');
+    revalidatePath('/room-calendar');
     return redirect(`/channel-manager?ok=${encodeURIComponent(res.message || 'Channel configured successfully')}`);
   } catch (err: any) {
     if (err?.digest?.startsWith('NEXT_REDIRECT')) throw err;
@@ -51,7 +51,7 @@ export async function syncChannel(fd: FormData) {
       method: 'POST',
     });
     revalidatePath('/channel-manager');
-    revalidatePath('/tape-chart');
+    revalidatePath('/room-calendar');
     return redirect(`/channel-manager?ok=${encodeURIComponent(res.summary || 'Inventory synchronized successfully')}`);
   } catch (err: any) {
     if (err?.digest?.startsWith('NEXT_REDIRECT')) throw err;
@@ -95,7 +95,7 @@ export async function simulateOtaBooking(fd: FormData) {
       }),
     });
     revalidatePath('/channel-manager');
-    revalidatePath('/tape-chart');
+    revalidatePath('/room-calendar');
     revalidatePath('/dashboard');
     revalidatePath('/reservations');
     revalidatePath('/billing');

@@ -57,7 +57,7 @@ export default async function OnboardPage(props: OnboardPageProps) {
             Launch Your Hotel in 60 Seconds
           </h1>
           <p className="text-sm text-slate-600 font-medium leading-relaxed">
-            Get your multi-floor room rack, interactive tape chart, guest check-in folios, and GST tax billing live today. No setup fees, no credit card required.
+            Get your multi-floor room rack, interactive room calendar, guest check-in folios, and GST tax billing live today. No setup fees, no credit card required.
           </p>
         </div>
 

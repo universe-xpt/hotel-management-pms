@@ -70,7 +70,7 @@ export const HOSPITALITY_PLAN_TIERS: readonly PlanTierConfig[] = [
       FEATURES.CORE_USERS,
     ],
     highlights: [
-      'Visual Tape Chart Room Rack (Gantt timeline view)',
+      'Visual Room Calendar Grid (Multi-day timeline view)',
       'Direct Walk-in & Phone Hourly/Day Stays',
       'Instant Cashiering (NPCI Dynamic UPI QR, Cash & Card receipts)',
       'Commission-Free Direct Guest Booking Engine (/book)',

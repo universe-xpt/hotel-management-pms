@@ -113,7 +113,7 @@ export function ChannelView({
               </h3>
             </div>
             <p className="mt-1 text-xs text-muted-foreground max-w-xl font-normal">
-              Test how live bookings from <strong>MakeMyTrip</strong> or <strong>Booking.com</strong> flow automatically into your Room Rack (Tape Chart), Front Desk occupancy, and Cashiering Folio.
+              Test how live bookings from <strong>MakeMyTrip</strong> or <strong>Booking.com</strong> flow automatically into your Room Calendar, Front Desk occupancy, and Cashiering Folio.
             </p>
           </div>
           <button

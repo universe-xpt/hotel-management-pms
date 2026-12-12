@@ -177,7 +177,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                 Tell us about your property
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                Enter your property details. This will configure your front desk, guest folios, and tape chart.
+                Enter your property details. This will configure your front desk, guest folios, and room calendar.
               </p>
             </div>
 
@@ -196,7 +196,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                   autoFocus
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Appears on guest registration cards, tax invoices, and tape chart headers.
+                  Appears on guest registration cards, tax invoices, and room calendar headers.
                 </p>
               </div>
 
@@ -351,7 +351,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                   </p>
                   <ul className="text-xs space-y-1.5 pt-2 border-t border-white/20">
                     <li>✓ Up to 60 Rooms</li>
-                    <li>✓ Visual Drag &amp; Drop Tape Chart</li>
+                    <li>✓ Interactive Room Calendar Grid</li>
                     <li>✓ Dynamic Seasonal Rates</li>
                     <li>✓ Housekeeping Room Rack</li>
                     <li>✓ Multi-Room Bulk Bookings</li>
@@ -422,7 +422,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                 ✦
               </span>
               <p className="text-xs font-semibold text-emerald-950 leading-relaxed">
-                <strong>14-Day Full Access Trial Activated:</strong> You will not be charged today. Experience all PMS features risk-free with live check-in, billing, and tape chart.
+                <strong>14-Day Full Access Trial Activated:</strong> You will not be charged today. Experience all PMS features risk-free with live check-in, billing, and room calendar.
               </p>
             </div>
           </div>
@@ -579,7 +579,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                     <span className="text-xl">⚡</span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Auto-creates standard Deluxe Rooms &amp; Executive Suites across your chosen floors so you can immediately test check-ins on the Tape Chart.
+                    Auto-creates standard Deluxe Rooms &amp; Executive Suites across your chosen floors so you can immediately test check-ins on the Room Calendar.
                   </p>
                   <span className="inline-block text-[11px] font-bold text-indigo-800 bg-indigo-100 px-2 py-0.5 rounded-md mt-1">
                     Instant Ready-to-Operate Setup

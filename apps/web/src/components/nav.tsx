@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 
 export type NavIconName =
   | 'today'
-  | 'tape-chart'
+  | 'room-calendar'
   | 'rooms'
   | 'reservations'
   | 'guests'
@@ -76,7 +76,7 @@ export function Nav({
           </div>
           <div className="flex flex-col gap-0.5">
             {group.items.map((item) => {
-              const isRoomCalendar = item.href === '/room-calendar' && (path === '/tape-chart' || path === '/room-calander' || path.startsWith('/tape-chart/'));
+              const isRoomCalendar = item.href === '/room-calendar' && (path === '/room-calendar' || path === '/room-calander' || path === '/tape-chart' || path.startsWith('/room-calendar/') || path.startsWith('/tape-chart/'));
               const active = path === item.href || isRoomCalendar || (item.href !== '/dashboard' && path.startsWith(item.href + '/'));
               const isPending = pendingHref === item.href && !active;
               return (
@@ -166,7 +166,7 @@ function NavIcon({ name, active }: { name: NavIconName; active: boolean }) {
           <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
         </svg>
       );
-    case 'tape-chart':
+    case 'room-calendar':
       return (
         <svg {...common}>
           <rect x="3" y="4" width="18" height="16" rx="2" />

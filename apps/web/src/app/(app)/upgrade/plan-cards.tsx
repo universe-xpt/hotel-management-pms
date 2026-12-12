@@ -104,7 +104,7 @@ export function PlanCards({
     {
       category: 'Front Desk & Rack Operations',
       rows: [
-        { label: 'Visual Tape Chart Gantt Rack', featureKey: 'hotel.tape_chart', starter: true, growth: true, enterprise: true, description: 'Drag-and-drop timeline room rack for visual check-in and inventory blocks' },
+        { label: 'Visual Room Calendar Rack', featureKey: 'hotel.tape_chart', starter: true, growth: true, enterprise: true, description: 'Click-and-drag room calendar for visual check-in and inventory blocks' },
         { label: 'Walk-in & Direct Bookings', featureKey: 'hotel.reservations', starter: true, growth: true, enterprise: true, description: 'Fast front-desk walk-in creation and instant stay management' },
         { label: 'Housekeeping Turn Board', featureKey: 'hotel.housekeeping', starter: false, growth: true, enterprise: true, description: 'Room cleaning tracking (dirty / clean / inspected) and maid room assignment' },
         { label: 'RFID Keycard Door Lock Integration', featureKey: 'hotel.keycards', starter: false, growth: false, enterprise: true, description: 'Direct encoder API for Assa Abloy, Salto, and Dormakaba hotel locks' },

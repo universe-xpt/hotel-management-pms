@@ -616,7 +616,7 @@ export function SuperAdminView({
                   </h4>
                 </div>
                 <ul className="mt-3 space-y-2 text-xs text-slate-700 leading-normal">
-                  <li>• <strong>Front Desk:</strong> Checks in walk-in guests, assigns rooms on the Tape Chart, issues Indian GST folios, files BoI Form C.</li>
+                  <li>• <strong>Front Desk:</strong> Checks in walk-in guests, assigns rooms on the Room Calendar, issues Indian GST folios, files BoI Form C.</li>
                   <li>• <strong>Housekeeping:</strong> Views the live room board from mobile/tablet and marks rooms as "Clean / Ready" or "Under Maintenance".</li>
                   <li>• <strong>Strict Separation:</strong> Staff only see data for the property they are assigned to.</li>
                 </ul>

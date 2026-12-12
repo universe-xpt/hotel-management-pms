@@ -17,11 +17,11 @@ export function describePageRoute(pathname: string): TelemetryDescriptor {
       operation: 'Occupancy, ADR & Real-Time Pulse',
     };
   }
-  if (cleanPath.startsWith('/tape-chart')) {
+  if (cleanPath.startsWith('/room-calendar') || cleanPath.startsWith('/tape-chart')) {
     return {
       page: 'Room Calendar',
-      feature: 'Tape Chart',
-      operation: 'Multi-Day Grid & Room Rack',
+      feature: 'Room Calendar',
+      operation: 'Multi-Day Availability Grid',
     };
   }
   if (cleanPath.startsWith('/reservations')) {
@@ -270,9 +270,9 @@ export function describeApiRoute(rawPath: string, method: string = 'GET'): Telem
     return { page: 'Entitlements Hub', feature: 'Plan Catalog', operation: 'Fetch Available Tiers & Pricing' };
   }
 
-  // Tape Chart & Room Calendar
-  if (urlPath === '/hotel/tape-chart') {
-    return { page: 'Room Calendar', feature: 'Tape Chart', operation: 'Fetch Availability & Stays Grid' };
+  // Room Calendar
+  if (urlPath === '/hotel/room-calendar' || urlPath === '/hotel/tape-chart') {
+    return { page: 'Room Calendar', feature: 'Room Calendar', operation: 'Fetch Availability & Stays Grid' };
   }
 
   // Reservations & Stays

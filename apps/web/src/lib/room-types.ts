@@ -3,7 +3,7 @@
  * Provides distinctive, accessible, aesthetic color tokens for room categories.
  * 
  * Guarantees every hotel room category has a unique, consistent color identity
- * across the Live Room Board, Tape Chart, Room Selectors, Folios, and Settings,
+ * across the Live Room Board, Room Calendar, Room Selectors, Folios, and Settings,
  * whether the hotel has 2 categories or 12+ categories.
  */
 

@@ -66,7 +66,7 @@ export const PMS_KNOWLEDGE_BASE: RagSnippet[] = [
     id: 'room-calendar-booking',
     category: 'Front Desk',
     title: 'Room Calendar & Availability Grid Operations',
-    content: `The Room Calendar provides a live 14-day tape chart for hotel rooms:
+    content: `The Room Calendar provides a live 14-day room availability grid for hotel rooms:
 - To book a room: Click or drag across available dates on any room row.
 - Day-Use / Hourly Bookings: Toggle the Rate Mode to 'Hourly' for same-day transient stays.
 - Extending Stays: Open the reservation folio, adjust check-out date, and recalculate room tariffs.
@@ -1135,7 +1135,7 @@ export class AiService {
         answer += `- **Store Inventory:** ${stockTag}\n\n`;
 
         answer += `🔗 **Quick Actions:**\n`;
-        answer += `- [Open Live Dashboard](/dashboard) · [Room Calendar & Tape Chart](/room-calendar)\n`;
+        answer += `- [Open Live Dashboard](/dashboard) · [Room Calendar](/room-calendar)\n`;
         answer += `- [New Reservation](/reservations#new-reservation) · [Bills & Cashiering](/billing) · [Contingency Sheet (PDF)](/api/hotel/contingency-sheet)`;
 
         return {
@@ -1320,7 +1320,7 @@ export class AiService {
           answer += '\n';
         }
 
-        answer += `🔗 [Open Bookings & Reservations](/reservations) · [View Tape Chart Calendar](/room-calendar)`;
+        answer += `🔗 [Open Bookings & Reservations](/reservations) · [View Room Calendar](/room-calendar)`;
 
         return {
           answer,
@@ -1949,7 +1949,7 @@ export class AiService {
         }
 
         answer += `🔗 *Quick Navigation Links:*\n`;
-        answer += `- [Room Calendar & Tape Chart](/room-calendar)\n`;
+        answer += `- [Room Calendar](/room-calendar)\n`;
         answer += `- [Bills & Payment Folios](/billing)\n`;
         answer += `- [Daily Night Audit Closing](/night-audit)\n`;
         answer += `- [Guest KYC Directory & Document Vault](/guests)\n`;
@@ -2027,7 +2027,7 @@ export class AiService {
       }
 
       answer += `🔗 **Direct Module Shortcuts:**\n`;
-      answer += `- [Room Calendar & Tape Chart](/room-calendar) · [Bills & Folios](/billing) · [Store & Stock Inventory](/inventory)\n`;
+      answer += `- [Room Calendar](/room-calendar) · [Bills & Folios](/billing) · [Store & Stock Inventory](/inventory)\n`;
       answer += `- [Restaurant POS & Kitchen](/restaurant) · [Housekeeping Board](/housekeeping) · [Petty Cash Expenses](/expenses)\n`;
       answer += `- [Banquets & Venues](/banquets) · [OTA Channel Manager](/channel-manager) · [Corporate Accounts](/corporate)\n\n`;
       answer += `💡 *Ask me any operational question (e.g. "what is current stock", "yesterday revenue", "who is arriving tomorrow", "status of room 101", "low stock items").*`;

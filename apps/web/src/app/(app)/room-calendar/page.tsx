@@ -3,13 +3,17 @@ import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { Banner, btnCls, btnGhostCls, PageHeader } from '@/components/ui';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { TapeChartView, type ReservationTape, type RoomTape } from '../tape-chart/tape-chart-view';
+import {
+  RoomCalendarView,
+  type RoomCalendarReservation,
+  type RoomCalendarRoom,
+} from './room-calendar-view';
 
-interface TapeChartData {
+interface RoomCalendarData {
   startDate: string;
   days: number;
-  rooms: RoomTape[];
-  reservations: ReservationTape[];
+  rooms: RoomCalendarRoom[];
+  reservations: RoomCalendarReservation[];
 }
 
 export default async function RoomCalendarPage({
@@ -27,7 +31,7 @@ export default async function RoomCalendarPage({
   const [me, ent, data] = await Promise.all([
     getMe(),
     requireFeature(FEATURES.HOTEL_TAPE_CHART),
-    api<TapeChartData>(`/hotel/tape-chart?${query.toString()}`).catch(() => ({
+    api<RoomCalendarData>(`/hotel/room-calendar?${query.toString()}`).catch(() => ({
       startDate: startDate ?? new Date().toISOString().slice(0, 10),
       days: 7,
       rooms: [],
@@ -75,7 +79,7 @@ export default async function RoomCalendarPage({
       </PageHeader>
       <Banner error={error} ok={ok} />
 
-      <TapeChartView
+      <RoomCalendarView
         initialStartDate={data.startDate}
         initialDays={data.days ?? (days ? parseInt(days, 10) : 7)}
         rooms={data.rooms ?? []}

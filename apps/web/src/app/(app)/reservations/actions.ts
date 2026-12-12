@@ -262,7 +262,7 @@ export async function createReservation(fd: FormData) {
 
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/keycards');
@@ -342,7 +342,7 @@ export async function changeReservation(fd: FormData) {
 
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/keycards');
@@ -383,7 +383,7 @@ export async function shiftReservationRoomAction(fd: FormData) {
 
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   revalidatePath('/billing');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
@@ -408,7 +408,7 @@ export async function markReservationNoShowAction(fd: FormData) {
 
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   revalidatePath('/billing');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
@@ -505,7 +505,7 @@ export interface ReservationStayDetail {
 function revalidateStayViews() {
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/tape-chart');
+  revalidatePath('/room-calendar');
   revalidatePath('/billing');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
