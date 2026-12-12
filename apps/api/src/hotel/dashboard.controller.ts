@@ -39,24 +39,29 @@ export class DashboardController {
            rt.name AS "roomType",
            p.full_name AS "guestName",
            p.phone,
-           r.check_in AS "checkIn",
-           r.check_out AS "checkOut",
+           r.check_in::text AS "checkIn",
+           r.check_out::text AS "checkOut",
            g.vip,
            g.nationality,
-           COALESCE((
-             SELECT SUM(fi.amount) - COALESCE(SUM(fp.amount), 0)
+           GREATEST(0, COALESCE((
+             SELECT COALESCE(rf.total, 0) - COALESCE((
+               SELECT SUM(fp.amount)
+               FROM folio_payments fp
+               WHERE fp.folio_id = rf.id AND fp.status = 'captured'
+             ), 0)
              FROM reservation_folios rf
-             LEFT JOIN folio_items fi ON fi.folio_id = rf.id
-             LEFT JOIN folio_payments fp ON fp.folio_id = rf.id
              WHERE rf.reservation_id = r.id
-           ), 0)::numeric AS "balance"
+             LIMIT 1
+           ), r.total_amount, 0))::float8 AS "balance"
          FROM reservations r
          JOIN rooms rm ON rm.id = r.room_id
          JOIN room_types rt ON rt.id = rm.room_type_id
          JOIN guests g ON g.id = r.guest_id
          JOIN parties p ON p.id = g.party_id
-         WHERE r.status = 'checked_in'
+         WHERE r.tenant_id = $1 AND r.property_id = $2
+           AND r.status = 'checked_in'
          ORDER BY rm.number ASC`,
+        [user.tenantId, user.propertyId],
       );
 
       // 3. Expected Arrivals for Today
@@ -67,16 +72,18 @@ export class DashboardController {
            rt.name AS "roomType",
            p.full_name AS "guestName",
            p.phone,
-           r.check_in AS "checkIn",
-           r.check_out AS "checkOut",
+           r.check_in::text AS "checkIn",
+           r.check_out::text AS "checkOut",
            g.vip
          FROM reservations r
          JOIN rooms rm ON rm.id = r.room_id
          JOIN room_types rt ON rt.id = rm.room_type_id
          JOIN guests g ON g.id = r.guest_id
          JOIN parties p ON p.id = g.party_id
-         WHERE r.status = 'reserved' AND r.check_in = tenant_today()
+         WHERE r.tenant_id = $1 AND r.property_id = $2
+           AND r.status = 'reserved' AND r.check_in = tenant_today()
          ORDER BY rm.number ASC, p.full_name ASC`,
+        [user.tenantId, user.propertyId],
       );
 
       // 4. Expected Departures for Today
@@ -86,21 +93,26 @@ export class DashboardController {
            rm.number AS "roomNumber",
            p.full_name AS "guestName",
            p.phone,
-           r.check_in AS "checkIn",
-           r.check_out AS "checkOut",
-           COALESCE((
-             SELECT SUM(fi.amount) - COALESCE(SUM(fp.amount), 0)
+           r.check_in::text AS "checkIn",
+           r.check_out::text AS "checkOut",
+           GREATEST(0, COALESCE((
+             SELECT COALESCE(rf.total, 0) - COALESCE((
+               SELECT SUM(fp.amount)
+               FROM folio_payments fp
+               WHERE fp.folio_id = rf.id AND fp.status = 'captured'
+             ), 0)
              FROM reservation_folios rf
-             LEFT JOIN folio_items fi ON fi.folio_id = rf.id
-             LEFT JOIN folio_payments fp ON fp.folio_id = rf.id
              WHERE rf.reservation_id = r.id
-           ), 0)::numeric AS "balance"
+             LIMIT 1
+           ), r.total_amount, 0))::float8 AS "balance"
          FROM reservations r
          JOIN rooms rm ON rm.id = r.room_id
          JOIN guests g ON g.id = r.guest_id
          JOIN parties p ON p.id = g.party_id
-         WHERE r.status = 'checked_in' AND r.check_out = tenant_today()
+         WHERE r.tenant_id = $1 AND r.property_id = $2
+           AND r.status = 'checked_in' AND r.check_out = tenant_today()
          ORDER BY rm.number ASC`,
+        [user.tenantId, user.propertyId],
       );
 
       // 5. Vacant Clean Ready Rooms (for emergency walk-in assignment during offline hours)
@@ -109,11 +121,13 @@ export class DashboardController {
            rm.number AS "roomNumber",
            rm.floor,
            rt.name AS "roomType",
-           rm.base_rate AS "rate"
+           COALESCE(rm.base_rate, rt.base_rate, 0)::float8 AS "rate"
          FROM rooms rm
          JOIN room_types rt ON rt.id = rm.room_type_id
-         WHERE rm.status = 'available'
+         WHERE rm.tenant_id = $1 AND rm.property_id = $2
+           AND rm.status = 'available'
          ORDER BY rm.number ASC`,
+        [user.tenantId, user.propertyId],
       );
 
       return {

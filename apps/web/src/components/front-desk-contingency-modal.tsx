@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { btnCls, btnGhostCls } from '@/components/ui';
+import { PrintModalPortal } from '@/components/print-modal-portal';
 
 interface ContingencyData {
   hotelName: string;
@@ -61,10 +62,13 @@ export function FrontDeskContingencyModal({
     if (!isOpen) return;
     setLoading(true);
     setError(null);
-    fetch('/api/hotel/contingency-sheet')
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to load contingency register');
-        return res.json();
+    fetch('/api/hotel/contingency-sheet', { cache: 'no-store' })
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(body?.message || 'Failed to load contingency register');
+        }
+        return body;
       })
       .then((d) => setData(d))
       .catch((err) => setError(err.message))
@@ -74,8 +78,14 @@ export function FrontDeskContingencyModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm animate-in fade-in duration-150 print:bg-white print:p-0">
-      <div className="relative w-full max-w-5xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:p-8 print:border-none print:shadow-none print:p-0">
+    <PrintModalPortal format="a4" onClose={onClose} overlayClassName="bg-slate-950/70 p-4 backdrop-blur-sm">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="contingency-dialog-title"
+        className="pms-print-dialog-shell relative my-auto w-full max-w-5xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:p-8 flex flex-col max-h-[92vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Controls - Hidden during print */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-white/10 print:hidden">
           <div className="flex items-center gap-3">
@@ -83,7 +93,7 @@ export function FrontDeskContingencyModal({
               📋
             </span>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 id="contingency-dialog-title" className="text-base font-bold text-slate-900 dark:text-white">
                 Front Desk Emergency Contingency Register
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -121,7 +131,8 @@ export function FrontDeskContingencyModal({
             {error}
           </div>
         ) : data ? (
-          <div className="pt-4 font-sans text-slate-900 dark:text-white print:pt-0">
+          <div className="pms-print-viewport flex-1 overflow-y-auto pt-4 pr-1">
+            <div className="pms-print-sheet-a4 font-sans text-slate-900 dark:text-white print:pt-0 print:text-slate-900">
             {/* Header */}
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-3 dark:border-white">
               <div>
@@ -282,6 +293,7 @@ export function FrontDeskContingencyModal({
               <p>Confidential Guest Information · Protected under Digital Personal Data Protection (DPDP) Act, 2023.</p>
               <p>Do not discard in common waste bins. Shred after operations are restored.</p>
             </div>
+            </div>
           </div>
         ) : null}
 
@@ -292,6 +304,6 @@ export function FrontDeskContingencyModal({
           </button>
         </div>
       </div>
-    </div>
+    </PrintModalPortal>
   );
 }
