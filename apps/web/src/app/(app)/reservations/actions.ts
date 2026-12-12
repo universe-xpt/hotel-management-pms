@@ -342,11 +342,14 @@ export async function changeReservation(fd: FormData) {
 
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/room-calendar');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/keycards');
   revalidatePath('/housekeeping');
+  revalidatePath('/billing');
+  revalidatePath('/guests');
+  revalidatePath('/income');
+  revalidatePath('/marketing');
 
   const done: Record<string, string> = {
     'check-in': 'Guest checked in',
@@ -505,13 +508,16 @@ export interface ReservationStayDetail {
 function revalidateStayViews() {
   revalidatePath('/reservations');
   revalidatePath('/room-calendar');
-  revalidatePath('/room-calendar');
   revalidatePath('/billing');
   revalidatePath('/dashboard');
   revalidatePath('/rooms');
   revalidatePath('/keycards');
   revalidatePath('/housekeeping');
   revalidatePath('/guests');
+  revalidatePath('/income');
+  revalidatePath('/marketing');
+  revalidatePath('/corporate');
+  revalidatePath('/expenses');
 }
 
 export async function fetchReservationStayDetailsAction(id: string): Promise<
@@ -583,10 +589,12 @@ export async function updateStayGuestProfileAction(
 export async function transitionReservationStatusAction(
   id: string,
   action: 'check-in' | 'check-out' | 'cancel',
+  forceCheckout = false,
 ): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
   try {
     const data = await api<{ id: string; status: string }>(`/hotel/reservations/${id}/${action}`, {
       method: 'POST',
+      body: JSON.stringify(action === 'check-out' ? { forceCheckout } : {}),
     });
     revalidateStayViews();
     return { ok: true, status: data.status };

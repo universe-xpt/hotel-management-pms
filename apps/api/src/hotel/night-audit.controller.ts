@@ -14,6 +14,7 @@ import { RequirePermission } from '../common/permission-guard';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 import { calculateGstTax } from './tax-calculator';
+import { postGlJournal, recomputeFolioAndGroupStatus } from './folio-sync';
 
 @Controller('hotel/night-audit')
 @RequireFeature(FEATURES.HOTEL_NIGHT_AUDIT)
@@ -351,6 +352,7 @@ export class NightAuditController {
       let roomsOccupied = 0;
       let occupancyRate = 0;
       let roomRevenuePosted = 0;
+      let fnbRevenuePosted = 0;
       let taxPosted = 0;
       let adr = 0;
       let revpar = 0;
@@ -384,50 +386,65 @@ export class NightAuditController {
         const rate = res.unitRate > 0 ? res.unitRate : 1000;
         const tax = calculateGstTax('ACCOMMODATION', rate, 1, false);
 
-        // Precise idempotent insertion keyed on (folio_id, reservation_id, room_id, business_date, charge_type)
-        // Multi-room folios have distinct room_ids and post without collision.
-        // Status 'posted' ensures only active charges are unique, allowing explicit reversals.
-        const insertedItem = (
+        // Guard against double-charging reservations that already carry full upfront stay tariff items
+        const hasUpfrontStayCharge = (
           await c.query(
-            `INSERT INTO folio_items (
-               tenant_id, property_id, folio_id, reservation_id, room_id, business_date, charge_type, status,
-               description, quantity, unit_price, tax_rate, line_total,
-               tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount
-             )
-             VALUES ($1, $2, $3, $4, $5, $6::date, 'ROOM_NIGHTLY', 'posted', $7, 1, $8, $9, $10, 'ACCOMMODATION', '996311', $11, $12, $13)
-             ON CONFLICT (folio_id, reservation_id, room_id, business_date, charge_type)
-             WHERE charge_type = 'ROOM_NIGHTLY' AND status = 'posted'
-             DO NOTHING
-             RETURNING id`,
-            [
-              user.tenantId,
-              user.propertyId,
-              targetFolioId,
-              res.id,
-              res.roomId,
-              businessDate,
-              `Daily room charge (${businessDate})`,
-              rate,
-              tax.cgstRate + tax.sgstRate,
-              tax.lineTotal,
-              tax.cgstAmount,
-              tax.sgstAmount,
-              tax.igstAmount,
-            ],
+            `SELECT 1 FROM folio_items
+             WHERE folio_id = $1 AND reservation_id = $2
+               AND coalesce(status, 'posted') = 'posted'
+               AND (charge_type = 'ROOM_CHARGE'
+                    OR description IN ('Room charge', 'Hourly room charge')
+                    OR description LIKE 'Direct Website Room Charge%'
+                    OR description LIKE '%(OTA:%')
+             LIMIT 1`,
+            [targetFolioId, res.id],
           )
-        ).rows[0];
+        ).rowCount;
 
-        // Idempotency guard: Only update folio total and revenue counters if the charge was freshly posted
-        if (insertedItem) {
-          await c.query(
-            `UPDATE reservation_folios
-             SET subtotal = subtotal + $2, tax_total = tax_total + $3, total = total + $4, updated_at = now()
-             WHERE id = $1`,
-            [targetFolioId, rate, tax.taxTotal, tax.lineTotal],
-          );
-
+        if ((hasUpfrontStayCharge ?? 0) > 0) {
           roomRevenuePosted += rate;
           taxPosted += tax.taxTotal;
+        } else {
+          // Precise idempotent insertion keyed on (folio_id, reservation_id, room_id, business_date, charge_type)
+          // Multi-room folios have distinct room_ids and post without collision.
+          // Status 'posted' ensures only active charges are unique, allowing explicit reversals.
+          const insertedItem = (
+            await c.query(
+              `INSERT INTO folio_items (
+                 tenant_id, property_id, folio_id, reservation_id, room_id, business_date, charge_type, status,
+                 description, quantity, unit_price, tax_rate, line_total,
+                 tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount
+               )
+               VALUES ($1, $2, $3, $4, $5, $6::date, 'ROOM_NIGHTLY', 'posted', $7, 1, $8, $9, $10, 'ACCOMMODATION', '996311', $11, $12, $13)
+               ON CONFLICT (folio_id, reservation_id, room_id, business_date, charge_type)
+               WHERE charge_type = 'ROOM_NIGHTLY' AND status = 'posted'
+               DO NOTHING
+               RETURNING id`,
+              [
+                user.tenantId,
+                user.propertyId,
+                targetFolioId,
+                res.id,
+                res.roomId,
+                businessDate,
+                `Daily room charge (${businessDate})`,
+                rate,
+                tax.cgstRate + tax.sgstRate,
+                tax.lineTotal,
+                tax.cgstAmount,
+                tax.sgstAmount,
+                tax.igstAmount,
+              ],
+            )
+          ).rows[0];
+
+          // Idempotency guard: Only update folio total and revenue counters if the charge was freshly posted
+          if (insertedItem) {
+            await recomputeFolioAndGroupStatus(c, targetFolioId);
+
+            roomRevenuePosted += rate;
+            taxPosted += tax.taxTotal;
+          }
         }
       }
 
@@ -477,11 +494,13 @@ export class NightAuditController {
         ).rowCount;
 
         if (!activeStays) {
-          await c.query(
-            `UPDATE rooms SET status = 'available' WHERE id = $1`,
+          const updatedRoom = await c.query(
+            `UPDATE rooms SET status = 'available' WHERE id = $1 AND status <> 'maintenance' RETURNING id`,
             [noShow.roomId],
           );
-          releasedRooms.push(noShow.roomNumber);
+          if ((updatedRoom.rowCount ?? 0) > 0) {
+            releasedRooms.push(noShow.roomNumber);
+          }
         }
 
         await this.audit.log(c, {
@@ -579,7 +598,23 @@ export class NightAuditController {
         });
       }
 
-      // 2. Compute summary KPIs
+      // 2. Compute summary KPIs including direct Restaurant F&B revenue settled on businessDate
+      const fnbSummary = (
+        await c.query(
+          `SELECT coalesce(sum(k.subtotal), 0)::float8 AS "fnbRevenue",
+                  coalesce(sum(k.tax_amount), 0)::float8 AS "fnbTax"
+           FROM kot_orders k
+           WHERE k.tenant_id = $1 AND k.property_id = $2
+             AND k.status = 'settled'
+             AND k.payment_status IN ('paid_direct', 'charged_to_room')
+             AND coalesce(k.settled_at, k.updated_at, k.created_at)::date = $3::date`,
+          [user.tenantId, user.propertyId, businessDate],
+        )
+      ).rows[0];
+      fnbRevenuePosted = Math.round(Number(fnbSummary?.fnbRevenue ?? 0) * 100) / 100;
+      const fnbTaxPosted = Math.round(Number(fnbSummary?.fnbTax ?? 0) * 100) / 100;
+      taxPosted = Math.round((taxPosted + fnbTaxPosted) * 100) / 100;
+
       totalRooms = Number((await c.query(`SELECT count(*)::int AS n FROM rooms WHERE tenant_id = $1 AND property_id = $2`, [user.tenantId, user.propertyId])).rows[0]?.n ?? 0);
       roomsOccupied = checkedInReservations.length;
       occupancyRate = totalRooms > 0 ? Math.round((roomsOccupied / totalRooms) * 10000) / 100 : 0;
@@ -594,14 +629,19 @@ export class NightAuditController {
              total_room_revenue, total_fnb_revenue, total_tax_collected, adr, revpar, executed_by,
              departure_override, departure_override_reason
            )
-           VALUES ($1, $2, $3::date, $4, $5, $6, $7, 0, $8, $9, $10, $11, $12, $13)
+           VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            ON CONFLICT (tenant_id, property_id, business_date) DO UPDATE
-           SET rooms_occupied = excluded.rooms_occupied, total_room_revenue = excluded.total_room_revenue,
-               adr = excluded.adr, revpar = excluded.revpar,
+           SET rooms_occupied = excluded.rooms_occupied,
+               total_room_revenue = excluded.total_room_revenue,
+               total_fnb_revenue = excluded.total_fnb_revenue,
+               total_tax_collected = excluded.total_tax_collected,
+               adr = excluded.adr,
+               revpar = excluded.revpar,
                departure_override = excluded.departure_override,
                departure_override_reason = excluded.departure_override_reason
            RETURNING id, business_date::text AS "businessDate", rooms_occupied AS "roomsOccupied",
-                     total_room_revenue::float8 AS "totalRoomRevenue", adr::float8, revpar::float8`,
+                     total_room_revenue::float8 AS "totalRoomRevenue", total_fnb_revenue::float8 AS "totalFnbRevenue",
+                     adr::float8, revpar::float8`,
           [
             user.tenantId,
             user.propertyId,
@@ -610,6 +650,7 @@ export class NightAuditController {
             roomsOccupied,
             occupancyRate,
             roomRevenuePosted,
+            fnbRevenuePosted,
             taxPosted,
             adr,
             revpar,
@@ -619,6 +660,34 @@ export class NightAuditController {
           ],
         )
       ).rows[0];
+
+      // Auto-post Night Audit summary GL journal entry if Chart of Accounts exists for property
+      const totalDayNetRevenue = Math.round((roomRevenuePosted + fnbRevenuePosted) * 100) / 100;
+      if (totalDayNetRevenue > 0) {
+        const cgstPart = Math.round((taxPosted / 2) * 100) / 100;
+        const sgstPart = Math.round((taxPosted - cgstPart) * 100) / 100;
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'NA',
+          voucherDate: businessDate,
+          sourceModule: 'NIGHT_AUDIT',
+          sourceReferenceId: businessDate,
+          narration: `Night Audit Day-End Revenue Closing (${businessDate})`,
+          userId: user.id,
+          lines: [
+            {
+              accountCode: '1030',
+              debit: Math.round((totalDayNetRevenue + taxPosted) * 100) / 100,
+              narration: 'Guest & F&B Receivables Recognized at Night Audit',
+            },
+            { accountCode: '4010', credit: roomRevenuePosted, narration: 'Daily Room Accommodation Revenue' },
+            { accountCode: '4020', credit: fnbRevenuePosted, narration: 'Restaurant & Room Service F&B Revenue' },
+            { accountCode: '2010', credit: cgstPart, narration: 'Output CGST Recognized' },
+            { accountCode: '2020', credit: sgstPart, narration: 'Output SGST Recognized' },
+          ],
+        });
+      }
 
         // 4. Roll current business date to next day strictly upon successful close
         nextDate = (
@@ -663,6 +732,7 @@ export class NightAuditController {
           roomsOccupied,
           occupancyRate,
           roomRevenue: roomRevenuePosted,
+          fnbRevenue: fnbRevenuePosted,
           taxCollected: taxPosted,
           adr,
           revpar,
@@ -679,12 +749,16 @@ export class NightAuditController {
         await c.query(
           `SELECT nal.id, nal.business_date::text AS "businessDate", nal.rooms_total AS "roomsTotal",
                   nal.rooms_occupied AS "roomsOccupied", nal.occupancy_rate::float8 AS "occupancyRate",
-                  nal.total_room_revenue::float8 AS "totalRoomRevenue", nal.total_tax_collected::float8 AS "totalTaxCollected",
+                  nal.total_room_revenue::float8 AS "totalRoomRevenue",
+                  coalesce(nal.total_fnb_revenue, 0)::float8 AS "totalFnbRevenue",
+                  nal.total_tax_collected::float8 AS "totalTaxCollected",
                   nal.adr::float8, nal.revpar::float8, nal.created_at AS "completedAt",
                   u.full_name AS "auditorName"
            FROM night_audit_logs nal
            LEFT JOIN users u ON u.id = nal.executed_by
+           WHERE nal.tenant_id = $1 AND nal.property_id = $2
            ORDER BY nal.business_date DESC LIMIT 30`,
+          [user.tenantId, user.propertyId],
         )
       ).rows;
     });

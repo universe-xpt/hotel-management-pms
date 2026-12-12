@@ -74,6 +74,7 @@ export async function createBanquetBookingAction(input: {
   hallRental?: number;
   decorAvCharges?: number;
   advancePaid?: number;
+  advancePaymentMode?: string;
   status?: string;
   specialInstructions?: string;
 }) {
@@ -83,6 +84,9 @@ export async function createBanquetBookingAction(input: {
       body: JSON.stringify(input),
     });
     revalidatePath('/banquets');
+    revalidatePath('/income');
+    revalidatePath('/expenses');
+    revalidatePath('/dashboard');
     return { ok: true, booking: res.booking, message: res.message };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -92,8 +96,21 @@ export async function createBanquetBookingAction(input: {
 export async function updateBanquetBookingAction(
   id: string,
   input: {
+    venueId?: string;
+    eventName?: string;
+    clientName?: string;
+    clientPhone?: string;
+    clientEmail?: string | null;
+    eventDate?: string;
+    slot?: 'MORNING' | 'EVENING' | 'FULL_DAY';
+    paxCount?: number;
+    menuPackage?: string;
+    ratePerPax?: number;
+    hallRental?: number;
+    decorAvCharges?: number;
     status?: string;
     advancePaid?: number;
+    advancePaymentMode?: string;
     specialInstructions?: string;
   },
 ) {
@@ -103,6 +120,9 @@ export async function updateBanquetBookingAction(
       body: JSON.stringify(input),
     });
     revalidatePath('/banquets');
+    revalidatePath('/income');
+    revalidatePath('/expenses');
+    revalidatePath('/dashboard');
     return { ok: true, booking: res.booking };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };

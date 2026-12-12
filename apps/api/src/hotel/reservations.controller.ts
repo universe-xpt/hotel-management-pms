@@ -21,6 +21,7 @@ import { encryptSensitiveField } from '../common/field-encryption';
 import { RequireFeature } from '../entitlements/require-feature';
 import { persistGuestIdentityDocument } from './guest-document-validation';
 import { calculateGstTax } from './tax-calculator';
+import { recomputeFolioAndGroupStatus } from './folio-sync';
 
 /** Allowed status changes. Anything else is rejected, so records can't jump around. */
 const TRANSITIONS: Record<ReservationStatus, ReservationStatus[]> = {
@@ -65,20 +66,7 @@ export class ReservationsController {
   }
 
   private async recomputeFolioTotals(c: any, folioId: string) {
-    const totals = (
-      await c.query(
-        `select greatest(0, coalesce(sum(quantity * unit_price), 0))::numeric(12,2) as subtotal,
-                greatest(0, coalesce(sum(cgst_amount + sgst_amount + igst_amount), 0))::numeric(12,2) as tax_total,
-                greatest(0, coalesce(sum(line_total), 0))::numeric(12,2) as total
-         from folio_items
-         where folio_id = $1 and coalesce(status, 'posted') <> 'void'`,
-        [folioId],
-      )
-    ).rows[0];
-    await c.query(
-      `update reservation_folios set subtotal = $2, tax_total = $3, total = $4, updated_at = now() where id = $1`,
-      [folioId, totals.subtotal, totals.tax_total, totals.total],
-    );
+    await recomputeFolioAndGroupStatus(c, folioId);
   }
 
   @Get(':id')
@@ -1052,6 +1040,7 @@ export class ReservationsController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('action') action: string,
+    @Body() body?: { forceCheckout?: boolean },
   ) {
     const target = ({ 'check-in': 'checked_in', 'check-out': 'checked_out', cancel: 'cancelled' } as Record<string, ReservationStatus>)[action];
     if (!target) throw new NotFoundException();
@@ -1059,7 +1048,9 @@ export class ReservationsController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const cur = (
         await c.query(
-          `select r.status, r.room_id, ro.status as "roomStatus", ro.number as "roomNumber"
+          `select r.status, r.room_id, r.guest_id as "guestId",
+                  greatest(1, (r.check_out - r.check_in))::int as nights,
+                  ro.status as "roomStatus", ro.number as "roomNumber"
            from reservations r
            join rooms ro on ro.id = r.room_id
            where r.id = $1 and r.property_id = $2 for update of r`,
@@ -1076,12 +1067,66 @@ export class ReservationsController {
           message: `Room ${cur.roomNumber} is marked under maintenance. Shift the guest to a ready room before check-in.`,
         });
       }
+
+      let folioTotalForLoyalty = 0;
+      if (target === 'checked_out') {
+        const folioBalanceRow = (
+          await c.query(
+            `SELECT f.id, coalesce(f.total, 0)::float8 AS total,
+                    greatest(0, coalesce(f.total, 0) - coalesce((
+                      SELECT sum(fp.amount) FROM folio_payments fp
+                      WHERE fp.folio_id = f.id AND fp.status = 'captured'
+                    ), 0))::float8 AS "balanceDue"
+             FROM reservation_folios f
+             WHERE f.reservation_id = $1 AND f.property_id = $2 AND f.status <> 'void'
+             LIMIT 1`,
+            [id, user.propertyId],
+          )
+        ).rows[0];
+
+        folioTotalForLoyalty = Number(folioBalanceRow?.total ?? 0);
+        const balanceDue = Number(folioBalanceRow?.balanceDue ?? 0);
+
+        const openKotsRow = (
+          await c.query(
+            `SELECT count(*)::int AS count
+             FROM kot_orders
+             WHERE reservation_id = $1 AND property_id = $2
+               AND status NOT IN ('settled', 'cancelled')
+               AND payment_status = 'unpaid'`,
+            [id, user.propertyId],
+          )
+        ).rows[0];
+        const openKotsCount = Number(openKotsRow?.count ?? 0);
+
+        if (!body?.forceCheckout && (balanceDue > 0.01 || openKotsCount > 0)) {
+          const parts: string[] = [];
+          if (balanceDue > 0.01) parts.push(`unsettled folio balance of ₹${balanceDue.toFixed(2)}`);
+          if (openKotsCount > 0) parts.push(`${openKotsCount} open unpaid Restaurant/Room-Service KOT(s)`);
+          throw new BadRequestException({
+            code: 'CHECKOUT_SETTLEMENT_REQUIRED',
+            balanceDue,
+            openKotsCount,
+            message: `Cannot complete check-out: guest has ${parts.join(' and ')}. Settle in Billing/Restaurant first or confirm Express Check-Out override.`,
+          });
+        }
+      }
+
       await c.query(`update reservations set status = $2, updated_at = now() where id = $1`, [id, target]);
       const roomStatus = ROOM_STATUS_AFTER[target];
       if (roomStatus) {
         if (target === 'checked_out') {
-          await c.query(`update rooms set status = 'cleaning' where id = $1 and not exists (select 1 from reservations where room_id = $1 and status = 'checked_in')`, [cur.room_id]);
-        } else { await c.query(`update rooms set status = $2 where id = $1`, [cur.room_id, roomStatus]); }
+          await c.query(`update rooms set status = 'cleaning' where id = $1 and status <> 'maintenance' and not exists (select 1 from reservations where room_id = $1 and status = 'checked_in')`, [cur.room_id]);
+        } else {
+          await c.query(`update rooms set status = $2 where id = $1`, [cur.room_id, roomStatus]);
+        }
+      } else if (target === 'cancelled') {
+        await c.query(
+          `update rooms set status = 'available'
+           where id = $1 and status <> 'maintenance'
+             and not exists (select 1 from reservations where room_id = $1 and id <> $2 and status = 'checked_in')`,
+          [cur.room_id, id],
+        );
       }
 
       // Real-World Keycard Automation: Sync physical RFID room keys with check-in and check-out
@@ -1117,7 +1162,7 @@ export class ReservationsController {
            where k.room_id = $3 and k.property_id = $4`,
           [id, guestName, cur.room_id, user.propertyId]
         );
-      } else if (target === 'checked_out' || target === 'cancelled') {
+      } else if (target === 'checked_out') {
         await c.query(
           `update room_keys
            set status = 'in_slot',
@@ -1130,16 +1175,69 @@ export class ReservationsController {
           [id, cur.room_id]
         );
 
-        // FINAL PURGE: Automatically and permanently delete all key custody history for this completed stay
         await c.query(
           `delete from room_key_logs
            where reservation_id = $1
               or key_id in (select id from room_keys where room_id = $2)`,
           [id, cur.room_id]
         );
+
+        // Auto-earn loyalty points & sync stay history / tier for primary guest on completed checkout
+        const earnedPoints = Math.max(50, Math.round(folioTotalForLoyalty / 100));
+        const loyaltyRes = await c.query(
+          `INSERT INTO guest_loyalty_profiles (
+             tenant_id, property_id, guest_id, tier, total_nights, total_spend, points_balance, last_stay_date, updated_at
+           )
+           VALUES ($1, $2, $3, 'silver', $4, $5, 100 + $6, current_date, now())
+           ON CONFLICT (tenant_id, guest_id)
+           DO UPDATE SET
+             total_nights = guest_loyalty_profiles.total_nights + $4,
+             total_spend = guest_loyalty_profiles.total_spend + $5,
+             points_balance = guest_loyalty_profiles.points_balance + $6,
+             last_stay_date = current_date,
+             updated_at = now()
+           RETURNING id, points_balance::int AS "pointsBalance", total_spend::float8 AS "totalSpend", tier`,
+          [user.tenantId, user.propertyId, cur.guestId, cur.nights, folioTotalForLoyalty, earnedPoints],
+        );
+
+        const lp = loyaltyRes.rows[0];
+        if (lp) {
+          const nextTier =
+            lp.pointsBalance >= 4000 || lp.totalSpend >= 200000
+              ? 'kohinoor'
+              : lp.pointsBalance >= 1500 || lp.totalSpend >= 75000
+              ? 'platinum'
+              : lp.pointsBalance >= 500 || lp.totalSpend >= 25000
+              ? 'gold'
+              : lp.tier;
+
+          if (nextTier !== lp.tier) {
+            await c.query(`UPDATE guest_loyalty_profiles SET tier = $2, updated_at = now() WHERE id = $1`, [lp.id, nextTier]);
+          }
+          if (nextTier === 'platinum' || nextTier === 'kohinoor') {
+            await c.query(`UPDATE guests SET vip = true WHERE id = $1`, [cur.guestId]);
+          }
+        }
+      } else if (target === 'cancelled') {
+        // Only release keys & delete custody logs tied to THIS cancelled reservation
+        await c.query(
+          `update room_keys
+           set status = 'in_slot',
+               issued_to_reservation_id = null,
+               issued_to_guest_name = null,
+               returned_at = now(),
+               updated_at = now()
+           where issued_to_reservation_id = $1`,
+          [id],
+        );
+
+        await c.query(
+          `delete from room_key_logs where reservation_id = $1`,
+          [id],
+        );
       }
 
-      await this.audit.log(c, { tenantId: user.tenantId, userId: user.id, action: `reservation.${target}`, entity: 'reservation', entityId: id });
+      await this.audit.log(c, { tenantId: user.tenantId, userId: user.id, action: `reservation.${target}`, entity: 'reservation', entityId: id, meta: target === 'checked_out' ? { forceCheckout: Boolean(body?.forceCheckout) } : undefined });
       return { id, status: target };
     });
   }

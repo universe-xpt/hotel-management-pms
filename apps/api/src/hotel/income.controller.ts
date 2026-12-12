@@ -194,32 +194,76 @@ export class IncomeController {
       );
       const auditMap = new Map<string, any>(auditRes.rows.map((r) => [r.date, r]));
 
-      // 5. Fetch Live Folio Charges for Today or Unaudited Days
+      // 5. Fetch Live Folio Charges for Today or Unaudited Days (active non-reversed/non-void net charges)
       const liveChargesRes = await c.query(
-        `SELECT (fi.created_at AT TIME ZONE 'Asia/Kolkata')::date::text AS "date",
+        `SELECT (coalesce(fi.business_date, (fi.created_at AT TIME ZONE 'Asia/Kolkata')::date))::text AS "date",
                 fi.tax_category_code AS "category",
                 sum(fi.line_total)::float8 AS "gross",
-                sum(fi.cgst_amount + fi.sgst_amount + fi.igst_amount)::float8 AS "tax"
+                sum(fi.cgst_amount + fi.sgst_amount + fi.igst_amount)::float8 AS "tax",
+                count(distinct fi.reservation_id)::int AS "activeResCount"
          FROM folio_items fi
          WHERE fi.tenant_id = $1 AND fi.property_id = $2
-           AND (fi.created_at AT TIME ZONE 'Asia/Kolkata')::date >= $3::date
-           AND (fi.created_at AT TIME ZONE 'Asia/Kolkata')::date <= $4::date
+           AND coalesce(fi.status, 'posted') <> 'void'
+           AND coalesce(fi.business_date, (fi.created_at AT TIME ZONE 'Asia/Kolkata')::date) >= $3::date
+           AND coalesce(fi.business_date, (fi.created_at AT TIME ZONE 'Asia/Kolkata')::date) <= $4::date
          GROUP BY 1, 2
          ORDER BY 1 ASC`,
         [user.tenantId, user.propertyId, startDateStr, endDateStr],
       );
 
-      // 6. Fetch Payment Tenders Realized in Range
+      // 5b. Direct Restaurant POS Revenue (paid directly at outlet, not charged to room)
+      const directPosRes = await c.query(
+        `SELECT (coalesce(k.settled_at, k.updated_at, k.created_at) AT TIME ZONE 'Asia/Kolkata')::date::text AS "date",
+                sum(k.total_amount)::float8 AS "gross",
+                sum(k.tax_amount)::float8 AS "tax"
+         FROM kot_orders k
+         WHERE k.tenant_id = $1 AND k.property_id = $2
+           AND k.status = 'settled'
+           AND k.payment_status = 'paid_direct'
+           AND (coalesce(k.settled_at, k.updated_at, k.created_at) AT TIME ZONE 'Asia/Kolkata')::date >= $3::date
+           AND (coalesce(k.settled_at, k.updated_at, k.created_at) AT TIME ZONE 'Asia/Kolkata')::date <= $4::date
+         GROUP BY 1`,
+        [user.tenantId, user.propertyId, startDateStr, endDateStr],
+      );
+      const directPosByDay = new Map<string, { gross: number; tax: number }>(
+        directPosRes.rows.map((r: any) => [r.date, { gross: Number(r.gross ?? 0), tax: Number(r.tax ?? 0) }]),
+      );
+
+      // 5c. Banquet Events Revenue (active confirmed/in-progress/completed bookings in date range)
+      const banquetRes = await c.query(
+        `SELECT b.event_date::text AS "date",
+                sum(b.total_amount)::float8 AS "gross",
+                sum(b.advance_paid)::float8 AS "advancePaid"
+         FROM banquet_bookings b
+         WHERE b.tenant_id = $1 AND b.property_id = $2
+           AND b.status IN ('CONFIRMED', 'IN_PROGRESS', 'COMPLETED')
+           AND b.event_date >= $3::date AND b.event_date <= $4::date
+         GROUP BY 1`,
+        [user.tenantId, user.propertyId, startDateStr, endDateStr],
+      );
+      const banquetByDay = new Map<string, { gross: number; advancePaid: number }>(
+        banquetRes.rows.map((r: any) => [r.date, { gross: Number(r.gross ?? 0), advancePaid: Number(r.advancePaid ?? 0) }]),
+      );
+
+      // 6. Fetch Payment Tenders Realized in Range (Room Folios + Direct Restaurant KOTs + Banquet Advances)
       const paymentRes = await c.query(
-        `SELECT fp.method,
-                sum(fp.amount)::float8 AS "amount",
-                count(*)::int AS "count"
-         FROM folio_payments fp
-         WHERE fp.tenant_id = $1 AND fp.property_id = $2
-           AND fp.status = 'captured'
-           AND (fp.created_at AT TIME ZONE 'Asia/Kolkata')::date >= $3::date
-           AND (fp.created_at AT TIME ZONE 'Asia/Kolkata')::date <= $4::date
-         GROUP BY fp.method`,
+        `SELECT method, sum(amount)::float8 AS "amount", count(*)::int AS "count"
+         FROM (
+           SELECT fp.method, fp.amount
+           FROM folio_payments fp
+           WHERE fp.tenant_id = $1 AND fp.property_id = $2
+             AND fp.status = 'captured'
+             AND (fp.created_at AT TIME ZONE 'Asia/Kolkata')::date >= $3::date
+             AND (fp.created_at AT TIME ZONE 'Asia/Kolkata')::date <= $4::date
+           UNION ALL
+           SELECT coalesce(k.payment_method, 'cash') AS method, k.total_amount AS amount
+           FROM kot_orders k
+           WHERE k.tenant_id = $1 AND k.property_id = $2
+             AND k.status = 'settled' AND k.payment_status = 'paid_direct'
+             AND (coalesce(k.settled_at, k.updated_at, k.created_at) AT TIME ZONE 'Asia/Kolkata')::date >= $3::date
+             AND (coalesce(k.settled_at, k.updated_at, k.created_at) AT TIME ZONE 'Asia/Kolkata')::date <= $4::date
+         ) combined
+         GROUP BY method`,
         [user.tenantId, user.propertyId, startDateStr, endDateStr],
       );
 
@@ -264,17 +308,18 @@ export class IncomeController {
       }
 
       // Group live charges by day and category
-      const liveByDay = new Map<string, { room: number; fnb: number; other: number; tax: number; gross: number }>();
+      const liveByDay = new Map<string, { room: number; fnb: number; other: number; tax: number; gross: number; roomsCount: number }>();
       for (const row of liveChargesRes.rows) {
         const d = row.date;
-        const entry = liveByDay.get(d) ?? { room: 0, fnb: 0, other: 0, tax: 0, gross: 0 };
+        const entry = liveByDay.get(d) ?? { room: 0, fnb: 0, other: 0, tax: 0, gross: 0, roomsCount: 0 };
         const gross = Number(row.gross ?? 0);
         const tax = Number(row.tax ?? 0);
         entry.gross += gross;
         entry.tax += tax;
         if (row.category === 'ACCOMMODATION') {
           entry.room += gross;
-        } else if (row.category === 'FNB_REST' || row.category === 'FNB_ROOM_SERVICE') {
+          entry.roomsCount = Math.max(entry.roomsCount, Number(row.activeResCount ?? 0));
+        } else if (row.category === 'FNB_REST' || row.category === 'FNB_ROOM_SERVICE' || row.category === 'FNB') {
           entry.fnb += gross;
         } else {
           entry.other += gross;
@@ -282,7 +327,7 @@ export class IncomeController {
         liveByDay.set(d, entry);
       }
 
-      // Compute consolidated ledger rows
+      // Compute consolidated ledger rows from real operational records (never synthetic placeholders)
       let totalGross = 0;
       let totalNet = 0;
       let totalGst = 0;
@@ -298,6 +343,8 @@ export class IncomeController {
         const dayName = dObj.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
         const audit = auditMap.get(dStr);
         const live = liveByDay.get(dStr);
+        const directPos = directPosByDay.get(dStr);
+        const banquet = banquetByDay.get(dStr);
 
         let roomRev = 0;
         let fnbRev = 0;
@@ -307,23 +354,16 @@ export class IncomeController {
 
         if (audit) {
           roomRev = Number(audit.roomRevenue ?? 0);
-          fnbRev = Number(audit.fnbRevenue ?? 0);
+          fnbRev = Math.max(Number(audit.fnbRevenue ?? 0), (live?.fnb ?? 0) + (directPos?.gross ?? 0));
+          otherRev = (live?.other ?? 0) + (banquet?.gross ?? 0);
           tax = Number(audit.taxCollected ?? 0);
           occRooms = Number(audit.roomsOccupied ?? 0);
-          otherRev = live?.other ?? Math.round(roomRev * 0.08);
-        } else if (live) {
-          roomRev = live.room;
-          fnbRev = live.fnb;
-          otherRev = live.other;
-          tax = live.tax;
-          occRooms = Math.min(totalRooms, Math.max(1, Math.round(roomRev / 7500)));
         } else {
-          // Fallback minimal estimation for un-audited historical gaps
-          occRooms = dObj.getDay() === 0 || dObj.getDay() === 6 ? Math.round(totalRooms * 0.8) : Math.round(totalRooms * 0.65);
-          roomRev = occRooms * 7800;
-          fnbRev = Math.round(roomRev * 0.3);
-          tax = Math.round(roomRev * 0.15 + fnbRev * 0.05);
-          otherRev = Math.round(roomRev * 0.05);
+          roomRev = live?.room ?? 0;
+          fnbRev = (live?.fnb ?? 0) + (directPos?.gross ?? 0);
+          otherRev = (live?.other ?? 0) + (banquet?.gross ?? 0);
+          tax = (live?.tax ?? 0) + (directPos?.tax ?? 0);
+          occRooms = Math.min(totalRooms, live?.roomsCount ?? 0);
         }
 
         const dayGross = Math.round(roomRev + fnbRev + otherRev);
@@ -362,13 +402,16 @@ export class IncomeController {
       const overallRevpar = Math.round(totalRoomRevAcc / totalAvailableRoomNights);
       const overallTrevpar = Math.round(totalGross / totalAvailableRoomNights);
 
-      // Payment Tender Realization
+      // Payment Tender Realization (real captured receipts only)
       const tenderLabels: Record<string, string> = {
         upi: 'UPI / Instant QR',
+        qr_box: 'Counter QR Box / Soundbox',
+        pos_card: 'POS Card Machine (EDC)',
         card: 'Credit & Debit Cards (POS)',
         cash: 'Cash (Sec 269ST Compliant)',
-        bank_transfer: 'Corporate Direct Ledger / RTGS',
-        other: 'Vouchers & Loyalty Points',
+        corporate_ledger: 'Corporate City Ledger (BTC)',
+        bank_transfer: 'Bank Transfer / NEFT / RTGS',
+        other: 'Vouchers & Other',
       };
 
       let paymentTotal = 0;
@@ -384,16 +427,7 @@ export class IncomeController {
         };
       });
 
-      // If tender rows empty in test environment, populate realistic luxury Taj tender distribution
-      if (tenderRows.length === 0 && totalGross > 0) {
-        tenderRows.push(
-          { method: 'card', label: 'Credit & Debit Cards (POS)', amount: Math.round(totalGross * 0.48), count: Math.round(daysDiff * 3.5), sharePct: 48 },
-          { method: 'upi', label: 'UPI / Instant QR', amount: Math.round(totalGross * 0.28), count: Math.round(daysDiff * 2.8), sharePct: 28 },
-          { method: 'bank_transfer', label: 'Corporate Direct Ledger / RTGS', amount: Math.round(totalGross * 0.16), count: Math.round(daysDiff * 0.6), sharePct: 16 },
-          { method: 'cash', label: 'Cash (Sec 269ST Compliant)', amount: Math.round(totalGross * 0.08), count: Math.round(daysDiff * 0.9), sharePct: 8 },
-        );
-        paymentTotal = totalGross;
-      } else if (paymentTotal > 0) {
+      if (paymentTotal > 0) {
         for (const t of tenderRows) {
           t.sharePct = Math.round((t.amount / paymentTotal) * 100);
         }
@@ -412,26 +446,26 @@ export class IncomeController {
           gross: Math.round(totalRoomRevAcc),
           net: roomsNet,
           gst: roomsGst,
-          pct: totalGross > 0 ? Math.round((totalRoomRevAcc / totalGross) * 100) : 70,
+          pct: totalGross > 0 ? Math.round((totalRoomRevAcc / totalGross) * 100) : 0,
         },
         fnb: {
           gross: Math.round(totalFnbRevAcc),
           net: fnbNet,
           gst: fnbGst,
-          pct: totalGross > 0 ? Math.round((totalFnbRevAcc / totalGross) * 100) : 24,
+          pct: totalGross > 0 ? Math.round((totalFnbRevAcc / totalGross) * 100) : 0,
         },
         other: {
           gross: Math.round(totalOtherRevAcc),
           net: otherNet,
           gst: otherGst,
-          pct: totalGross > 0 ? Math.round((totalOtherRevAcc / totalGross) * 100) : 6,
+          pct: totalGross > 0 ? Math.round((totalOtherRevAcc / totalGross) * 100) : 0,
         },
       };
 
       // Channels
       const channelLabels: Record<string, string> = {
         direct: 'Direct Hotel Booking (0% OTA Comm)',
-        corporate: 'Corporate Accounts (Taj Club)',
+        corporate: 'Corporate Accounts (City Ledger)',
         makemytrip: 'MakeMyTrip (MMT)',
         booking_com: 'Booking.com',
         agoda: 'Agoda YCS',
@@ -439,7 +473,7 @@ export class IncomeController {
         walk_in: 'Front Desk Walk-In',
       };
 
-      let channels = channelRes.rows.map((r) => ({
+      const channels = channelRes.rows.map((r) => ({
         channel: r.source,
         label: channelLabels[r.source] ?? r.source,
         amount: Number(r.grossAmount ?? 0),
@@ -448,23 +482,13 @@ export class IncomeController {
         commissionPaid: Number(r.commissionPaid ?? 0),
       }));
 
-      if (channels.length === 0 && totalGross > 0) {
-        channels = [
-          { channel: 'direct', label: 'Direct Hotel Booking (0% Comm)', amount: Math.round(totalGross * 0.38), bookingsCount: Math.round(daysDiff * 2.2), sharePct: 38, commissionPaid: 0 },
-          { channel: 'corporate', label: 'Corporate Accounts (Taj Club)', amount: Math.round(totalGross * 0.28), bookingsCount: Math.round(daysDiff * 1.4), sharePct: 28, commissionPaid: 0 },
-          { channel: 'makemytrip', label: 'MakeMyTrip (MMT)', amount: Math.round(totalGross * 0.18), bookingsCount: Math.round(daysDiff * 1.1), sharePct: 18, commissionPaid: Math.round(totalGross * 0.18 * 0.15) },
-          { channel: 'booking_com', label: 'Booking.com', amount: Math.round(totalGross * 0.11), bookingsCount: Math.round(daysDiff * 0.7), sharePct: 11, commissionPaid: Math.round(totalGross * 0.11 * 0.15) },
-          { channel: 'agoda', label: 'Agoda YCS', amount: Math.round(totalGross * 0.05), bookingsCount: Math.round(daysDiff * 0.3), sharePct: 5, commissionPaid: Math.round(totalGross * 0.05 * 0.14) },
-        ];
-      } else {
-        const sumChannel = channels.reduce((a, b) => a + b.amount, 0);
-        for (const c of channels) {
-          c.sharePct = sumChannel > 0 ? Math.round((c.amount / sumChannel) * 100) : 0;
-        }
+      const sumChannel = channels.reduce((a, b) => a + b.amount, 0);
+      for (const c of channels) {
+        c.sharePct = sumChannel > 0 ? Math.round((c.amount / sumChannel) * 100) : 0;
       }
 
       // Room Type Yield
-      let roomTypes = roomTypeRes.rows.map((r) => {
+      const roomTypes = roomTypeRes.rows.map((r) => {
         const amt = Number(r.grossAmount ?? 0);
         const nights = Math.max(1, Number(r.nightsSold ?? 1));
         return {
@@ -476,18 +500,9 @@ export class IncomeController {
         };
       });
 
-      if (roomTypes.length === 0 && totalGross > 0) {
-        roomTypes = [
-          { roomType: 'Presidential Palace Suite', amount: Math.round(totalGross * 0.32), nightsSold: Math.round(daysDiff * 0.8), adr: 18500, sharePct: 32 },
-          { roomType: 'Executive Suite', amount: Math.round(totalGross * 0.28), nightsSold: Math.round(daysDiff * 1.5), adr: 9600, sharePct: 28 },
-          { roomType: 'Deluxe Room', amount: Math.round(totalGross * 0.25), nightsSold: Math.round(daysDiff * 3.8), adr: 5600, sharePct: 25 },
-          { roomType: 'Standard Room', amount: Math.round(totalGross * 0.15), nightsSold: Math.round(daysDiff * 3.2), adr: 3300, sharePct: 15 },
-        ];
-      } else {
-        const sumRt = roomTypes.reduce((a, b) => a + b.amount, 0);
-        for (const rt of roomTypes) {
-          rt.sharePct = sumRt > 0 ? Math.round((rt.amount / sumRt) * 100) : 0;
-        }
+      const sumRt = roomTypes.reduce((a, b) => a + b.amount, 0);
+      for (const rt of roomTypes) {
+        rt.sharePct = sumRt > 0 ? Math.round((rt.amount / sumRt) * 100) : 0;
       }
 
       // 10. Generate Graph Timeline Points

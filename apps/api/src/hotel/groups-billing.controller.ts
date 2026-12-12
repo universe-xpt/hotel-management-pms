@@ -282,36 +282,46 @@ export class GroupsBillingController {
     @Body(new ZodPipe(collectGroupPaymentSchema)) b: CollectGroupPaymentInput,
   ) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const group = (
-        await c.query(`SELECT id, name, host_name FROM billing_groups WHERE id = $1 AND property_id = $2 FOR UPDATE`, [
-          id,
-          user.propertyId,
-        ])
-      ).rows[0];
-      if (!group) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Billing group not found' });
+      return this.settleGroupTx(c, user, id, b);
+    });
+  }
 
-      const targetRows = (
-        await c.query(
-          `SELECT rf.id AS "folioId", rf.total::float8, rf.status AS "folioStatus",
-                  r.id AS "reservationId", ro.number AS "roomNumber",
-                  coalesce((SELECT sum(fp.amount) FROM folio_payments fp WHERE fp.folio_id = rf.id AND fp.status = 'captured'), 0)::float8 AS "paidTotal"
-           FROM reservations r
-           JOIN rooms ro ON ro.id = r.room_id
-           JOIN reservation_folios rf ON rf.reservation_id = r.id
-           WHERE r.billing_group_id = $1
-             AND r.property_id = $2
-             AND r.status <> 'cancelled'
-             AND rf.status <> 'void'
-             AND ($3::uuid[] IS NULL OR r.id = ANY($3::uuid[]))
-           ORDER BY ro.number ASC
-           FOR UPDATE OF rf`,
-          [id, user.propertyId, b.reservationIds?.length ? b.reservationIds : null],
-        )
-      ).rows;
+  private async settleGroupTx(
+    c: any,
+    user: AuthUser,
+    id: string,
+    b: CollectGroupPaymentInput,
+  ) {
+    const group = (
+      await c.query(`SELECT id, name, host_name FROM billing_groups WHERE id = $1 AND property_id = $2 FOR UPDATE`, [
+        id,
+        user.propertyId,
+      ])
+    ).rows[0];
+    if (!group) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Billing group not found' });
 
-      if (targetRows.length === 0) {
-        throw new BadRequestException({ code: 'NO_GROUP_ROOMS', message: 'Link at least one room to this group before collecting payment.' });
-      }
+    const targetRows = (
+      await c.query(
+        `SELECT rf.id AS "folioId", rf.total::float8, rf.status AS "folioStatus",
+                r.id AS "reservationId", ro.number AS "roomNumber",
+                coalesce((SELECT sum(fp.amount) FROM folio_payments fp WHERE fp.folio_id = rf.id AND fp.status = 'captured'), 0)::float8 AS "paidTotal"
+         FROM reservations r
+         JOIN rooms ro ON ro.id = r.room_id
+         JOIN reservation_folios rf ON rf.reservation_id = r.id
+         WHERE r.billing_group_id = $1
+           AND r.property_id = $2
+           AND r.status <> 'cancelled'
+           AND rf.status <> 'void'
+           AND ($3::uuid[] IS NULL OR r.id = ANY($3::uuid[]))
+         ORDER BY ro.number ASC
+         FOR UPDATE OF rf`,
+        [id, user.propertyId, b.reservationIds?.length ? b.reservationIds : null],
+      )
+    ).rows;
+
+    if (targetRows.length === 0) {
+      throw new BadRequestException({ code: 'NO_GROUP_ROOMS', message: 'Link at least one room to this group before collecting payment.' });
+    }
 
       const folios = targetRows.map((row: any) => ({
         folioId: row.folioId as string,
@@ -438,32 +448,45 @@ export class GroupsBillingController {
         }
       }
 
-      const groupRemaining = folios.reduce((s, f) => s + f.remaining, 0);
+    // Recompute full group remaining balance across ALL non-cancelled group rooms (even if filtered by reservationIds)
+    const fullGroupRow = (
       await c.query(
-        `UPDATE billing_groups SET status = $2, updated_at = now() WHERE id = $1`,
-        [id, groupRemaining <= 0.01 ? 'settled' : 'active'],
-      );
+        `SELECT coalesce(sum(greatest(0, rf.total - coalesce((
+                  SELECT sum(fp.amount) FROM folio_payments fp
+                  WHERE fp.folio_id = rf.id AND fp.status = 'captured'
+                ), 0))), 0)::float8 AS remaining
+         FROM reservations r
+         JOIN reservation_folios rf ON rf.reservation_id = r.id
+         WHERE r.billing_group_id = $1 AND r.property_id = $2 AND r.status <> 'cancelled' AND rf.status <> 'void'`,
+        [id, user.propertyId],
+      )
+    ).rows[0];
+    const groupRemaining = Number(fullGroupRow?.remaining ?? 0);
 
-      await this.audit.log(c, {
-        tenantId: user.tenantId,
-        userId: user.id,
-        action: 'billing_group.settle',
-        entity: 'billing_group',
-        entityId: id,
-        meta: { paymentBatchId, tenderCount: b.tenders.length, totalPaymentsCreated: recordedPayments.length },
-      });
+    await c.query(
+      `UPDATE billing_groups SET status = $2, updated_at = now() WHERE id = $1`,
+      [id, groupRemaining <= 0.01 ? 'settled' : 'active'],
+    );
 
-      for (const ev of emittedEvents) {
-        this.paymentEvents.emitPayment(ev);
-      }
-
-      return {
-        success: true,
-        paymentBatchId,
-        payments: recordedPayments,
-        groupRemainingBalance: Math.round(groupRemaining * 100) / 100,
-      };
+    await this.audit.log(c, {
+      tenantId: user.tenantId,
+      userId: user.id,
+      action: 'billing_group.settle',
+      entity: 'billing_group',
+      entityId: id,
+      meta: { paymentBatchId, tenderCount: b.tenders.length, totalPaymentsCreated: recordedPayments.length },
     });
+
+    for (const ev of emittedEvents) {
+      this.paymentEvents.emitPayment(ev);
+    }
+
+    return {
+      success: true,
+      paymentBatchId,
+      payments: recordedPayments,
+      groupRemainingBalance: Math.round(groupRemaining * 100) / 100,
+    };
   }
 
   /**
@@ -491,7 +514,7 @@ export class GroupsBillingController {
         throw new BadRequestException({ code: 'ALREADY_CLAIMED', message: 'This receipt has already been claimed or dismissed.' });
       }
 
-      const settled = await this.settleGroup(user, id, {
+      const settled = await this.settleGroupTx(c, user, id, {
         tenders: [
           {
             method: (receipt.method as any) || 'qr_box',

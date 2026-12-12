@@ -41,6 +41,7 @@ import { calculateGstTax, validateGstin } from './tax-calculator';
 import { createHash, randomUUID } from 'node:crypto';
 import { InvoiceSequenceService } from './invoice-sequence.service';
 import { PaymentEventsService } from './payment-events.service';
+import { postGlJournal, recomputeFolioAndGroupStatus } from './folio-sync';
 
 @Controller('hotel')
 @RequireFeature(FEATURES.HOTEL_BILLING)
@@ -181,6 +182,18 @@ export class BillingController {
         )
       ).rows;
 
+      const routings = (
+        await c.query(
+          `SELECT id, target_folio_type AS "targetFolioType", charge_category AS "chargeCategory",
+                  company_name AS "companyName", company_gstin AS "companyGstin",
+                  billing_notes AS "billingNotes"
+           FROM reservation_folio_routings
+           WHERE reservation_id = $1 AND property_id = $2
+           ORDER BY created_at ASC`,
+          [reservationId, user.propertyId],
+        )
+      ).rows;
+
       const paidTotal = payments
         .filter((p) => p.status === 'captured')
         .reduce((sum, p) => sum + Number(p.amount), 0);
@@ -193,6 +206,7 @@ export class BillingController {
           items,
           payments,
           invoices,
+          routings,
           paidTotal,
           balanceDue,
         },
@@ -325,14 +339,17 @@ export class BillingController {
       const item = (
         await c.query(
           `INSERT INTO folio_items (
-             tenant_id, folio_id, description, quantity, unit_price, tax_rate, line_total,
+             tenant_id, property_id, folio_id, reservation_id, charge_type, status,
+             description, quantity, unit_price, tax_rate, line_total,
              tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount, is_interstate
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           VALUES ($1, $2, $3, $4, 'MANUAL', 'posted', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            RETURNING id, description, quantity::float8, unit_price::float8 AS "unitPrice", line_total::float8 AS "lineTotal"`,
           [
             user.tenantId,
+            user.propertyId,
             folioId,
+            folio.reservation_id,
             b.description,
             b.quantity,
             b.unitPrice,
@@ -348,23 +365,8 @@ export class BillingController {
         )
       ).rows[0];
 
-      // Update folio summary totals
-      const totals = (
-        await c.query(
-          `SELECT coalesce(sum(quantity * unit_price), 0)::numeric(12,2) AS subtotal,
-                  coalesce(sum(cgst_amount + sgst_amount + igst_amount), 0)::numeric(12,2) AS tax_total,
-                  coalesce(sum(line_total), 0)::numeric(12,2) AS total
-           FROM folio_items WHERE folio_id = $1`,
-          [folioId],
-        )
-      ).rows[0];
-
-      await c.query(
-        `UPDATE reservation_folios
-         SET subtotal = $2, tax_total = $3, total = $4, updated_at = now()
-         WHERE id = $1`,
-        [folioId, totals.subtotal, totals.tax_total, totals.total],
-      );
+      // Update folio summary totals, folio status, and any parent billing group status
+      await recomputeFolioAndGroupStatus(c, folioId);
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -516,23 +518,8 @@ export class BillingController {
         ).rows[0];
       }
 
-      // 4. Update folio summary totals
-      const totals = (
-        await c.query(
-          `SELECT coalesce(sum(quantity * unit_price), 0)::numeric(12,2) AS subtotal,
-                  coalesce(sum(cgst_amount + sgst_amount + igst_amount), 0)::numeric(12,2) AS tax_total,
-                  coalesce(sum(line_total), 0)::numeric(12,2) AS total
-           FROM folio_items WHERE folio_id = $1`,
-          [folioId],
-        )
-      ).rows[0];
-
-      await c.query(
-        `UPDATE reservation_folios
-         SET subtotal = $2, tax_total = $3, total = $4, updated_at = now()
-         WHERE id = $1`,
-        [folioId, totals.subtotal, totals.tax_total, totals.total],
-      );
+      // 4. Update folio summary totals, folio status, and parent billing group status
+      const syncedTotals = await recomputeFolioAndGroupStatus(c, folioId);
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -554,7 +541,9 @@ export class BillingController {
         success: true,
         reversal: reversalItem,
         repost: repostedItem,
-        newFolioTotals: totals,
+        newFolioTotals: syncedTotals
+          ? { subtotal: syncedTotals.subtotal, tax_total: syncedTotals.taxTotal, total: syncedTotals.total }
+          : null,
       };
     });
   }
@@ -578,7 +567,7 @@ export class BillingController {
         throw new BadRequestException({ code: 'FOLIO_VOID', message: 'Cannot record payment on a void folio' });
       }
 
-      // Check Section 269ST & Rule 114B
+      // Check Section 269ST & Rule 114B (respecting property rule114b_cash_limit override if set)
       if (b.method === 'cash') {
         if (b.amount >= 200_000) {
           throw new BadRequestException({
@@ -586,10 +575,14 @@ export class BillingController {
             message: 'Under Section 269ST, single cash payments of ₹2,00,000 or more are prohibited by Indian law.',
           });
         }
-        if (b.amount > 50_000 && !b.panNumber) {
+        const propLimitRow = (
+          await c.query(`SELECT coalesce(rule114b_cash_limit, 50000)::float8 AS limit FROM properties WHERE id = $1`, [user.propertyId])
+        ).rows[0];
+        const panThreshold = Number(propLimitRow?.limit ?? 50_000);
+        if (b.amount > panThreshold && !b.panNumber) {
           throw new BadRequestException({
             code: 'PAN_REQUIRED',
-            message: 'Under Rule 114B of the Income Tax Act, cash payments exceeding ₹50,000 require a valid PAN card.',
+            message: `Under Rule 114B of the Income Tax Act, cash payments exceeding ₹${panThreshold.toLocaleString('en-IN')} require a valid PAN card.`,
           });
         }
       }
@@ -606,7 +599,7 @@ export class BillingController {
 
         const corp = (
           await c.query(
-            `SELECT id, company_name, credit_limit, current_balance FROM corporate_accounts WHERE id = $1`,
+            `SELECT id, company_name, credit_limit, current_balance FROM corporate_accounts WHERE id = $1 FOR UPDATE`,
             [b.corporateAccountId],
           )
         ).rows[0];
@@ -665,20 +658,27 @@ export class BillingController {
         )
       ).rows[0];
 
-      // Update folio status
-      const paidResult = (
-        await c.query(`SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`, [
-          folioId,
-        ])
-      ).rows[0];
-      const paid = Number(paidResult.paid);
-      const total = Number(folio.total);
+      // Update folio & parent billing group status
+      const synced = await recomputeFolioAndGroupStatus(c, folioId);
+      const nextStatus = synced?.status ?? folio.status;
+      const currentBalanceDue = synced?.balanceDue ?? 0;
 
-      const nextStatus = paid >= total ? 'paid' : paid > 0 ? 'part_paid' : folio.status;
-      await c.query(`UPDATE reservation_folios SET status = $2, updated_at = now() WHERE id = $1`, [
-        folioId,
-        nextStatus,
-      ]);
+      // Auto-post double-entry GL receipt voucher (Debit Cash/Bank/City Ledger, Credit Guest Ledger)
+      const debitCode =
+        b.method === 'cash' ? '1010' : b.method === 'corporate_ledger' ? '1040' : '1020';
+      await postGlJournal(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        voucherPrefix: 'RCP',
+        sourceModule: 'FOLIO_PAYMENT',
+        sourceReferenceId: payment.id,
+        narration: `Folio payment received via ${b.method}${payment.payerName ? ` (${payment.payerName})` : ''}`,
+        userId: user.id,
+        lines: [
+          { accountCode: debitCode, debit: Number(payment.amount), narration: `Collection (${b.method})` },
+          { accountCode: '1030', credit: Number(payment.amount), narration: 'Guest Ledger Settlement' },
+        ],
+      });
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -689,7 +689,6 @@ export class BillingController {
         meta: { amount: b.amount, method: b.method, nextStatus },
       });
 
-      const currentBalanceDue = Math.max(0, Math.round((total - paid) * 100) / 100);
       this.paymentEvents.emitPayment({
         tenantId: user.tenantId,
         propertyId: user.propertyId,
@@ -799,17 +798,26 @@ export class BillingController {
         recorded.push(p);
       }
 
-      const paidResult = (
-        await c.query(`SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`, [
-          folioId,
-        ])
-      ).rows[0];
-      const paid = Number(paidResult.paid);
-      const total = Number(folio.total);
-      const nextStatus = paid >= total ? 'paid' : paid > 0 ? 'part_paid' : folio.status;
-      await c.query(`UPDATE reservation_folios SET status = $2, updated_at = now() WHERE id = $1`, [folioId, nextStatus]);
+      const synced = await recomputeFolioAndGroupStatus(c, folioId);
+      const balanceDue = synced?.balanceDue ?? 0;
 
-      const balanceDue = Math.max(0, Math.round((total - paid) * 100) / 100);
+      for (const p of recorded) {
+        const debitCode = p.method === 'cash' ? '1010' : p.method === 'corporate_ledger' ? '1040' : '1020';
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'RCP',
+          sourceModule: 'FOLIO_PAYMENT',
+          sourceReferenceId: p.id,
+          narration: `Split-tender payment received via ${p.method}`,
+          userId: user.id,
+          lines: [
+            { accountCode: debitCode, debit: Number(p.amount), narration: `Collection (${p.method})` },
+            { accountCode: '1030', credit: Number(p.amount), narration: 'Guest Ledger Settlement' },
+          ],
+        });
+      }
+
       await this.audit.log(c, {
         tenantId: user.tenantId,
         userId: user.id,
@@ -1085,19 +1093,23 @@ export class BillingController {
         [receiptId, folio.id, user.id],
       );
 
-      const paidRow = (
-        await c.query(`SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`, [
-          folio.id,
-        ])
-      ).rows[0];
-      const paid = Number(paidRow.paid);
-      const nextStatus = paid >= folio.total ? 'paid' : paid > 0 ? 'part_paid' : folio.status;
-      await c.query(`UPDATE reservation_folios SET status = $2, updated_at = now() WHERE id = $1`, [
-        folio.id,
-        nextStatus,
-      ]);
+      const synced = await recomputeFolioAndGroupStatus(c, folio.id);
+      const balanceDue = synced?.balanceDue ?? 0;
 
-      const balanceDue = Math.max(0, Math.round((folio.total - paid) * 100) / 100);
+      await postGlJournal(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        voucherPrefix: 'RCP',
+        sourceModule: 'FOLIO_PAYMENT',
+        sourceReferenceId: payment.id,
+        narration: `Claimed QR/POS receipt (${receipt.provider})`,
+        userId: user.id,
+        lines: [
+          { accountCode: '1020', debit: Number(payment.amount), narration: `Claimed receipt (${receipt.provider})` },
+          { accountCode: '1030', credit: Number(payment.amount), narration: 'Guest Ledger Settlement' },
+        ],
+      });
+
       this.paymentEvents.emitPayment({
         tenantId: user.tenantId,
         propertyId: user.propertyId,
@@ -1173,13 +1185,23 @@ export class BillingController {
       }
 
       const now = new Date();
+      const prop = (
+        await c.query(
+          `SELECT name, gstin, coalesce(turnover_exceeds_einvoice_threshold, false) AS "turnoverExceeds"
+           FROM properties WHERE id = $1`,
+          [user.propertyId],
+        )
+      ).rows[0];
+      const hotelGstin = prop?.gstin || '27AAAAA0000A1Z5';
+      const propertyCode = (prop?.name || 'Hotel').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase().padEnd(2, 'X');
 
       // Generate next 16-character gapless sequential invoice number via row-level locking
       const { invoiceNumber, financialYear: fyFull } = await this.invoiceSequence.getNextInvoiceNumber(c, {
         tenantId: user.tenantId,
         propertyId: user.propertyId,
         seriesType: 'TAX_INVOICE',
-        propertyCode: 'GA',
+        gstin: hotelGstin,
+        propertyCode,
         date: now,
       });
 
@@ -1189,34 +1211,40 @@ export class BillingController {
           `SELECT coalesce(sum(cgst_amount), 0)::numeric(12,2) AS cgst,
                   coalesce(sum(sgst_amount), 0)::numeric(12,2) AS sgst,
                   coalesce(sum(igst_amount), 0)::numeric(12,2) AS igst
-           FROM folio_items WHERE folio_id = $1`,
+           FROM folio_items WHERE folio_id = $1 AND coalesce(status, 'posted') <> 'void'`,
           [folioId],
         )
       ).rows[0];
 
-      // Generate E-Invoice mock IRN (64 hex characters) and signed QR code string
+      // Generate E-Invoice IRN/QR when B2B or hotel turnover crosses e-invoicing threshold
+      const requiresIrn = b.invoiceType === 'B2B' || Boolean(prop?.turnoverExceeds);
       const irnPayload = `${invoiceNumber}:${folio.total}:${b.guestGstin ?? 'B2C'}:${now.toISOString()}`;
-      const irnHash = createHash('sha256').update(irnPayload).digest('hex');
-      const signedQrCode = `IRN:${irnHash.slice(0, 16)}|GSTIN:27AAAAA0000A1Z5|INV:${invoiceNumber}|VAL:${folio.total}`;
+      const irnHash = requiresIrn ? createHash('sha256').update(irnPayload).digest('hex') : null;
+      const irnStatus = requiresIrn ? 'generated' : 'not_applicable';
+      const signedQrCode = irnHash
+        ? `IRN:${irnHash.slice(0, 16)}|GSTIN:${hotelGstin}|INV:${invoiceNumber}|VAL:${folio.total}`
+        : `GSTIN:${hotelGstin}|INV:${invoiceNumber}|VAL:${folio.total}`;
 
       const invoice = (
         await c.query(
           `INSERT INTO tax_invoices (
-             tenant_id, folio_id, reservation_id, invoice_number, financial_year, invoice_type,
+             tenant_id, property_id, folio_id, reservation_id, invoice_number, financial_year, invoice_type,
              hotel_gstin, guest_gstin, guest_company_name, guest_name, place_of_supply_state_code,
              is_interstate, total_taxable_amount, cgst_amount, sgst_amount, igst_amount, grand_total,
              irn_hash, signed_qr_code, irn_status, issued_by
            )
-           VALUES ($1, $2, $3, $4, $5, $6, '27AAAAA0000A1Z5', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'generated', $19)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
            RETURNING id, invoice_number AS "invoiceNumber", financial_year AS "financialYear", invoice_type AS "invoiceType",
-                     grand_total::float8 AS "grandTotal", irn_hash AS "irnHash", signed_qr_code AS "signedQrCode", issued_at AS "issuedAt"`,
+                     grand_total::float8 AS "grandTotal", irn_hash AS "irnHash", signed_qr_code AS "signedQrCode", irn_status AS "irnStatus", issued_at AS "issuedAt"`,
           [
             user.tenantId,
+            user.propertyId,
             folioId,
             folio.reservation_id,
             invoiceNumber,
             fyFull,
             b.invoiceType,
+            hotelGstin,
             b.guestGstin ?? null,
             b.guestCompanyName ?? null,
             folio.guestName ?? 'Guest',
@@ -1229,6 +1257,7 @@ export class BillingController {
             folio.total,
             irnHash,
             signedQrCode,
+            irnStatus,
             user.id,
           ],
         )
@@ -1271,7 +1300,9 @@ export class BillingController {
                   hotel_gstin AS "hotelGstin", guest_gstin AS "guestGstin",
                   guest_company_name AS "guestCompanyName", guest_name AS "guestName",
                   place_of_supply_state_code AS "placeOfSupplyStateCode", is_interstate AS "isInterstate",
-                  reservation_id AS "reservationId", grand_total::float8 AS "grandTotal"
+                  reservation_id AS "reservationId", grand_total::float8 AS "grandTotal",
+                  total_taxable_amount::float8 AS "totalTaxableAmount",
+                  cgst_amount::float8 AS "cgstAmount", sgst_amount::float8 AS "sgstAmount", igst_amount::float8 AS "igstAmount"
            FROM tax_invoices
            WHERE tenant_id = $1 AND property_id = $2 AND folio_id = $3 AND invoice_type IN ('B2C', 'B2B')
            ORDER BY issued_at DESC LIMIT 1 FOR UPDATE`,
@@ -1302,6 +1333,11 @@ export class BillingController {
         });
       }
 
+      const propRow = (
+        await c.query(`SELECT name FROM properties WHERE id = $1`, [user.propertyId])
+      ).rows[0];
+      const propertyCode = (propRow?.name || 'Hotel').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase().padEnd(2, 'X');
+
       const now = new Date();
       // Generate next 16-character gapless sequential credit note number (Rule 46(b) / Section 34)
       const { invoiceNumber: cnNumber, financialYear: fyFull } = await this.invoiceSequence.getNextInvoiceNumber(c, {
@@ -1309,16 +1345,18 @@ export class BillingController {
         propertyId: user.propertyId,
         seriesType: 'CREDIT_NOTE',
         gstin: origInv.hotelGstin,
-        propertyCode: 'GA',
+        propertyCode,
         date: now,
       });
 
-      // Compute base and tax (assume standard tax rate proportion)
-      const rate = 18; // default standard slab
-      const taxable = Math.round((cnAmount / (1 + rate / 100)) * 100) / 100;
+      // Compute proportional taxable & GST split matching the original invoice's effective tax rate
+      const origTax = Number(origInv.cgstAmount || 0) + Number(origInv.sgstAmount || 0) + Number(origInv.igstAmount || 0);
+      const origTaxable = Number(origInv.totalTaxableAmount || 0);
+      const effectiveRate = origTaxable > 0 ? Math.round((origTax / origTaxable) * 10000) / 100 : 0;
+      const taxable = Math.round((cnAmount / (1 + effectiveRate / 100)) * 100) / 100;
       const taxTotal = Math.round((cnAmount - taxable) * 100) / 100;
       const cgst = origInv.isInterstate ? 0 : Math.round((taxTotal / 2) * 100) / 100;
-      const sgst = origInv.isInterstate ? 0 : taxTotal - cgst;
+      const sgst = origInv.isInterstate ? 0 : Math.round((taxTotal - cgst) * 100) / 100;
       const igst = origInv.isInterstate ? taxTotal : 0;
 
       const irnPayload = `${cnNumber}:${cnAmount}:${origInv.invoiceNumber}:${now.toISOString()}`;
@@ -1333,7 +1371,7 @@ export class BillingController {
              is_interstate, total_taxable_amount, cgst_amount, sgst_amount, igst_amount, grand_total,
              irn_hash, signed_qr_code, irn_status, issued_by
            )
-           VALUES ($1, $2, $3, $4, $5, $6, 'CREDIT_NOTE', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'generated', $19)
+           VALUES ($1, $2, $3, $4, $5, $6, 'CREDIT_NOTE', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'generated', $20)
            RETURNING id, invoice_number AS "invoiceNumber", financial_year AS "financialYear", invoice_type AS "invoiceType",
                      grand_total::float8 AS "grandTotal", issued_at AS "issuedAt"`,
           [
@@ -1360,6 +1398,31 @@ export class BillingController {
           ],
         )
       ).rows[0];
+
+      // Post offsetting credit line into folio_items & sync folio/group balances
+      await c.query(
+        `INSERT INTO folio_items (
+           tenant_id, property_id, folio_id, reservation_id, charge_type, status,
+           description, quantity, unit_price, tax_rate, line_total,
+           tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount, is_interstate
+         )
+         VALUES ($1, $2, $3, $4, 'CREDIT_NOTE', 'reversal', $5, 1, $6, $7, $8, 'ACCOMMODATION', '996311', $9, $10, $11, $12)`,
+        [
+          user.tenantId,
+          user.propertyId,
+          folioId,
+          origInv.reservationId,
+          `Credit Note ${cnNumber}: ${b.reason.trim()}`,
+          -taxable,
+          effectiveRate,
+          -cnAmount,
+          -cgst,
+          -sgst,
+          -igst,
+          origInv.isInterstate,
+        ],
+      );
+      await recomputeFolioAndGroupStatus(c, folioId);
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -1494,6 +1557,152 @@ export class BillingController {
       });
 
       return row;
+    });
+  }
+
+  @Get(['corporate-accounts/:id/ledger', 'billing/corporate-accounts/:id/ledger'])
+  @RequireFeature(FEATURES.HOTEL_CORPORATE_LEDGER)
+  @RequirePermission(PERMISSIONS.CORPORATE_ACCOUNT_MANAGE)
+  async getCorporateLedger(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const account = (
+        await c.query(
+          `SELECT id, company_name AS "companyName", gstin, pan_number AS "panNumber",
+                  contact_person AS "contactPerson", contact_email AS "contactEmail", contact_phone AS "contactPhone",
+                  credit_limit::float8 AS "creditLimit", current_balance::float8 AS "currentBalance",
+                  credit_period_days AS "creditPeriodDays"
+           FROM corporate_accounts
+           WHERE id = $1 AND tenant_id = $2 AND property_id = $3`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (!account) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Corporate account not found' });
+
+      const charges = (
+        await c.query(
+          `SELECT fp.id, fp.folio_id AS "folioId", fp.amount::float8, fp.created_at AS "billedAt",
+                  fp.notes, ro.number AS "roomNumber", r.id AS "reservationId",
+                  r.check_in::text AS "checkIn", r.check_out::text AS "checkOut",
+                  p.full_name AS "guestName",
+                  (SELECT ti.invoice_number FROM tax_invoices ti WHERE ti.folio_id = rf.id AND ti.invoice_type IN ('B2B','B2C') ORDER BY ti.issued_at DESC LIMIT 1) AS "invoiceNumber"
+           FROM folio_payments fp
+           JOIN reservation_folios rf ON rf.id = fp.folio_id
+           JOIN reservations r ON r.id = rf.reservation_id
+           JOIN rooms ro ON ro.id = r.room_id
+           JOIN guests g ON g.id = r.guest_id
+           JOIN parties p ON p.id = g.party_id
+           WHERE fp.corporate_account_id = $1 AND fp.tenant_id = $2 AND fp.property_id = $3 AND fp.status = 'captured'
+           ORDER BY fp.created_at DESC
+           LIMIT 100`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows;
+
+      let payments: any[] = [];
+      try {
+        payments = (
+          await c.query(
+            `SELECT id, amount::float8, method, reference, notes, paid_at AS "paidAt"
+             FROM corporate_payments
+             WHERE corporate_account_id = $1 AND tenant_id = $2 AND property_id = $3
+             ORDER BY paid_at DESC
+             LIMIT 100`,
+            [id, user.tenantId, user.propertyId],
+          )
+        ).rows;
+      } catch (err: any) {
+        if (err?.code !== '42P01') throw err;
+      }
+
+      return { account, charges, payments };
+    });
+  }
+
+  @Post(['corporate-accounts/:id/payments', 'billing/corporate-accounts/:id/payments'])
+  @RequireFeature(FEATURES.HOTEL_CORPORATE_LEDGER)
+  @RequirePermission(PERMISSIONS.CORPORATE_ACCOUNT_MANAGE)
+  async recordCorporatePayment(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { amount: number; method?: string; reference?: string; notes?: string },
+  ) {
+    const amount = Math.round(Number(body?.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'Settlement amount must be greater than zero' });
+    }
+    const allowedMethods = ['bank_transfer', 'cheque', 'upi', 'cash', 'card'];
+    const method = allowedMethods.includes(String(body?.method || 'bank_transfer'))
+      ? String(body?.method || 'bank_transfer')
+      : 'bank_transfer';
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const corp = (
+        await c.query(
+          `SELECT id, company_name AS "companyName", current_balance::float8 AS "currentBalance"
+           FROM corporate_accounts
+           WHERE id = $1 AND tenant_id = $2 AND property_id = $3 FOR UPDATE`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (!corp) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Corporate account not found' });
+
+      const payment = (
+        await c.query(
+          `INSERT INTO corporate_payments (
+             tenant_id, property_id, corporate_account_id, amount, method, reference, notes, received_by
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING id, amount::float8, method, reference, notes, paid_at AS "paidAt"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            id,
+            amount,
+            method,
+            body?.reference?.trim() || null,
+            body?.notes?.trim() || null,
+            user.id,
+          ],
+        )
+      ).rows[0];
+
+      const updatedCorp = (
+        await c.query(
+          `UPDATE corporate_accounts
+           SET current_balance = current_balance - $2
+           WHERE id = $1
+           RETURNING id, company_name AS "companyName", current_balance::float8 AS "currentBalance"`,
+          [id, amount],
+        )
+      ).rows[0];
+
+      await postGlJournal(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        voucherPrefix: 'CRP',
+        sourceModule: 'CORPORATE_SETTLEMENT',
+        sourceReferenceId: payment.id,
+        narration: `City Ledger settlement from ${corp.companyName} (${method})`,
+        userId: user.id,
+        lines: [
+          { accountCode: method === 'cash' ? '1010' : '1020', debit: amount, narration: `Corporate Receipt (${method})` },
+          { accountCode: '1040', credit: amount, narration: `City Ledger Clear: ${corp.companyName}` },
+        ],
+      });
+
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'corporate_account.payment',
+        entity: 'corporate_account',
+        entityId: id,
+        meta: { amount, method, reference: body?.reference ?? null, newBalance: updatedCorp.currentBalance },
+      });
+
+      return { success: true, payment, account: updatedCorp };
     });
   }
 }

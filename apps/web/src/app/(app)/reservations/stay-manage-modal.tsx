@@ -452,9 +452,16 @@ export function StayManageModal({
     setError(null);
     setNotice(null);
     setSaving(true);
-    const res = await transitionReservationStatusAction(detail.id, action);
+    const res = await transitionReservationStatusAction(
+      detail.id,
+      action,
+      action === 'check-out' && showCheckoutBalanceConfirm,
+    );
     setSaving(false);
     if (!res.ok) {
+      if (action === 'check-out' && !showCheckoutBalanceConfirm && /unsettled|KOT|check-out/i.test(res.error)) {
+        setShowCheckoutBalanceConfirm(true);
+      }
       setError(res.error);
       return;
     }

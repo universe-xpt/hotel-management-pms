@@ -10,6 +10,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { RequireFeature } from '../entitlements/require-feature';
+import { recomputeFolioAndGroupStatus } from './folio-sync';
 
 @Controller('hotel')
 @RequireFeature(FEATURES.HOTEL_ROOMS)
@@ -309,12 +310,35 @@ export class RoomsController {
     if (!body.roomId || !body.toStatus) {
       throw new BadRequestException('Room and target status are required');
     }
+    if (!['available', 'cleaning', 'maintenance'].includes(body.toStatus)) {
+      throw new BadRequestException({ code: 'LIFECYCLE_MANAGED', message: 'Housekeeping status must be available, cleaning, or maintenance.' });
+    }
+    const canManageRooms = hasPermission(user.role, PERMISSIONS.ROOM_MAINTENANCE_MANAGE);
+    if (body.toStatus === 'maintenance' && !canManageRooms) {
+      throw new ForbiddenException({ code: 'ROLE_FORBIDDEN', message: 'Only an owner or manager can mark a room for maintenance.' });
+    }
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const room = (await c.query(`SELECT status, number FROM rooms WHERE id = $1 AND property_id = $2`, [body.roomId, user.propertyId])).rows[0];
+      const room = (
+        await c.query(`SELECT status, number FROM rooms WHERE id = $1 AND property_id = $2 FOR UPDATE`, [body.roomId, user.propertyId])
+      ).rows[0];
       if (!room) throw new NotFoundException('Room not found');
 
+      if (room.status === 'maintenance' && !canManageRooms) {
+        throw new ForbiddenException({ code: 'ROLE_FORBIDDEN', message: 'Only an owner or manager can change a room out of maintenance.' });
+      }
+      const activeStay = (
+        await c.query(`SELECT 1 FROM reservations WHERE room_id = $1 AND status = 'checked_in' LIMIT 1`, [body.roomId])
+      ).rowCount;
+      if (activeStay && body.toStatus !== 'cleaning') {
+        throw new BadRequestException({ code: 'ROOM_IN_HOUSE', message: 'This room has an active checked-in stay.' });
+      }
+
       const fromStatus = room.status;
-      const attendantName = body.attendantName?.trim() || user.id;
+      let attendantName = body.attendantName?.trim();
+      if (!attendantName) {
+        const staffRow = (await c.query(`SELECT full_name FROM users WHERE id = $1`, [user.id])).rows[0];
+        attendantName = staffRow?.full_name || 'Housekeeping Staff';
+      }
 
       await c.query(
         `INSERT INTO housekeeping_logs (tenant_id, property_id, room_id, attendant_name, from_status, to_status, inspection_notes, maintenance_issue)
@@ -554,42 +578,39 @@ export class RoomsController {
       }
 
       const unitPrice = parseFloat(item.unit_price);
-      const lineTotal = unitPrice * body.quantity;
+      const lineTotal = Math.round(unitPrice * body.quantity * 100) / 100;
       const gstRate = 18.0; // 18% on sundry snacks/beverages
-      const cgst = (lineTotal * 0.09);
-      const sgst = (lineTotal * 0.09);
+      const cgst = Math.round(lineTotal * 0.09 * 100) / 100;
+      const sgst = Math.round(lineTotal * 0.09 * 100) / 100;
+      const grossTotal = Math.round((lineTotal + cgst + sgst) * 100) / 100;
 
       await c.query(
         `INSERT INTO folio_items (
-           tenant_id, folio_id, description, quantity, unit_price, tax_rate, line_total,
-           tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount
+           tenant_id, property_id, folio_id, reservation_id, room_id, charge_type, status,
+           description, quantity, unit_price, tax_rate, line_total,
+           tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount, is_interstate
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'FOOD_BEVERAGE', '996331', $8, $9, 0)`,
+         VALUES ($1, $2, $3, $4, $5, 'MINIBAR', 'posted', $6, $7, $8, $9, $10, 'FOOD_BEVERAGE', '996331', $11, $12, 0, false)`,
         [
           user.tenantId,
+          user.propertyId,
           folioId,
+          res.id,
+          body.roomId,
           `Minibar: ${body.quantity}x ${item.item_name}`,
           body.quantity,
           unitPrice,
           gstRate,
-          lineTotal + cgst + sgst,
+          grossTotal,
           cgst,
           sgst,
         ],
       );
 
-      // Update folio total
-      await c.query(
-        `UPDATE reservation_folios
-         SET subtotal = subtotal + $2,
-             tax_total = tax_total + $3 + $4,
-             total = total + $2 + $3 + $4,
-             updated_at = now()
-         WHERE id = $1`,
-        [folioId, lineTotal, cgst, sgst],
-      );
+      // Recompute folio totals, open/part_paid/paid status & parent billing group status
+      await recomputeFolioAndGroupStatus(c, folioId);
 
-      return { success: true, item: item.item_name, quantity: body.quantity, totalBilled: lineTotal + cgst + sgst };
+      return { success: true, item: item.item_name, quantity: body.quantity, totalBilled: grossTotal };
     });
   }
 

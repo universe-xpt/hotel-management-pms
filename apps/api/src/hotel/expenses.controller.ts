@@ -14,6 +14,7 @@ import { PERMISSIONS } from '@erp/shared';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { DbService } from '../db/db.service';
 import { RequirePermission } from '../common/permission-guard';
+import { postGlJournal } from './folio-sync';
 
 @Controller('hotel/expenses')
 export class ExpensesController {
@@ -63,15 +64,43 @@ export class ExpensesController {
   @RequirePermission(PERMISSIONS.EXPENSES_VIEW)
   async getCashSummary(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      // 1. Total cash collected from room folios and restaurant POS today
-      const cashInRes = await c.query(
+      // 1. Total cash collected today across room folios (property-scoped!), direct restaurant POS, and banquet cash advances
+      const folioCashRes = await c.query(
         `select coalesce(sum(amount), 0)::float8 as "totalCashIn"
          from folio_payments
-         where tenant_id = $1 and method = 'cash'
+         where tenant_id = $1 and property_id = $2 and method = 'cash' and status = 'captured'
            and created_at::date = current_date`,
-        [user.tenantId],
+        [user.tenantId, user.propertyId],
       );
-      const totalCashIn = cashInRes.rows[0]?.totalCashIn ?? 0;
+      const posCashRes = await c.query(
+        `select coalesce(sum(total_amount), 0)::float8 as "posCashIn"
+         from kot_orders
+         where tenant_id = $1 and property_id = $2
+           and status = 'settled' and payment_status = 'paid_direct' and payment_method = 'cash'
+           and coalesce(settled_at, updated_at, created_at)::date = current_date`,
+        [user.tenantId, user.propertyId],
+      );
+      let banquetCashIn = 0;
+      try {
+        const bqtCashRes = await c.query(
+          `select coalesce(sum(advance_paid), 0)::float8 as "bqtCashIn"
+           from banquet_bookings
+           where tenant_id = $1 and property_id = $2
+             and status <> 'CANCELLED' and coalesce(advance_payment_mode, 'cash') = 'cash'
+             and created_at::date = current_date`,
+          [user.tenantId, user.propertyId],
+        );
+        banquetCashIn = Number(bqtCashRes.rows[0]?.bqtCashIn ?? 0);
+      } catch (err: any) {
+        if (err?.code !== '42703') throw err;
+      }
+      const totalCashIn =
+        Math.round(
+          (Number(folioCashRes.rows[0]?.totalCashIn ?? 0) +
+            Number(posCashRes.rows[0]?.posCashIn ?? 0) +
+            banquetCashIn) *
+            100,
+        ) / 100;
 
       // 2. Total petty cash payouts from front desk drawer today
       const cashOutRes = await c.query(
@@ -581,9 +610,26 @@ export class ExpensesController {
         ],
       );
 
+      const voucher = res.rows[0];
+      const isCashDrawer = (body.paymentMode || 'CASH_DRAWER') === 'CASH_DRAWER';
+      await postGlJournal(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        voucherPrefix: 'EXP',
+        voucherDate: voucher.expenseDate ? String(voucher.expenseDate).slice(0, 10) : undefined,
+        sourceModule: 'PETTY_CASH',
+        sourceReferenceId: voucher.id,
+        narration: `Petty Cash Expense: ${body.category} to ${body.paidTo.trim()} (${voucherNumber})`,
+        userId: user.id,
+        lines: [
+          { accountCode: '5030', debit: amount, narration: `${body.category}: ${body.paidTo.trim()}` },
+          { accountCode: isCashDrawer ? '1010' : '1020', credit: amount, narration: isCashDrawer ? 'Cash Drawer Payout' : 'Bank/UPI Expense Payout' },
+        ],
+      });
+
       return {
         success: true,
-        voucher: res.rows[0],
+        voucher,
         message: `Expense voucher ${voucherNumber} logged successfully.`,
       };
     });

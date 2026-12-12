@@ -19,5 +19,13 @@ export async function runNightAudit() {
 
   revalidatePath('/night-audit');
   revalidatePath('/dashboard');
+  revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
+  revalidatePath('/rooms');
+  revalidatePath('/billing');
+  revalidatePath('/income');
+  revalidatePath('/keycards');
+  revalidatePath('/housekeeping');
+  revalidatePath('/guests');
   redirect(`/night-audit?ok=${encodeURIComponent(okMessage)}`);
 }

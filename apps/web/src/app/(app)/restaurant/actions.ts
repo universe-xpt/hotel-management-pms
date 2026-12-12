@@ -31,6 +31,7 @@ export async function createKotOrderAction(input: CreateKotOrderInput) {
       body: JSON.stringify(input),
     });
     revalidatePath('/restaurant');
+    revalidatePath('/inventory');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -44,6 +45,7 @@ export async function punchKotRoundAction(id: string, input: PunchKotRoundInput)
       body: JSON.stringify(input),
     });
     revalidatePath('/restaurant');
+    revalidatePath('/inventory');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -110,6 +112,11 @@ export async function settleKotSplitAction(orderId: string, splitId: string, inp
     });
     revalidatePath('/restaurant');
     revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -146,6 +153,10 @@ export async function chargeKotToRoomAction(id: string, input: ChargeKotToRoomIn
     });
     revalidatePath('/restaurant');
     revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -164,6 +175,9 @@ export async function settleKotDirectAction(
       body: JSON.stringify({ paymentMethod, customerPhone, customerName }),
     });
     revalidatePath('/restaurant');
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -411,6 +425,7 @@ export async function restockRawMaterialAction(id: string, data: { quantity: num
       body: JSON.stringify(data),
     });
     revalidatePath('/restaurant');
+    revalidatePath('/inventory');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };

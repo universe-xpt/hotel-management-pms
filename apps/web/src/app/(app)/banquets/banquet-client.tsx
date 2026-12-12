@@ -39,6 +39,7 @@ export interface BanquetBooking {
   decorAvCharges: number;
   totalAmount: number;
   advancePaid: number;
+  advancePaymentMode?: string;
   balanceDue: number;
   status: string;
   specialInstructions: string | null;
@@ -74,6 +75,7 @@ export function BanquetClient({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
+  const [editingBooking, setEditingBooking] = useState<BanquetBooking | null>(null);
   const [activeFp, setActiveFp] = useState<FunctionProspectusData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +94,104 @@ export function BanquetClient({
   const [hallRental, setHallRental] = useState('35000');
   const [decorAvCharges, setDecorAvCharges] = useState('15000');
   const [advancePaid, setAdvancePaid] = useState('50000');
+  const [advancePaymentMode, setAdvancePaymentMode] = useState('cash');
   const [specialInstructions, setSpecialInstructions] = useState('');
+
+  // Edit Modal State
+  const [editVenueId, setEditVenueId] = useState('');
+  const [editEventName, setEditEventName] = useState('');
+  const [editEventDate, setEditEventDate] = useState('');
+  const [editSlot, setEditSlot] = useState<'MORNING' | 'EVENING' | 'FULL_DAY'>('EVENING');
+  const [editPaxCount, setEditPaxCount] = useState('0');
+  const [editMenuPackage, setEditMenuPackage] = useState(MENU_PACKAGES[0].name);
+  const [editRatePerPax, setEditRatePerPax] = useState('0');
+  const [editHallRental, setEditHallRental] = useState('0');
+  const [editDecorAv, setEditDecorAv] = useState('0');
+  const [editAdvancePaid, setEditAdvancePaid] = useState('0');
+  const [editAdvanceMode, setEditAdvanceMode] = useState('cash');
+  const [editStatus, setEditStatus] = useState('CONFIRMED');
+  const [editNotes, setEditNotes] = useState('');
+
+  const openEditBooking = (b: BanquetBooking) => {
+    setError(null);
+    setEditingBooking(b);
+    setEditVenueId(b.venueId);
+    setEditEventName(b.eventName);
+    setEditEventDate(String(b.eventDate).slice(0, 10));
+    setEditSlot(b.slot);
+    setEditPaxCount(String(b.paxCount));
+    setEditMenuPackage(b.menuPackage);
+    setEditRatePerPax(String(b.ratePerPax));
+    setEditHallRental(String(b.hallRental));
+    setEditDecorAv(String(b.decorAvCharges));
+    setEditAdvancePaid(String(b.advancePaid));
+    setEditAdvanceMode(b.advancePaymentMode || 'cash');
+    setEditStatus(b.status);
+    setEditNotes(b.specialInstructions || '');
+  };
+
+  const handleSaveBookingEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBooking) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const pax = parseInt(editPaxCount) || 0;
+      const rate = parseFloat(editRatePerPax) || 0;
+      const hall = parseFloat(editHallRental) || 0;
+      const decor = parseFloat(editDecorAv) || 0;
+      const adv = parseFloat(editAdvancePaid) || 0;
+      const res = await updateBanquetBookingAction(editingBooking.id, {
+        venueId: editVenueId,
+        eventName: editEventName.trim(),
+        eventDate: editEventDate,
+        slot: editSlot,
+        paxCount: pax,
+        menuPackage: editMenuPackage,
+        ratePerPax: rate,
+        hallRental: hall,
+        decorAvCharges: decor,
+        advancePaid: adv,
+        advancePaymentMode: editAdvanceMode,
+        status: editStatus,
+        specialInstructions: editNotes.trim(),
+      });
+      if (!res.ok) throw new Error(res.error || 'Failed to update banquet booking');
+      const v = venues.find((x) => x.id === editVenueId);
+      const nextTotal = res.booking?.totalAmount ?? (pax * rate + hall + decor);
+      setBookings((prev) =>
+        prev.map((item) =>
+          item.id === editingBooking.id
+            ? {
+                ...item,
+                venueId: editVenueId,
+                venueName: v?.name || item.venueName,
+                eventName: editEventName.trim(),
+                eventDate: editEventDate,
+                slot: editSlot,
+                paxCount: pax,
+                menuPackage: editMenuPackage,
+                ratePerPax: rate,
+                hallRental: hall,
+                decorAvCharges: decor,
+                totalAmount: nextTotal,
+                advancePaid: adv,
+                advancePaymentMode: editAdvanceMode,
+                balanceDue: Math.max(0, nextTotal - adv),
+                status: editStatus,
+                specialInstructions: editNotes.trim() || null,
+              }
+            : item,
+        ),
+      );
+      setEditingBooking(null);
+      router.refresh();
+    } catch (err: any) {
+      setError(err.message || 'Could not update banquet booking');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Auto-calculated totals
   const numPax = parseInt(paxCount) || 0;
@@ -146,6 +245,7 @@ export function BanquetClient({
         hallRental: numRental,
         decorAvCharges: numDecor,
         advancePaid: parseFloat(advancePaid) || 0,
+        advancePaymentMode,
         specialInstructions: specialInstructions.trim() || undefined,
       });
 
@@ -374,13 +474,22 @@ export function BanquetClient({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleOpenFp(b.id)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
-                >
-                  📋 Print BEO
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditBooking(b)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
+                  >
+                    ✏️ Edit / Settle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenFp(b.id)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
+                  >
+                    📋 Print BEO
+                  </button>
+                </div>
               </div>
             ))}
             {filteredBookings.length === 0 && (
@@ -455,7 +564,14 @@ export function BanquetClient({
                         {b.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditBooking(b)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
+                      >
+                        ✏️ Edit
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleOpenFp(b.id)}
@@ -699,6 +815,22 @@ export function BanquetClient({
               </div>
 
               <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Advance Payment Mode
+                </label>
+                <CustomDropdown
+                  value={advancePaymentMode}
+                  onChange={setAdvancePaymentMode}
+                  options={[
+                    { value: 'cash', label: 'Cash Drawer (INR)' },
+                    { value: 'upi', label: 'UPI / QR Transfer' },
+                    { value: 'card', label: 'Card / POS Terminal' },
+                    { value: 'bank_transfer', label: 'Bank Transfer / NEFT' },
+                  ]}
+                />
+              </div>
+
+              <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   Special Kitchen / Stage Setup Instructions
                 </label>
@@ -733,6 +865,183 @@ export function BanquetClient({
                   className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-md hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
                   {loading ? 'Booking…' : 'Confirm Event & Issue BEO'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Banquet Booking Modal */}
+      {editingBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-2xl rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-base font-bold text-foreground">
+                ✏️ Edit Banquet Event — {editingBooking.bookingNumber}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingBooking(null)}
+                className="text-muted-foreground hover:text-foreground text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {error && (
+              <div className="mt-3 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                ⚠️ {error}
+              </div>
+            )}
+            <form onSubmit={handleSaveBookingEdit} className="mt-4 space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Venue Space</label>
+                  <CustomDropdown
+                    value={editVenueId}
+                    onChange={setEditVenueId}
+                    options={venues.map((v) => ({ value: v.id, label: `${v.name} (Max ${v.maxPax})` }))}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Status</label>
+                  <CustomDropdown
+                    value={editStatus}
+                    onChange={setEditStatus}
+                    options={[
+                      { value: 'ENQUIRY', label: 'ENQUIRY' },
+                      { value: 'CONFIRMED', label: 'CONFIRMED' },
+                      { value: 'IN_PROGRESS', label: 'IN_PROGRESS' },
+                      { value: 'COMPLETED', label: 'COMPLETED' },
+                      { value: 'CANCELLED', label: 'CANCELLED' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Event Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={editEventName}
+                    onChange={(e) => setEditEventName(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Event Date</label>
+                  <CustomDatePicker value={editEventDate} onChange={setEditEventDate} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Slot</label>
+                  <CustomDropdown
+                    value={editSlot}
+                    onChange={(v) => setEditSlot(v as 'MORNING' | 'EVENING' | 'FULL_DAY')}
+                    options={[
+                      { value: 'MORNING', label: 'Morning' },
+                      { value: 'EVENING', label: 'Evening' },
+                      { value: 'FULL_DAY', label: 'Full Day' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Pax</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editPaxCount}
+                    onChange={(e) => setEditPaxCount(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Rate / Pax (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editRatePerPax}
+                    onChange={(e) => setEditRatePerPax(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Hall Rental (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editHallRental}
+                    onChange={(e) => setEditHallRental(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Decor &amp; AV (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editDecorAv}
+                    onChange={(e) => setEditDecorAv(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Total Received / Advance (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editAdvancePaid}
+                    onChange={(e) => setEditAdvancePaid(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold text-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Payment Mode</label>
+                  <CustomDropdown
+                    value={editAdvanceMode}
+                    onChange={setEditAdvanceMode}
+                    options={[
+                      { value: 'cash', label: 'Cash Drawer' },
+                      { value: 'upi', label: 'UPI / QR' },
+                      { value: 'card', label: 'Card / POS' },
+                      { value: 'bank_transfer', label: 'Bank / NEFT' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Special Setup &amp; Kitchen Notes</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary/10 px-3 py-2 font-mono">
+                <span>Updated Contract Total:</span>
+                <span className="font-bold text-primary">
+                  ₹{((parseInt(editPaxCount) || 0) * (parseFloat(editRatePerPax) || 0) + (parseFloat(editHallRental) || 0) + (parseFloat(editDecorAv) || 0)).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setEditingBooking(null)}
+                  className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="rounded-xl bg-primary px-5 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? 'Saving…' : 'Save Banquet Changes'}
                 </button>
               </div>
             </form>

@@ -19,6 +19,8 @@ export async function createExpenseAction(input: {
       body: JSON.stringify(input),
     });
     revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, voucher: res.voucher, message: res.message };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
@@ -31,6 +33,8 @@ export async function deleteExpenseAction(id: string) {
       method: 'DELETE',
     });
     revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, message: res.message };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };

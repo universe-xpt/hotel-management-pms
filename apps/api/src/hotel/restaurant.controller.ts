@@ -57,6 +57,7 @@ import { AuthUser, CurrentUser } from '../common/current-user';
 import { RequirePermission } from '../common/permission-guard';
 import { RequireFeature } from '../entitlements/require-feature';
 import { DbService } from '../db/db.service';
+import { postGlJournal, recomputeFolioAndGroupStatus } from './folio-sync';
 
 @Controller('hotel/restaurant')
 @RequireFeature(FEATURES.HOTEL_RESTAURANT_POS)
@@ -948,20 +949,30 @@ export class RestaurantController {
 
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const kotRes = await c.query(
-        `select id, kot_number, subtotal, tax_amount, total_amount, table_id
+        `select id, kot_number, status, payment_status, subtotal, tax_amount, total_amount, table_id, room_id
          from kot_orders
-         where id = $1`,
-        [id]
+         where id = $1 and property_id = $2
+         for update`,
+        [id, user.propertyId]
       );
       const kot = kotRes.rows[0];
       if (!kot) throw new NotFoundException('KOT Order not found');
+      if (kot.status === 'cancelled') {
+        throw new BadRequestException('Cannot charge a cancelled KOT order to a room.');
+      }
+      if (kot.status === 'settled' || kot.payment_status === 'charged_to_room' || kot.payment_status === 'paid_direct') {
+        throw new BadRequestException(`KOT ${kot.kot_number} is already ${kot.payment_status.replace(/_/g, ' ')}.`);
+      }
 
       const folioRes = await c.query(
-        `select id from reservation_folios
-         where reservation_id = $1 limit 1`,
-        [reservationId]
+        `select id, status from reservation_folios
+         where reservation_id = $1 and property_id = $2 limit 1 for update`,
+        [reservationId, user.propertyId]
       );
       let folioId = folioRes.rows[0]?.id;
+      if (folioRes.rows[0]?.status === 'void') {
+        throw new BadRequestException('Cannot post charges to a void folio.');
+      }
       if (!folioId) {
         const newFolio = await c.query(
           `insert into reservation_folios (tenant_id, property_id, reservation_id, status)
@@ -980,13 +991,16 @@ export class RestaurantController {
 
       await c.query(
         `insert into folio_items (
-           tenant_id, property_id, folio_id, description, quantity, unit_price,
-           tax_rate, line_total, tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount, is_interstate
-         ) values ($1, $2, $3, $4, 1, $5, 5.00, $6, 'FNB_REST', '996331', $7, $8, 0, false)`,
+           tenant_id, property_id, folio_id, reservation_id, room_id, charge_type, status,
+           description, quantity, unit_price, tax_rate, line_total, tax_category_code, hsn_sac,
+           cgst_amount, sgst_amount, igst_amount, is_interstate
+         ) values ($1, $2, $3, $4, $5, 'POS_DINING', 'posted', $6, 1, $7, 5.00, $8, 'FNB_REST', '996331', $9, $10, 0, false)`,
         [
           user.tenantId,
           user.propertyId,
           folioId,
+          reservationId,
+          kot.room_id ?? null,
           description,
           kot.subtotal,
           kot.total_amount,
@@ -995,23 +1009,8 @@ export class RestaurantController {
         ],
       );
 
-      // Recalculate and update reservation_folios totals
-      const totals = (
-        await c.query(
-          `SELECT coalesce(sum(quantity * unit_price), 0)::numeric(12,2) AS subtotal,
-                  coalesce(sum(cgst_amount + sgst_amount + igst_amount), 0)::numeric(12,2) AS tax_total,
-                  coalesce(sum(line_total), 0)::numeric(12,2) AS total
-           FROM folio_items WHERE folio_id = $1`,
-          [folioId],
-        )
-      ).rows[0];
-
-      await c.query(
-        `UPDATE reservation_folios
-         SET subtotal = $2, tax_total = $3, total = $4, updated_at = now()
-         WHERE id = $1`,
-        [folioId, totals.subtotal, totals.tax_total, totals.total],
-      );
+      // Recalculate folio totals, open/part_paid/paid status & parent billing group status
+      await recomputeFolioAndGroupStatus(c, folioId);
 
       await c.query(
         `update kot_orders
@@ -1051,11 +1050,18 @@ export class RestaurantController {
     const paymentMethod = body?.paymentMethod || 'cash';
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const kotRes = await c.query(
-        `select id, kot_number, total_amount, table_id, customer_phone, guest_name from kot_orders where id = $1`,
-        [id]
+        `select id, kot_number, status, payment_status, subtotal, tax_amount, total_amount, table_id, customer_phone, guest_name
+         from kot_orders where id = $1 and property_id = $2 for update`,
+        [id, user.propertyId]
       );
       const kot = kotRes.rows[0];
       if (!kot) throw new NotFoundException('KOT Order not found');
+      if (kot.status === 'cancelled') {
+        throw new BadRequestException('Cannot settle a cancelled KOT order.');
+      }
+      if (kot.status === 'settled' || kot.payment_status === 'paid_direct' || kot.payment_status === 'charged_to_room') {
+        throw new BadRequestException(`KOT ${kot.kot_number} is already ${kot.payment_status.replace(/_/g, ' ')}.`);
+      }
 
       await c.query(
         `update kot_orders
@@ -1065,6 +1071,25 @@ export class RestaurantController {
          where id = $4`,
         [paymentMethod, body?.customerPhone || null, body?.customerName || null, id]
       );
+
+      const kotTax = Number(kot.tax_amount || 0);
+      const halfTax = Math.round((kotTax / 2) * 100) / 100;
+      const otherHalf = Math.round((kotTax - halfTax) * 100) / 100;
+      await postGlJournal(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        voucherPrefix: 'POS',
+        sourceModule: 'RESTAURANT_POS',
+        sourceReferenceId: kot.id,
+        narration: `Direct Restaurant Settlement: ${kot.kot_number} (${paymentMethod})`,
+        userId: user.id,
+        lines: [
+          { accountCode: paymentMethod === 'cash' ? '1010' : '1020', debit: Number(kot.total_amount), narration: `POS Collection (${paymentMethod})` },
+          { accountCode: '4020', credit: Number(kot.subtotal), narration: `F&B Sales ${kot.kot_number}` },
+          { accountCode: '2010', credit: halfTax, narration: 'Output CGST (F&B)' },
+          { accountCode: '2020', credit: otherHalf, narration: 'Output SGST (F&B)' },
+        ],
+      });
 
       if (kot.table_id) {
         await c.query(

@@ -1,9 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomDropdown } from '@/components/ui';
-import { createCorporateAccountAction } from './actions';
+import {
+  createCorporateAccountAction,
+  fetchCorporateLedgerAction,
+  recordCorporatePaymentAction,
+} from './actions';
 
 export interface CorporateAccount {
   id: string;
@@ -37,6 +42,70 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
   const [creditLimit, setCreditLimit] = useState('200000');
   const [creditPeriodDays, setCreditPeriodDays] = useState('30');
   const [billingAddress, setBillingAddress] = useState('');
+
+  // Ledger & Settlement Modal State
+  const [activeLedgerAccount, setActiveLedgerAccount] = useState<CorporateAccount | null>(null);
+  const [ledgerData, setLedgerData] = useState<{ charges: any[]; payments: any[] } | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [settleAmount, setSettleAmount] = useState('');
+  const [settleMethod, setSettleMethod] = useState('bank_transfer');
+  const [settleRef, setSettleRef] = useState('');
+  const [settleNotes, setSettleNotes] = useState('');
+  const [settleSaving, setSettleSaving] = useState(false);
+  const [settleError, setSettleError] = useState<string | null>(null);
+
+  const openLedgerModal = async (account: CorporateAccount) => {
+    setActiveLedgerAccount(account);
+    setLedgerData(null);
+    setSettleError(null);
+    setSettleAmount(account.currentBalance > 0 ? String(account.currentBalance) : '');
+    setSettleRef('');
+    setSettleNotes('');
+    setLedgerLoading(true);
+    const res = await fetchCorporateLedgerAction(account.id);
+    setLedgerLoading(false);
+    if (res.ok && res.data) {
+      setLedgerData({ charges: res.data.charges || [], payments: res.data.payments || [] });
+    } else {
+      setSettleError(res.error || 'Could not load corporate ledger');
+    }
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeLedgerAccount) return;
+    const amt = parseFloat(settleAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setSettleError('Enter a valid settlement amount greater than zero.');
+      return;
+    }
+    setSettleSaving(true);
+    setSettleError(null);
+    const res = await recordCorporatePaymentAction(activeLedgerAccount.id, {
+      amount: amt,
+      method: settleMethod,
+      reference: settleRef.trim() || undefined,
+      notes: settleNotes.trim() || undefined,
+    });
+    setSettleSaving(false);
+    if (!res.ok) {
+      setSettleError(res.error || 'Failed to record corporate payment');
+      return;
+    }
+    const nextBalance = res.account?.currentBalance ?? Math.max(0, activeLedgerAccount.currentBalance - amt);
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === activeLedgerAccount.id ? { ...a, currentBalance: nextBalance } : a)),
+    );
+    setActiveLedgerAccount((prev) => (prev ? { ...prev, currentBalance: nextBalance } : null));
+    const refreshLedger = await fetchCorporateLedgerAction(activeLedgerAccount.id);
+    if (refreshLedger.ok && refreshLedger.data) {
+      setLedgerData({ charges: refreshLedger.data.charges || [], payments: refreshLedger.data.payments || [] });
+    }
+    setSettleAmount(nextBalance > 0 ? String(nextBalance) : '');
+    setSettleRef('');
+    setSettleNotes('');
+    router.refresh();
+  };
 
   const filtered = accounts.filter((a) => {
     return (
@@ -194,6 +263,13 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                     <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400">₹{available.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => openLedgerModal(a)}
+                  className="w-full rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 cursor-pointer"
+                >
+                  💳 View Ledger &amp; Record Payment
+                </button>
               </div>
             );
           })}
@@ -216,6 +292,7 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                 <th className="px-4 py-3.5 text-right">Available Credit (₹)</th>
                 <th className="px-4 py-3.5 text-center">Credit Days</th>
                 <th className="px-4 py-3.5 text-center">Status</th>
+                <th className="px-4 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs sm:text-sm font-medium">
@@ -251,12 +328,21 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                         Active
                       </span>
                     </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openLedgerModal(a)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted/60 cursor-pointer transition"
+                      >
+                        💳 Ledger &amp; Settle
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-xs text-slate-500">
+                  <td colSpan={9} className="py-12 text-center text-xs text-slate-500">
                     No corporate accounts or travel agencies match your search.
                   </td>
                 </tr>
@@ -439,6 +525,160 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* City Ledger Statement & Corporate Repayment Modal */}
+      {activeLedgerAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-3xl rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground max-h-[92vh] overflow-y-auto space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-foreground">
+                  {activeLedgerAccount.companyName} — City Ledger &amp; Settlement
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Outstanding Receivables:{' '}
+                  <strong className="font-mono text-rose-600 dark:text-rose-400">
+                    ₹{activeLedgerAccount.currentBalance.toLocaleString('en-IN')}
+                  </strong>
+                  {' · '}Credit Limit: ₹{activeLedgerAccount.creditLimit.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveLedgerAccount(null)}
+                className="text-muted-foreground hover:text-foreground text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {settleError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                ⚠️ {settleError}
+              </div>
+            )}
+
+            <form onSubmit={handleRecordPayment} className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-foreground">
+                Record Corporate Payment / NEFT Settlement
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-muted-foreground mb-1">Amount Received (₹) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={settleAmount}
+                    onChange={(e) => setSettleAmount(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-mono font-bold text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-muted-foreground mb-1">Payment Mode</label>
+                  <CustomDropdown
+                    value={settleMethod}
+                    onChange={setSettleMethod}
+                    options={[
+                      { value: 'bank_transfer', label: 'NEFT / RTGS / IMPS' },
+                      { value: 'cheque', label: 'Cheque / DD' },
+                      { value: 'upi', label: 'Corporate UPI' },
+                      { value: 'card', label: 'Corporate Card' },
+                      { value: 'cash', label: 'Cash' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-muted-foreground mb-1">UTR / Cheque Ref</label>
+                  <input
+                    type="text"
+                    placeholder="UTR or Cheque #"
+                    value={settleRef}
+                    onChange={(e) => setSettleRef(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-mono text-foreground"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center justify-between pt-1">
+                <input
+                  type="text"
+                  placeholder="Optional settlement remarks (e.g. Q3 corporate batch)"
+                  value={settleNotes}
+                  onChange={(e) => setSettleNotes(e.target.value)}
+                  className="flex-1 rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                />
+                <button
+                  type="submit"
+                  disabled={settleSaving}
+                  className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {settleSaving ? 'Recording…' : 'Record Settlement'}
+                </button>
+              </div>
+            </form>
+
+            {ledgerLoading ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">Loading company statement…</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-border p-3 space-y-2">
+                  <p className="text-xs font-bold text-foreground">Billed Room Folios ({ledgerData?.charges.length ?? 0})</p>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-border text-xs">
+                    {ledgerData?.charges.map((ch) => (
+                      <div key={ch.id} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground truncate">
+                            Room {ch.roomNumber} · {ch.guestName}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {ch.checkIn} → {ch.checkOut}
+                            {ch.invoiceNumber ? ` · ${ch.invoiceNumber}` : ''}
+                          </p>
+                          <Link
+                            href={`/billing?reservationId=${ch.reservationId}`}
+                            className="text-[11px] font-bold text-primary hover:underline"
+                          >
+                            Open Folio →
+                          </Link>
+                        </div>
+                        <span className="font-mono font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                          ₹{Number(ch.amount).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                    {(ledgerData?.charges.length ?? 0) === 0 && (
+                      <p className="py-4 text-center text-muted-foreground">No BTC charges posted yet.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-border p-3 space-y-2">
+                  <p className="text-xs font-bold text-foreground">Settlement Receipts ({ledgerData?.payments.length ?? 0})</p>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-border text-xs">
+                    {ledgerData?.payments.map((pm) => (
+                      <div key={pm.id} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground uppercase">{pm.method.replace('_', ' ')}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {new Date(pm.paidAt).toLocaleDateString('en-IN')}
+                            {pm.reference ? ` · Ref: ${pm.reference}` : ''}
+                          </p>
+                        </div>
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          −₹{Number(pm.amount).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                    {(ledgerData?.payments.length ?? 0) === 0 && (
+                      <p className="py-4 text-center text-muted-foreground">No corporate settlements recorded yet.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

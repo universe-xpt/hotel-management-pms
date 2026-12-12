@@ -25,6 +25,10 @@ export async function addFolioCharge(formData: FormData) {
   }
 
   revalidatePath('/billing');
+  revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
+  revalidatePath('/income');
+  revalidatePath('/dashboard');
   redirect(`/billing?reservationId=${reservationId}&ok=Charge+added+with+GST`);
 }
 
@@ -79,6 +83,12 @@ export async function collectFolioPayment(formData: FormData) {
   }
 
   revalidatePath('/billing');
+  revalidatePath('/reservations');
+  revalidatePath('/room-calendar');
+  revalidatePath('/corporate');
+  revalidatePath('/expenses');
+  revalidatePath('/income');
+  revalidatePath('/dashboard');
   redirect(`/billing?reservationId=${reservationId}&ok=Payment+collected+successfully`);
 }
 
@@ -109,6 +119,8 @@ export async function issueInvoice(formData: FormData) {
   }
 
   revalidatePath('/billing');
+  revalidatePath('/income');
+  revalidatePath('/corporate');
   redirect(`/billing?reservationId=${reservationId}&ok=Official+GST+Tax+Invoice+issued+with+IRN`);
 }
 
@@ -268,6 +280,10 @@ export async function collectSplitPaymentAction(
     revalidatePath('/billing');
     revalidatePath('/reservations');
     revalidatePath('/room-calendar');
+    revalidatePath('/corporate');
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, balanceDue: res.balanceDue };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };
@@ -285,6 +301,10 @@ export async function claimReceiptToFolioAction(
       body: JSON.stringify({ folioId, payerName }),
     });
     revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, balanceDue: res.balanceDue };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };
@@ -409,6 +429,10 @@ export async function settleGroupBillingAction(
     revalidatePath('/billing');
     revalidatePath('/reservations');
     revalidatePath('/room-calendar');
+    revalidatePath('/corporate');
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, groupRemainingBalance: res.groupRemainingBalance, paymentsCount: res.payments.length };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };
@@ -425,6 +449,10 @@ export async function claimReceiptToGroupAction(
       { method: 'POST' },
     );
     revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
     return { ok: true, groupRemainingBalance: res.groupRemainingBalance };
   } catch (e) {
     return { ok: false, error: errorMessage(e) };

@@ -147,7 +147,7 @@ export class ChannelManagerController {
            JOIN room_types rt ON rt.id = r.room_type_id
            WHERE r.tenant_id = $1 AND r.property_id = $2
              AND ($3::uuid IS NULL OR r.room_type_id = $3)
-             AND r.status = 'available'
+             AND r.status <> 'maintenance'
              AND NOT EXISTS (
                SELECT 1 FROM reservations res
                WHERE res.room_id = r.id

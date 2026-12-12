@@ -14,6 +14,7 @@ import { PERMISSIONS } from '@erp/shared';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { DbService } from '../db/db.service';
 import { RequirePermission } from '../common/permission-guard';
+import { postGlJournal } from './folio-sync';
 
 @Controller('hotel/banquets')
 export class BanquetsController {
@@ -158,6 +159,7 @@ export class BanquetsController {
                b.hall_rental::float8 as "hallRental", b.decor_av_charges::float8 as "decorAvCharges",
                b.total_amount::float8 as "totalAmount", b.advance_paid::float8 as "advancePaid",
                (b.total_amount - b.advance_paid)::float8 as "balanceDue",
+               coalesce(b.advance_payment_mode, 'cash') as "advancePaymentMode",
                b.status, b.special_instructions as "specialInstructions",
                b.created_at as "createdAt"
         from banquet_bookings b
@@ -205,6 +207,7 @@ export class BanquetsController {
       hallRental?: number;
       decorAvCharges?: number;
       advancePaid?: number;
+      advancePaymentMode?: string;
       status?: string;
       specialInstructions?: string;
     },
@@ -236,13 +239,18 @@ export class BanquetsController {
         );
       }
 
-      // Generate Booking #
+      const advMode = ['cash', 'upi', 'card', 'bank_transfer'].includes(String(body.advancePaymentMode || 'cash'))
+        ? String(body.advancePaymentMode || 'cash')
+        : 'cash';
+
+      // Generate collision-safe Booking # using MAX suffix on that date
       const dateStr = body.eventDate.replace(/-/g, '').slice(0, 6);
       const countRes = await c.query(
-        `select count(id) from banquet_bookings where property_id = $1 and event_date = $2`,
+        `select coalesce(max(nullif(regexp_replace(booking_number, '.*-', ''), '')::int), 0) as max_seq
+         from banquet_bookings where property_id = $1 and event_date = $2`,
         [user.propertyId, body.eventDate],
       );
-      const seq = Number(countRes.rows[0]?.count || 0) + 1;
+      const seq = Number(countRes.rows[0]?.max_seq || 0) + 1;
       const bookingNumber = `BQT-${dateStr}-${String(seq).padStart(3, '0')}`;
 
       const res = await c.query(
@@ -250,12 +258,12 @@ export class BanquetsController {
            tenant_id, property_id, venue_id, booking_number, event_name,
            client_name, client_phone, client_email, event_date, slot,
            pax_count, menu_package, rate_per_pax, hall_rental, decor_av_charges,
-           total_amount, advance_paid, status, special_instructions
-         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+           total_amount, advance_paid, advance_payment_mode, status, special_instructions
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          returning id, booking_number as "bookingNumber", event_name as "eventName",
                    event_date as "eventDate", slot, pax_count as "paxCount",
                    total_amount::float8 as "totalAmount", advance_paid::float8 as "advancePaid",
-                   status`,
+                   advance_payment_mode as "advancePaymentMode", status`,
         [
           user.tenantId,
           user.propertyId,
@@ -274,10 +282,27 @@ export class BanquetsController {
           decorAvCharges,
           totalAmount,
           advancePaid,
+          advMode,
           body.status || 'CONFIRMED',
           body.specialInstructions?.trim() || null,
         ],
       );
+
+      if (advancePaid > 0) {
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'BQT',
+          sourceModule: 'BANQUET_ADVANCE',
+          sourceReferenceId: res.rows[0].id,
+          narration: `Banquet Advance Received: ${bookingNumber} (${body.eventName.trim()})`,
+          userId: user.id,
+          lines: [
+            { accountCode: advMode === 'cash' ? '1010' : '1020', debit: advancePaid, narration: `Advance (${advMode})` },
+            { accountCode: '2050', credit: advancePaid, narration: 'Guest & Banquet Retainer Deposit' },
+          ],
+        });
+      }
 
       return {
         success: true,
@@ -294,35 +319,148 @@ export class BanquetsController {
     @Param('id') id: string,
     @Body()
     body: {
+      venueId?: string;
+      eventName?: string;
+      clientName?: string;
+      clientPhone?: string;
+      clientEmail?: string | null;
+      eventDate?: string;
+      slot?: 'MORNING' | 'EVENING' | 'FULL_DAY';
+      paxCount?: number;
+      menuPackage?: string;
+      ratePerPax?: number;
+      hallRental?: number;
+      decorAvCharges?: number;
       status?: string;
       advancePaid?: number;
+      advancePaymentMode?: string;
       specialInstructions?: string;
     },
   ) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const updates: string[] = [];
-      const params: any[] = [id, user.propertyId];
+      const cur = (
+        await c.query(
+          `SELECT id, venue_id AS "venueId", event_name AS "eventName", event_date::text AS "eventDate", slot,
+                  pax_count AS "paxCount", rate_per_pax::float8 AS "ratePerPax",
+                  hall_rental::float8 AS "hallRental", decor_av_charges::float8 AS "decorAvCharges",
+                  advance_paid::float8 AS "advancePaid", status
+           FROM banquet_bookings WHERE id = $1 AND property_id = $2 FOR UPDATE`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!cur) throw new NotFoundException('Banquet booking not found');
 
-      if (body.status) {
-        params.push(body.status);
-        updates.push(`status = $${params.length}`);
+      const nextVenueId = body.venueId ?? cur.venueId;
+      const nextDate = body.eventDate ?? cur.eventDate;
+      const nextSlot = body.slot ?? cur.slot;
+      const nextStatus = body.status ?? cur.status;
+
+      // Re-validate venue/date/slot conflict when moving date, slot, venue, or reactivating from CANCELLED
+      if (nextStatus !== 'CANCELLED') {
+        const conflict = await c.query(
+          `SELECT id, event_name FROM banquet_bookings
+           WHERE venue_id = $1 AND event_date = $2::date AND id <> $3 AND status <> 'CANCELLED'
+             AND (slot = $4 OR slot = 'FULL_DAY' OR $4 = 'FULL_DAY')`,
+          [nextVenueId, nextDate, id, nextSlot],
+        );
+        if ((conflict.rowCount ?? 0) > 0) {
+          throw new BadRequestException(
+            `Slot conflict: "${conflict.rows[0].event_name}" is already booked for this venue and time slot.`,
+          );
+        }
+      }
+
+      const nextPax = body.paxCount !== undefined ? Number(body.paxCount) : Number(cur.paxCount);
+      const nextRate = body.ratePerPax !== undefined ? Number(body.ratePerPax) : Number(cur.ratePerPax);
+      const nextHall = body.hallRental !== undefined ? Number(body.hallRental) : Number(cur.hallRental);
+      const nextDecor = body.decorAvCharges !== undefined ? Number(body.decorAvCharges) : Number(cur.decorAvCharges);
+      const nextTotal = Math.round((nextPax * nextRate + nextHall + nextDecor) * 100) / 100;
+
+      const updates: string[] = [
+        `venue_id = $3`,
+        `event_date = $4::date`,
+        `slot = $5`,
+        `pax_count = $6`,
+        `rate_per_pax = $7`,
+        `hall_rental = $8`,
+        `decor_av_charges = $9`,
+        `total_amount = $10`,
+        `status = $11`,
+        `updated_at = now()`,
+      ];
+      const params: any[] = [
+        id,
+        user.propertyId,
+        nextVenueId,
+        nextDate,
+        nextSlot,
+        nextPax,
+        nextRate,
+        nextHall,
+        nextDecor,
+        nextTotal,
+        nextStatus,
+      ];
+
+      if (body.eventName !== undefined) {
+        params.push(body.eventName.trim());
+        updates.push(`event_name = $${params.length}`);
+      }
+      if (body.clientName !== undefined) {
+        params.push(body.clientName.trim());
+        updates.push(`client_name = $${params.length}`);
+      }
+      if (body.clientPhone !== undefined) {
+        params.push(body.clientPhone.trim());
+        updates.push(`client_phone = $${params.length}`);
+      }
+      if (body.clientEmail !== undefined) {
+        params.push(body.clientEmail?.trim() || null);
+        updates.push(`client_email = $${params.length}`);
+      }
+      if (body.menuPackage !== undefined) {
+        params.push(body.menuPackage);
+        updates.push(`menu_package = $${params.length}`);
       }
       if (body.advancePaid !== undefined) {
         params.push(Number(body.advancePaid));
         updates.push(`advance_paid = $${params.length}`);
+      }
+      if (body.advancePaymentMode !== undefined && ['cash', 'upi', 'card', 'bank_transfer'].includes(body.advancePaymentMode)) {
+        params.push(body.advancePaymentMode);
+        updates.push(`advance_payment_mode = $${params.length}`);
       }
       if (body.specialInstructions !== undefined) {
         params.push(body.specialInstructions);
         updates.push(`special_instructions = $${params.length}`);
       }
 
-      if (!updates.length) throw new BadRequestException('No fields to update');
-
       const res = await c.query(
-        `update banquet_bookings set ${updates.join(', ')} where id = $1 and property_id = $2 returning id, status, advance_paid::float8 as "advancePaid"`,
+        `update banquet_bookings set ${updates.join(', ')} where id = $1 and property_id = $2
+         returning id, status, venue_id as "venueId", event_date as "eventDate", slot,
+                   pax_count as "paxCount", total_amount::float8 as "totalAmount",
+                   advance_paid::float8 as "advancePaid", advance_payment_mode as "advancePaymentMode"`,
         params,
       );
       if (!res.rowCount) throw new NotFoundException('Banquet booking not found');
+
+      // Recognize Banquet revenue in GL when marked COMPLETED
+      if (nextStatus === 'COMPLETED' && cur.status !== 'COMPLETED' && nextTotal > 0) {
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'BQC',
+          sourceModule: 'BANQUET_COMPLETED',
+          sourceReferenceId: id,
+          narration: `Banquet Event Revenue Recognized: ${body.eventName?.trim() || cur.eventName}`,
+          userId: user.id,
+          lines: [
+            { accountCode: '1020', debit: nextTotal, narration: 'Banquet Event Settlement' },
+            { accountCode: '4030', credit: nextTotal, narration: 'Banquets & Event Hall Rental' },
+          ],
+        });
+      }
+
       return { success: true, booking: res.rows[0] };
     });
   }

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { Banner, btnCls, EmptyState, PageHeader, StatCard } from '@/components/ui';
@@ -73,7 +74,18 @@ export default async function NightAuditPage({
         eyebrow="End of Day Operations"
         description="Close the hotel's day, post daily room charges to bills, and generate day-end revenue summaries."
       >
-        <ContingencySheetButton />
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/reservations" className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-muted/60">
+            Reservations
+          </Link>
+          <Link href="/restaurant" className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-muted/60">
+            Open KOTs
+          </Link>
+          <Link href="/income" className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-muted/60">
+            Property Income
+          </Link>
+          <ContingencySheetButton />
+        </div>
       </PageHeader>
       <Banner error={error} ok={ok} />
 
