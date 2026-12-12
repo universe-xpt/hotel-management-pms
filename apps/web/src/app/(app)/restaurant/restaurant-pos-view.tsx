@@ -40,6 +40,12 @@ import {
   createRestaurantOutletAction,
   deleteRestaurantOutletAction,
   reactivateRestaurantOutletAction,
+  createKitchenStationAction,
+  updateKitchenStationAction,
+  deleteKitchenStationAction,
+  createDiningZoneAction,
+  updateDiningZoneAction,
+  deleteDiningZoneAction,
 } from './actions';
 
 export interface OutletDto {
@@ -95,7 +101,7 @@ export interface MenuItemDto {
   gstRate: string | number;
   isAvailable: boolean;
   isOutOfStock?: boolean;
-  kitchenStation?: 'tandoor' | 'main_kitchen' | 'bar' | 'pantry' | 'bakery';
+  kitchenStation?: string;
   channelAvailability?: 'all' | 'dine_in_only' | 'delivery_only';
 }
 
@@ -176,6 +182,22 @@ export interface CheckedInRoomDto {
   reservationId: string;
 }
 
+export interface KitchenStationDto {
+  id: string;
+  code: string;
+  name: string;
+  icon: string;
+  printerName?: string | null;
+  dishCount?: number;
+}
+
+export interface DiningZoneDto {
+  id: string;
+  name: string;
+  icon: string;
+  tableCount?: number;
+}
+
 export function RestaurantPosView({
   outlets,
   tables,
@@ -183,6 +205,8 @@ export function RestaurantPosView({
   kots,
   checkedInRooms,
   initialShift,
+  initialKitchenStations = [],
+  initialDiningZones = [],
 }: {
   outlets: OutletDto[];
   tables: TableDto[];
@@ -190,6 +214,8 @@ export function RestaurantPosView({
   kots: KotOrderDto[];
   checkedInRooms: CheckedInRoomDto[];
   initialShift?: ShiftDto | null;
+  initialKitchenStations?: KitchenStationDto[];
+  initialDiningZones?: DiningZoneDto[];
 }) {
   const router = useRouter();
 
@@ -219,8 +245,31 @@ export function RestaurantPosView({
   const aggregatorOrders = kots.filter((k) => k.aggregatorBrand && k.aggregatorBrand !== 'none');
   const incomingAggregatorsCount = aggregatorOrders.filter((k) => k.aggregatorStatus === 'incoming').length;
 
+  const [localStations, setLocalStations] = useState<KitchenStationDto[]>(
+    initialKitchenStations.length > 0
+      ? initialKitchenStations
+      : [
+          { id: 'main_kitchen', code: 'main_kitchen', name: 'Main Kitchen & Curry', icon: '🍳' },
+          { id: 'tandoor', code: 'tandoor', name: 'Tandoor & Clay Oven', icon: '🔥' },
+          { id: 'bar', code: 'bar', name: 'Bar & Beverages', icon: '🍸' },
+          { id: 'pantry', code: 'pantry', name: 'Pantry & Cold Kitchen', icon: '🥗' },
+          { id: 'bakery', code: 'bakery', name: 'Bakery & Desserts', icon: '🥖' },
+        ],
+  );
+  useEffect(() => {
+    if (initialKitchenStations.length > 0) setLocalStations(initialKitchenStations);
+  }, [initialKitchenStations]);
+
+  const [isManageStationsModalOpen, setIsManageStationsModalOpen] = useState(false);
+  const [newStationNameInput, setNewStationNameInput] = useState('');
+  const [newStationIconInput, setNewStationIconInput] = useState('🍳');
+  const [newStationPrinterInput, setNewStationPrinterInput] = useState('');
+  const [editingStation, setEditingStation] = useState<{ id: string; code: string; name: string; icon: string; printerName: string } | null>(null);
+  const [stationToDelete, setStationToDelete] = useState<KitchenStationDto | null>(null);
+  const [stationTransferTarget, setStationTransferTarget] = useState('');
+
   // Kitchen KDS Station & Dietary Filter
-  const [kdsStation, setKdsStation] = useState<'all' | 'tandoor' | 'main_kitchen' | 'bar' | 'pantry'>('all');
+  const [kdsStation, setKdsStation] = useState<string>('all');
   const [platedItems, setPlatedItems] = useState<Record<string, boolean>>({});
 
   // Shift & Cashier Z-Report State
@@ -233,7 +282,7 @@ export function RestaurantPosView({
   const [zReportData, setZReportData] = useState<any | null>(null);
 
   // New Dish Station State
-  const [newDishStation, setNewDishStation] = useState<'tandoor' | 'main_kitchen' | 'bar' | 'pantry' | 'bakery'>('main_kitchen');
+  const [newDishStation, setNewDishStation] = useState<string>(initialKitchenStations[0]?.code || 'main_kitchen');
   const [isMenuBulkImportOpen, setIsMenuBulkImportOpen] = useState(false);
   const [posMenuCatToDelete, setPosMenuCatToDelete] = useState<MenuCategoryDto | null>(null);
   const [posMenuCatToRename, setPosMenuCatToRename] = useState<{ id: string; name: string } | null>(null);
@@ -255,29 +304,17 @@ export function RestaurantPosView({
   const [zoneToRename, setZoneToRename] = useState<string | null>(null);
   const [zoneRenameInput, setZoneRenameInput] = useState('');
 
-  const [customZones, setCustomZones] = useState<string[]>([]);
-  const [removedZones, setRemovedZones] = useState<string[]>([]);
-
+  const [dbZones, setDbZones] = useState<DiningZoneDto[]>(initialDiningZones);
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const czKey = `aura_dine_custom_zones_${activeOutlet?.id || 'default'}`;
-      const rzKey = `aura_dine_removed_zones_${activeOutlet?.id || 'default'}`;
-      const cz = localStorage.getItem(czKey);
-      if (cz) setCustomZones(JSON.parse(cz));
-      const rz = localStorage.getItem(rzKey);
-      if (rz) setRemovedZones(JSON.parse(rz));
-    } catch {
-      // Ignore parse errors
-    }
-  }, [activeOutlet?.id]);
+    setDbZones(initialDiningZones);
+  }, [initialDiningZones]);
 
   const allSections = useMemo(() => {
+    const fromDb = dbZones.map((z) => z.name);
     const fromTables = tables.map((t) => t.section || 'Main AC Hall');
-    const combined = Array.from(new Set([...fromTables, ...customZones]));
-    const filtered = combined.filter((s) => !removedZones.includes(s));
-    return filtered.length > 0 ? filtered : ['Main AC Hall'];
-  }, [tables, customZones, removedZones]);
+    const combined = Array.from(new Set([...fromDb, ...fromTables, 'Main AC Hall'])).filter(Boolean);
+    return combined;
+  }, [dbZones, tables]);
 
   const [selectedSection, setSelectedSection] = useState<string>('all');
 
@@ -892,58 +929,53 @@ export function RestaurantPosView({
     }
   }
 
-  // Floor Zones Management Handlers
-  function handleAddFloorZone(e: React.FormEvent) {
+  // Floor Zones Management Handlers (DB-backed)
+  async function handleAddFloorZone(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = newZoneNameInput.trim();
     if (!trimmed) return;
-    if (allSections.includes(trimmed)) {
+    if (allSections.some((z) => z.toLowerCase() === trimmed.toLowerCase())) {
       setFeedbackMsg({ type: 'err', text: `Floor zone "${trimmed}" already exists.` });
       return;
     }
-    const updatedCustom = Array.from(new Set([...customZones, trimmed]));
-    const updatedRemoved = removedZones.filter((z) => z !== trimmed);
-    setCustomZones(updatedCustom);
-    setRemovedZones(updatedRemoved);
+    setSubmitting(true);
+    const res = await createDiningZoneAction({ name: trimmed });
+    setSubmitting(false);
+    if (!res.ok || !res.zone) {
+      setFeedbackMsg({ type: 'err', text: res.error || 'Failed to add floor zone' });
+      return;
+    }
+    setDbZones((prev) => [...prev, res.zone]);
     setNewZoneNameInput('');
-    try {
-      const czKey = `aura_dine_custom_zones_${activeOutlet?.id || 'default'}`;
-      const rzKey = `aura_dine_removed_zones_${activeOutlet?.id || 'default'}`;
-      localStorage.setItem(czKey, JSON.stringify(updatedCustom));
-      localStorage.setItem(rzKey, JSON.stringify(updatedRemoved));
-    } catch {}
-    setFeedbackMsg({ type: 'ok', text: `Floor Zone "${trimmed}" added successfully.` });
+    setFeedbackMsg({ type: 'ok', text: `Floor Zone "${trimmed}" added and synced across all devices.` });
+    router.refresh();
   }
 
   async function handleDeleteFloorZone(zoneName: string, reassignTo: string) {
     setSubmitting(true);
-    const affectedTables = tables.filter((t) => t.section === zoneName);
-    for (const t of affectedTables) {
-      await updateRestaurantTableAction(t.id, {
-        tableNumber: t.tableNumber,
-        capacity: t.capacity,
-        section: reassignTo,
-      });
+    const zoneRec = dbZones.find((z) => z.name === zoneName);
+    if (zoneRec) {
+      const res = await deleteDiningZoneAction(zoneRec.id, reassignTo);
+      if (!res.ok) {
+        setSubmitting(false);
+        setFeedbackMsg({ type: 'err', text: res.error || 'Failed to remove floor zone' });
+        return;
+      }
+      setDbZones((prev) => prev.filter((z) => z.id !== zoneRec.id));
+    } else {
+      const affectedTables = tables.filter((t) => t.section === zoneName);
+      for (const t of affectedTables) {
+        await updateRestaurantTableAction(t.id, {
+          tableNumber: t.tableNumber,
+          capacity: t.capacity,
+          section: reassignTo,
+        });
+      }
     }
-    const updatedCustom = customZones.filter((z) => z !== zoneName);
-    const updatedRemoved = Array.from(new Set([...removedZones, zoneName]));
-    setCustomZones(updatedCustom);
-    setRemovedZones(updatedRemoved);
-    try {
-      const czKey = `aura_dine_custom_zones_${activeOutlet?.id || 'default'}`;
-      const rzKey = `aura_dine_removed_zones_${activeOutlet?.id || 'default'}`;
-      localStorage.setItem(czKey, JSON.stringify(updatedCustom));
-      localStorage.setItem(rzKey, JSON.stringify(updatedRemoved));
-    } catch {}
     setSubmitting(false);
     setZoneToDelete(null);
     if (selectedSection === zoneName) setSelectedSection('all');
-    setFeedbackMsg({
-      type: 'ok',
-      text: affectedTables.length > 0
-        ? `Floor zone "${zoneName}" removed and ${affectedTables.length} table(s) moved to "${reassignTo}".`
-        : `Floor zone "${zoneName}" removed successfully.`,
-    });
+    setFeedbackMsg({ type: 'ok', text: `Floor zone "${zoneName}" removed safely.` });
     router.refresh();
   }
 
@@ -954,25 +986,25 @@ export function RestaurantPosView({
       return;
     }
     setSubmitting(true);
-    const affectedTables = tables.filter((t) => t.section === oldName);
-    for (const t of affectedTables) {
-      await updateRestaurantTableAction(t.id, {
-        tableNumber: t.tableNumber,
-        capacity: t.capacity,
-        section: trimmed,
-      });
+    const zoneRec = dbZones.find((z) => z.name === oldName);
+    if (zoneRec) {
+      const res = await updateDiningZoneAction(zoneRec.id, { name: trimmed });
+      if (!res.ok) {
+        setSubmitting(false);
+        setFeedbackMsg({ type: 'err', text: res.error || 'Failed to rename floor zone' });
+        return;
+      }
+      setDbZones((prev) => prev.map((z) => (z.id === zoneRec.id ? { ...z, name: trimmed } : z)));
+    } else {
+      const affectedTables = tables.filter((t) => t.section === oldName);
+      for (const t of affectedTables) {
+        await updateRestaurantTableAction(t.id, {
+          tableNumber: t.tableNumber,
+          capacity: t.capacity,
+          section: trimmed,
+        });
+      }
     }
-    const updatedCustom = customZones.map((z) => (z === oldName ? trimmed : z));
-    if (!updatedCustom.includes(trimmed)) updatedCustom.push(trimmed);
-    const updatedRemoved = removedZones.filter((z) => z !== trimmed);
-    setCustomZones(updatedCustom);
-    setRemovedZones(updatedRemoved);
-    try {
-      const czKey = `aura_dine_custom_zones_${activeOutlet?.id || 'default'}`;
-      const rzKey = `aura_dine_removed_zones_${activeOutlet?.id || 'default'}`;
-      localStorage.setItem(czKey, JSON.stringify(updatedCustom));
-      localStorage.setItem(rzKey, JSON.stringify(updatedRemoved));
-    } catch {}
     setSubmitting(false);
     setZoneToRename(null);
     setZoneRenameInput('');
@@ -1003,6 +1035,7 @@ export function RestaurantPosView({
       description: newDishDescription.trim() || undefined,
       sacCode: '996331',
       gstRate: 5.0,
+      kitchenStation: newDishStation,
     });
     setSubmitting(false);
     if (res.ok) {
@@ -2039,11 +2072,10 @@ export function RestaurantPosView({
                       </div>
                       {item.kitchenStation && (
                         <span className="rounded bg-muted/80 text-foreground px-1.5 py-0.2 text-[9px] font-bold">
-                          {item.kitchenStation === 'tandoor' && '🔥 Tandoor'}
-                          {item.kitchenStation === 'main_kitchen' && '🍳 Curry'}
-                          {item.kitchenStation === 'bar' && '🍸 Bar'}
-                          {item.kitchenStation === 'pantry' && '🥗 Pantry'}
-                          {item.kitchenStation === 'bakery' && '🥖 Bakery'}
+                          {(() => {
+                            const st = localStations.find((s) => s.code === item.kitchenStation);
+                            return st ? `${st.icon} ${st.name}` : `🍳 ${item.kitchenStation.replace('_', ' ')}`;
+                          })()}
                         </span>
                       )}
                     </div>
@@ -2818,15 +2850,15 @@ export function RestaurantPosView({
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: 'all', label: 'All Stations' },
-                  { id: 'tandoor', label: '🔥 Tandoor' },
-                  { id: 'main_kitchen', label: '🍳 Main Curry' },
-                  { id: 'bar', label: '🍸 Bar' },
-                  { id: 'pantry', label: '🥗 Pantry' },
+                  ...localStations.map((st) => ({
+                    id: st.code,
+                    label: `${st.icon} ${st.name}`,
+                  })),
                 ].map((st) => (
                   <button
                     key={st.id}
                     type="button"
-                    onClick={() => setKdsStation(st.id as any)}
+                    onClick={() => setKdsStation(st.id)}
                     className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition-all ${
                       kdsStation === st.id
                         ? 'bg-primary text-primary-foreground shadow-xs'
@@ -3584,6 +3616,13 @@ export function RestaurantPosView({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setIsManageStationsModalOpen(true)}
+                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors shadow-xs cursor-pointer flex items-center gap-1"
+                  >
+                    <span>👨‍🍳 Kitchen Stations ({localStations.length})</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setIsAddCategoryModalOpen(true)}
                     className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors shadow-xs cursor-pointer flex items-center gap-1"
                   >
@@ -3737,8 +3776,11 @@ export function RestaurantPosView({
                           SAC 996331 (5%)
                         </td>
                         <td className="px-4 py-3">
-                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700">
-                            {it.kitchenStation ? it.kitchenStation.replace('_', ' ') : 'Main Kitchen'}
+                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                            {(() => {
+                              const st = localStations.find((s) => s.code === (it.kitchenStation || 'main_kitchen'));
+                              return st ? `${st.icon} ${st.name}` : (it.kitchenStation || 'Main Kitchen').replace('_', ' ');
+                            })()}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-center">
@@ -4815,15 +4857,12 @@ export function RestaurantPosView({
                 <label className="text-xs font-bold text-slate-700 mb-1 block">Kitchen Station Routing</label>
                 <CustomDropdown
                   value={newDishStation}
-                  onChange={(val) => setNewDishStation(val as any)}
+                  onChange={(val) => setNewDishStation(val)}
                   size="sm"
-                  options={[
-                    { value: 'main_kitchen', label: '🍳 Main Curry & Gravy Station' },
-                    { value: 'tandoor', label: '🔥 Tandoor & Clay Oven Station' },
-                    { value: 'bar', label: '🍸 Bar Counter & Beverages' },
-                    { value: 'pantry', label: '🥗 Pantry, Salads & Desserts' },
-                    { value: 'bakery', label: '🥖 Bakery & Breads' },
-                  ]}
+                  options={localStations.map((st) => ({
+                    value: st.code,
+                    label: `${st.icon} ${st.name}`,
+                  }))}
                   aria-label="Kitchen Station Routing"
                 />
               </div>
@@ -5945,13 +5984,10 @@ export function RestaurantPosView({
                   <CustomDropdown
                     value={editingDish.kitchenStation}
                     onChange={(v) => setEditingDish({ ...editingDish, kitchenStation: v })}
-                    options={[
-                      { value: 'main_kitchen', label: 'Main Kitchen' },
-                      { value: 'tandoor', label: 'Tandoor' },
-                      { value: 'chinese_wok', label: 'Chinese Wok' },
-                      { value: 'bakery_dessert', label: 'Bakery & Desserts' },
-                      { value: 'bar_beverages', label: 'Bar & Beverages' },
-                    ]}
+                    options={localStations.map((st) => ({
+                      value: st.code,
+                      label: `${st.icon} ${st.name}`,
+                    }))}
                   />
                 </div>
                 <div>
@@ -5964,6 +6000,196 @@ export function RestaurantPosView({
                 <button type="submit" disabled={submitting} className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 cursor-pointer">{submitting ? 'Saving…' : 'Save Dish Changes'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Kitchen Stations Modal */}
+      {isManageStationsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-xl rounded-3xl border border-border bg-card shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-border bg-muted/40 px-6 py-4">
+              <div>
+                <h3 className="font-display text-base font-black text-foreground">👨‍🍳 Kitchen Stations &amp; KOT Routing</h3>
+                <p className="text-xs text-muted-foreground">Add, rename, edit printers, or remove kitchen preparation counters.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsManageStationsModalOpen(false);
+                  setEditingStation(null);
+                  setStationToDelete(null);
+                }}
+                className="text-muted-foreground hover:text-foreground font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 overflow-y-auto text-xs">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newStationNameInput.trim()) return;
+                  setSubmitting(true);
+                  const res = await createKitchenStationAction({
+                    name: newStationNameInput.trim(),
+                    icon: newStationIconInput.trim() || '🍳',
+                    printerName: newStationPrinterInput.trim() || undefined,
+                  });
+                  setSubmitting(false);
+                  if (res.ok && res.station) {
+                    setLocalStations((prev) => [...prev, res.station]);
+                    setNewStationNameInput('');
+                    setNewStationPrinterInput('');
+                    setFeedbackMsg({ type: 'ok', text: res.message || 'Kitchen station added.' });
+                    router.refresh();
+                  } else {
+                    setFeedbackMsg({ type: 'err', text: res.error || 'Could not add station.' });
+                  }
+                }}
+                className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2"
+              >
+                <p className="font-bold text-foreground">+ Add New Kitchen Station</p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={newStationIconInput}
+                    onChange={(e) => setNewStationIconInput(e.target.value)}
+                    maxLength={4}
+                    className="w-12 rounded-xl border border-border bg-background px-2 py-2 text-center font-bold text-foreground"
+                  />
+                  <input
+                    required
+                    value={newStationNameInput}
+                    onChange={(e) => setNewStationNameInput(e.target.value)}
+                    placeholder="Station name (e.g. Live Wok, Salad Bar)"
+                    className="flex-1 min-w-[160px] rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                  <input
+                    value={newStationPrinterInput}
+                    onChange={(e) => setNewStationPrinterInput(e.target.value)}
+                    placeholder="Printer (Optional)"
+                    className="w-36 rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                  />
+                  <button type="submit" disabled={submitting} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground cursor-pointer">
+                    + Add
+                  </button>
+                </div>
+              </form>
+
+              <div className="divide-y divide-border rounded-2xl border border-border bg-background overflow-hidden">
+                {localStations.map((st) => {
+                  const dishesHere = categories.flatMap((c) => c.items || []).filter((i) => (i.kitchenStation || 'main_kitchen') === st.code);
+                  const isEditing = editingStation?.id === st.id;
+                  const isDeleting = stationToDelete?.id === st.id;
+                  const others = localStations.filter((o) => o.id !== st.id);
+
+                  return (
+                    <div key={st.id} className="p-3.5 space-y-2">
+                      {isEditing ? (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            setSubmitting(true);
+                            const res = await updateKitchenStationAction(editingStation.id, {
+                              name: editingStation.name,
+                              icon: editingStation.icon,
+                              printerName: editingStation.printerName,
+                            });
+                            setSubmitting(false);
+                            if (res.ok) {
+                              setLocalStations((prev) => prev.map((x) => (x.id === editingStation.id ? { ...x, name: editingStation.name, icon: editingStation.icon, printerName: editingStation.printerName } : x)));
+                              setEditingStation(null);
+                              router.refresh();
+                            } else {
+                              setFeedbackMsg({ type: 'err', text: res.error || 'Could not update station.' });
+                            }
+                          }}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <input value={editingStation.icon} onChange={(e) => setEditingStation({ ...editingStation, icon: e.target.value })} className="w-12 rounded-lg border border-border px-2 py-1 text-center" />
+                          <input required value={editingStation.name} onChange={(e) => setEditingStation({ ...editingStation, name: e.target.value })} className="flex-1 rounded-lg border border-border px-2.5 py-1 font-bold" />
+                          <input value={editingStation.printerName} onChange={(e) => setEditingStation({ ...editingStation, printerName: e.target.value })} placeholder="Printer" className="w-32 rounded-lg border border-border px-2.5 py-1" />
+                          <button type="submit" disabled={submitting} className="rounded-lg bg-primary px-3 py-1 font-bold text-primary-foreground cursor-pointer">Save</button>
+                          <button type="button" onClick={() => setEditingStation(null)} className="rounded-lg border border-border px-2.5 py-1 font-bold cursor-pointer">Cancel</button>
+                        </form>
+                      ) : isDeleting ? (
+                        <div className="space-y-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/30 p-3">
+                          <p className="font-bold text-rose-900 dark:text-rose-200">Delete &ldquo;{st.name}&rdquo;?</p>
+                          {dishesHere.length > 0 && (
+                            <>
+                              <p className="text-rose-800 dark:text-rose-300">{dishesHere.length} dish(es) route here. Select target station to transfer them:</p>
+                              <CustomDropdown
+                                size="sm"
+                                value={stationTransferTarget || others[0]?.code || ''}
+                                onChange={setStationTransferTarget}
+                                options={others.map((o) => ({ value: o.code, label: `${o.icon} ${o.name}` }))}
+                              />
+                            </>
+                          )}
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={async () => {
+                                setSubmitting(true);
+                                const targetCode = dishesHere.length > 0 ? (stationTransferTarget || others[0]?.code) : undefined;
+                                const res = await deleteKitchenStationAction(st.id, targetCode);
+                                setSubmitting(false);
+                                if (res.ok) {
+                                  setLocalStations((prev) => prev.filter((x) => x.id !== st.id));
+                                  setStationToDelete(null);
+                                  setFeedbackMsg({ type: 'ok', text: res.message || 'Station deleted.' });
+                                  router.refresh();
+                                } else {
+                                  setFeedbackMsg({ type: 'err', text: res.error || 'Could not delete station.' });
+                                }
+                              }}
+                              className="rounded-lg bg-rose-600 px-3 py-1.5 font-bold text-white cursor-pointer"
+                            >
+                              {dishesHere.length > 0 ? 'Transfer & Delete' : 'Confirm Delete'}
+                            </button>
+                            <button type="button" onClick={() => setStationToDelete(null)} className="rounded-lg border border-border bg-card px-3 py-1.5 font-bold cursor-pointer">
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="font-bold text-foreground text-sm">{st.icon} {st.name}</p>
+                            <p className="text-[11px] text-muted-foreground font-mono">
+                              {dishesHere.length} dish(es){st.printerName ? ` · 🖨️ ${st.printerName}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingStation({ id: st.id, code: st.code, name: st.name, icon: st.icon || '🍳', printerName: st.printerName || '' })}
+                              className="rounded-lg border border-border px-2.5 py-1 font-bold hover:bg-muted cursor-pointer"
+                            >
+                              ✏️ Edit
+                            </button>
+                            {localStations.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStationTransferTarget(others[0]?.code || '');
+                                  setStationToDelete(st);
+                                }}
+                                className="rounded-lg border border-rose-200 dark:border-rose-500/30 px-2.5 py-1 font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                🗑️ Remove
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -55,3 +55,20 @@ export async function removeStaff(userId: string): Promise<ActionState> {
     return { error: errorMessage(err) };
   }
 }
+
+export async function updateStaffAction(
+  userId: string,
+  input: { fullName?: string; role?: string; department?: string; shift?: string },
+) {
+  try {
+    const res = await api<any>(`/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/staff');
+    revalidatePath('/settings');
+    return { ok: true, staff: res.staff, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

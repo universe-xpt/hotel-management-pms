@@ -188,6 +188,90 @@ export class UsersController {
     });
   }
 
+  @Patch(':id')
+  async updateStaff(
+    @CurrentUser() user: AuthUser,
+    @Param('id') targetUserId: string,
+    @Body()
+    body: {
+      fullName?: string;
+      role?: string;
+      department?: string;
+      shift?: string;
+    },
+  ) {
+    const validRoles = ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping'];
+    if (body?.role && !validRoles.includes(body.role)) {
+      throw new BadRequestException('Invalid role selected.');
+    }
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const targetStaff = (
+        await c.query(
+          `select pu.role, pu.department, pu.shift, u.full_name as "fullName"
+           from property_users pu
+           join users u on u.id = pu.user_id
+           where pu.property_id = $1 and pu.user_id = $2`,
+          [user.propertyId, targetUserId],
+        )
+      ).rows[0];
+
+      if (!targetStaff) {
+        throw new NotFoundException('Staff member not found in this property.');
+      }
+
+      if (
+        user.role === 'manager' &&
+        (['owner', 'manager', 'accountant'].includes(targetStaff.role) ||
+          (body.role && ['owner', 'manager', 'accountant'].includes(body.role)))
+      ) {
+        throw new ForbiddenException(
+          'General Managers can only edit Front Desk or Housekeeping roles and cannot promote staff to Owner, Accountant, or Manager.',
+        );
+      }
+
+      if (user.id === targetUserId && body.role && body.role !== targetStaff.role) {
+        throw new BadRequestException('You cannot change your own role.');
+      }
+
+      const nextName = body?.fullName?.trim() || targetStaff.fullName;
+      const nextRole = body?.role || targetStaff.role;
+      const nextDept = body?.department !== undefined ? body.department.trim() || 'Operations' : targetStaff.department;
+      const nextShift = body?.shift !== undefined ? body.shift.trim() || 'General' : targetStaff.shift;
+
+      await c.query(`update users set full_name = $1 where id = $2 and tenant_id = $3`, [
+        nextName,
+        targetUserId,
+        user.tenantId,
+      ]);
+      await c.query(
+        `update property_users set role = $1, department = $2, shift = $3 where property_id = $4 and user_id = $5`,
+        [nextRole, nextDept, nextShift, user.propertyId, targetUserId],
+      );
+
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'user.update',
+        entity: 'user',
+        entityId: targetUserId,
+        meta: { fullName: nextName, role: nextRole, department: nextDept, shift: nextShift },
+      });
+
+      return {
+        success: true,
+        staff: {
+          id: targetUserId,
+          fullName: nextName,
+          role: nextRole,
+          department: nextDept,
+          shift: nextShift,
+        },
+        message: `Updated staff profile for "${nextName}".`,
+      };
+    });
+  }
+
   @Patch(':id/status')
   async toggleStatus(
     @CurrentUser() user: AuthUser,

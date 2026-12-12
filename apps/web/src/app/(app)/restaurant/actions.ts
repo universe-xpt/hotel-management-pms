@@ -523,3 +523,95 @@ export async function configureDishRecipeAction(menuItemId: string, ingredients:
     return { ok: false, error: errorMessage(err) };
   }
 }
+
+export async function createKitchenStationAction(input: {
+  name: string;
+  code?: string;
+  icon?: string;
+  printerName?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/restaurant/kitchen-stations', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, station: res.station, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function updateKitchenStationAction(
+  id: string,
+  input: { name?: string; icon?: string; printerName?: string; isActive?: boolean },
+) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/kitchen-stations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, station: res.station, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteKitchenStationAction(id: string, targetStationCode?: string) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/kitchen-stations/${id}`, {
+      method: 'DELETE',
+      body: targetStationCode ? JSON.stringify({ targetStationCode }) : undefined,
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, message: res.message, transferredCount: res.transferredCount };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function createDiningZoneAction(input: { name: string; icon?: string }) {
+  try {
+    const res = await api<any>('/hotel/restaurant/zones', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, zone: res.zone, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function updateDiningZoneAction(id: string, input: { name?: string; icon?: string }) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/zones/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, zone: res.zone, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteDiningZoneAction(id: string, targetZoneName?: string) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/zones/${id}`, {
+      method: 'DELETE',
+      body: targetZoneName ? JSON.stringify({ targetZoneName }) : undefined,
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, message: res.message, transferredCount: res.transferredCount };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

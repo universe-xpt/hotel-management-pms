@@ -117,3 +117,36 @@ export async function toggleRoomDndAction(fd: FormData) {
   revalidatePath('/dashboard');
   redirect(`/housekeeping?${error ? `error=${encodeURIComponent(error)}` : 'ok=Room+DND+status+toggled'}`);
 }
+
+export async function updateLostAndFoundAction(
+  id: string,
+  input: {
+    roomNumber?: string;
+    itemName?: string;
+    category?: string;
+    description?: string;
+    storageLocation?: string;
+    finderName?: string;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/housekeeping/lost-and-found/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/housekeeping');
+    return { ok: true, item: res.item };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteLostAndFoundAction(id: string) {
+  try {
+    const res = await api<any>(`/hotel/housekeeping/lost-and-found/${id}`, { method: 'DELETE' });
+    revalidatePath('/housekeeping');
+    return { ok: true, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

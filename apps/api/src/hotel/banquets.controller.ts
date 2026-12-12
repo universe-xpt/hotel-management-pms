@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -562,6 +564,157 @@ export class BanquetsController {
         venueAmenities: b.venue_amenities,
         generatedAt: new Date().toISOString(),
       };
+    });
+  }
+
+  @Delete('bookings/:id')
+  @RequirePermission(PERMISSIONS.BANQUET_MANAGE)
+  async deleteBooking(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const cur = (
+        await c.query(
+          `SELECT id, booking_number AS "bookingNumber", status, event_name AS "eventName"
+           FROM banquet_bookings WHERE id = $1 AND property_id = $2 FOR UPDATE`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!cur) throw new NotFoundException('Banquet booking not found.');
+      if (cur.status === 'COMPLETED') {
+        throw new ConflictException(
+          `Completed banquet event ${cur.bookingNumber} has posted GL revenue and cannot be deleted. Mark it Cancelled or issue a credit adjustment instead.`,
+        );
+      }
+
+      await c.query(`DELETE FROM banquet_bookings WHERE id = $1 AND property_id = $2`, [id, user.propertyId]);
+      return { success: true, message: `Banquet booking ${cur.bookingNumber} deleted.` };
+    });
+  }
+
+  // -------------------------------------------------------------
+  // Dynamic Banquet Menu Packages CRUD
+  // -------------------------------------------------------------
+
+  @Get('packages')
+  @RequirePermission(PERMISSIONS.BANQUET_VIEW)
+  async getMenuPackages(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const existing = await c.query(
+        `SELECT count(*)::int AS count FROM banquet_menu_packages WHERE property_id = $1`,
+        [user.propertyId],
+      );
+      if (Number(existing.rows[0]?.count ?? 0) === 0) {
+        await c.query(
+          `INSERT INTO banquet_menu_packages (tenant_id, property_id, name, default_rate, description, sort_order)
+           VALUES
+             ($1, $2, 'Standard Buffet', 850.00, '3 Starters, 3 Mains, 2 Breads, Dal, Rice & Dessert', 1),
+             ($1, $2, 'Royal Awadhi Feast', 1150.00, 'Welcome Drink, 4 Starters, 4 Mains, Biryani, Assorted Breads & 2 Desserts', 2),
+             ($1, $2, 'Imperial Mughlai & Continental Spread', 1450.00, 'Live Counters, 5 Starters, 5 Mains, International Desserts & Beverage Bar', 3),
+             ($1, $2, 'Cocktail Snacks & Gala Dinner', 1650.00, 'Pass-around Canapes, Grazing Table & Fine-Dining Buffet', 4),
+             ($1, $2, 'Custom Corporate Hi-Tea', 450.00, 'Artisanal Coffee/Tea, Cookies, Cutlets & Savoury Sandwiches', 5)
+           ON CONFLICT (property_id, name) DO NOTHING`,
+          [user.tenantId, user.propertyId],
+        );
+      }
+
+      return (
+        await c.query(
+          `SELECT id, name, default_rate::float8 AS "defaultRate", description, is_active AS "isActive", sort_order AS "sortOrder"
+           FROM banquet_menu_packages
+           WHERE property_id = $1
+           ORDER BY sort_order ASC, name ASC`,
+          [user.propertyId],
+        )
+      ).rows;
+    });
+  }
+
+  @Post('packages')
+  @RequirePermission(PERMISSIONS.BANQUET_MANAGE)
+  async createMenuPackage(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { name: string; defaultRate: number; description?: string },
+  ) {
+    const name = (body?.name || '').trim();
+    if (!name) throw new BadRequestException('Package name is required.');
+    const rate = Math.max(0, Number(body?.defaultRate) || 0);
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const dup = await c.query(
+        `SELECT 1 FROM banquet_menu_packages WHERE property_id = $1 AND lower(name) = lower($2)`,
+        [user.propertyId, name],
+      );
+      if (dup.rowCount) throw new BadRequestException(`Banquet menu package "${name}" already exists.`);
+
+      const row = (
+        await c.query(
+          `INSERT INTO banquet_menu_packages (tenant_id, property_id, name, default_rate, description, sort_order)
+           VALUES ($1, $2, $3, $4, $5, (SELECT coalesce(max(sort_order), 0) + 1 FROM banquet_menu_packages WHERE property_id = $2))
+           RETURNING id, name, default_rate::float8 AS "defaultRate", description, is_active AS "isActive", sort_order AS "sortOrder"`,
+          [user.tenantId, user.propertyId, name, rate, body?.description?.trim() || null],
+        )
+      ).rows[0];
+      return { success: true, pkg: row, message: `Package "${row.name}" created.` };
+    });
+  }
+
+  @Patch('packages/:id')
+  @RequirePermission(PERMISSIONS.BANQUET_MANAGE)
+  async updateMenuPackage(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { name?: string; defaultRate?: number; description?: string; isActive?: boolean },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body?.name !== undefined && body.name.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body?.defaultRate !== undefined && Number.isFinite(Number(body.defaultRate))) {
+        params.push(Math.max(0, Number(body.defaultRate)));
+        updates.push(`default_rate = $${params.length}`);
+      }
+      if (body?.description !== undefined) {
+        params.push(body.description.trim() || null);
+        updates.push(`description = $${params.length}`);
+      }
+      if (typeof body?.isActive === 'boolean') {
+        params.push(body.isActive);
+        updates.push(`is_active = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('No package fields provided.');
+
+      const res = await c.query(
+        `UPDATE banquet_menu_packages
+         SET ${updates.join(', ')}, updated_at = now()
+         WHERE id = $1 AND property_id = $2
+         RETURNING id, name, default_rate::float8 AS "defaultRate", description, is_active AS "isActive", sort_order AS "sortOrder"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Banquet package not found.');
+      return { success: true, pkg: res.rows[0], message: `Package "${res.rows[0].name}" updated.` };
+    });
+  }
+
+  @Delete('packages/:id')
+  @RequirePermission(PERMISSIONS.BANQUET_MANAGE)
+  async deleteMenuPackage(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const countRes = await c.query(
+        `SELECT count(*)::int AS count FROM banquet_menu_packages WHERE property_id = $1`,
+        [user.propertyId],
+      );
+      if (Number(countRes.rows[0]?.count ?? 0) <= 1) {
+        throw new BadRequestException('Cannot delete the only remaining banquet catering package.');
+      }
+
+      const res = await c.query(
+        `DELETE FROM banquet_menu_packages WHERE id = $1 AND property_id = $2 RETURNING name`,
+        [id, user.propertyId],
+      );
+      if (!res.rowCount) throw new NotFoundException('Banquet package not found.');
+      return { success: true, message: `Package "${res.rows[0].name}" deleted.` };
     });
   }
 }

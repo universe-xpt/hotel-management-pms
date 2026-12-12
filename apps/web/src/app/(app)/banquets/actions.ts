@@ -137,3 +137,60 @@ export async function getFunctionProspectusAction(id: string) {
     return { ok: false, error: errorMessage(err) };
   }
 }
+
+export async function deleteBanquetBookingAction(id: string) {
+  try {
+    const res = await api<any>(`/hotel/banquets/bookings/${id}`, { method: 'DELETE' });
+    revalidatePath('/banquets');
+    revalidatePath('/dashboard');
+    return { ok: true, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function createBanquetPackageAction(input: {
+  name: string;
+  defaultRate: number;
+  description?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/banquets/packages', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/banquets');
+    revalidatePath('/settings');
+    return { ok: true, pkg: res.pkg, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function updateBanquetPackageAction(
+  id: string,
+  input: { name?: string; defaultRate?: number; description?: string; isActive?: boolean },
+) {
+  try {
+    const res = await api<any>(`/hotel/banquets/packages/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/banquets');
+    revalidatePath('/settings');
+    return { ok: true, pkg: res.pkg, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteBanquetPackageAction(id: string) {
+  try {
+    const res = await api<any>(`/hotel/banquets/packages/${id}`, { method: 'DELETE' });
+    revalidatePath('/banquets');
+    revalidatePath('/settings');
+    return { ok: true, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

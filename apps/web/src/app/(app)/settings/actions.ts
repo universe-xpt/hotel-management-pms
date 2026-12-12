@@ -975,6 +975,50 @@ export async function deleteStaffSetting(id: string, fullName: string) {
   redirect(`/settings?tab=staff&ok=${encodeURIComponent(`${fullName} removed from property staff`)}`);
 }
 
+export async function updatePosTerminalAction(
+  id: string,
+  input: {
+    name?: string;
+    provider?: string;
+    connectionType?: string;
+    terminalId?: string;
+    merchantId?: string;
+    ipAddress?: string;
+    port?: number;
+    apiKey?: string;
+    webhookSecret?: string;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/pos/terminals/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/billing');
+    return { ok: true, terminal: res };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function updateStaffProfileSettingAction(
+  id: string,
+  input: { fullName?: string; role?: string; department?: string; shift?: string },
+) {
+  try {
+    const res = await api<any>(`/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/staff');
+    return { ok: true, staff: res.staff, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
 // --- Statutory Compliance Settings ---
 export async function updateComplianceSetting(fd: FormData) {
   let error: string | null = null;

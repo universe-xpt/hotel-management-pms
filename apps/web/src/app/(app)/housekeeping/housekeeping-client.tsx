@@ -1,12 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CustomDropdown } from '@/components/dropdown';
 import {
   turnaroundRoomAction,
   postMinibarChargeHousekeepingAction,
   createLostAndFoundAction,
   claimLostAndFoundAction,
+  updateLostAndFoundAction,
+  deleteLostAndFoundAction,
   toggleRoomDndAction,
 } from './actions';
 
@@ -82,6 +85,7 @@ export function HousekeepingClient({
   initialTab = 'turnaround',
   readOnly = false,
 }: HousekeepingClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<'turnaround' | 'audit' | 'lost_found'>(initialTab);
   const [selectedFloor, setSelectedFloor] = useState<number | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'needs_attention' | 'available' | 'occupied' | 'maintenance'>('needs_attention');
@@ -92,6 +96,16 @@ export function HousekeepingClient({
   const [minibarRoom, setMinibarRoom] = useState<HousekeepingRoom | null>(null);
   const [isLostFoundModalOpen, setIsLostFoundModalOpen] = useState(false);
   const [claimItem, setClaimItem] = useState<LostAndFoundItem | null>(null);
+  const [editingLostItem, setEditingLostItem] = useState<{
+    id: string;
+    roomNumber: string;
+    itemName: string;
+    category: string;
+    storageLocation: string;
+    finderName: string;
+    description: string;
+  } | null>(null);
+  const [lfBusy, setLfBusy] = useState(false);
   const [selectedMinibarItem, setSelectedMinibarItem] = useState(minibarCatalog[0]?.id || '');
   const [minibarQty, setMinibarQty] = useState(1);
 
@@ -525,14 +539,49 @@ export function HousekeepingClient({
                     {item.guestName && (
                       <p className="text-[11px] text-muted-foreground">Claimed by: {item.guestName}</p>
                     )}
-                    {item.status === 'found' && !readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => setClaimItem(item)}
-                        className="w-full py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs cursor-pointer"
-                      >
-                        Mark Claimed
-                      </button>
+                    {!readOnly && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {item.status === 'found' && (
+                          <button
+                            type="button"
+                            onClick={() => setClaimItem(item)}
+                            className="flex-1 py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs cursor-pointer"
+                          >
+                            Mark Claimed
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingLostItem({
+                              id: item.id,
+                              roomNumber: item.roomNumber,
+                              itemName: item.itemName,
+                              category: item.category,
+                              storageLocation: item.storageLocation,
+                              finderName: item.finderName,
+                              description: item.description || '',
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg border border-border bg-card text-foreground font-bold text-xs hover:bg-muted cursor-pointer"
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={lfBusy}
+                          onClick={async () => {
+                            if (!confirm(`Delete Lost & Found log "${item.itemName}"?`)) return;
+                            setLfBusy(true);
+                            await deleteLostAndFoundAction(item.id);
+                            setLfBusy(false);
+                            router.refresh();
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold text-xs hover:bg-rose-600 hover:text-white cursor-pointer"
+                        >
+                          🗑️
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -580,14 +629,49 @@ export function HousekeepingClient({
                           )}
                         </td>
                         <td className="py-2.5 px-3">
-                          {item.status === 'found' && !readOnly && (
-                            <button
-                              type="button"
-                              onClick={() => setClaimItem(item)}
-                              className="px-2.5 py-1 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-[11px] cursor-pointer"
-                            >
-                              Mark Claimed
-                            </button>
+                          {!readOnly && (
+                            <div className="flex items-center gap-1.5">
+                              {item.status === 'found' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setClaimItem(item)}
+                                  className="px-2.5 py-1 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-[11px] cursor-pointer"
+                                >
+                                  Mark Claimed
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingLostItem({
+                                    id: item.id,
+                                    roomNumber: item.roomNumber,
+                                    itemName: item.itemName,
+                                    category: item.category,
+                                    storageLocation: item.storageLocation,
+                                    finderName: item.finderName,
+                                    description: item.description || '',
+                                  })
+                                }
+                                className="px-2 py-1 rounded-lg border border-border bg-card text-foreground font-bold text-[11px] hover:bg-muted cursor-pointer"
+                              >
+                                ✏️ Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={lfBusy}
+                                onClick={async () => {
+                                  if (!confirm(`Delete Lost & Found log "${item.itemName}"?`)) return;
+                                  setLfBusy(true);
+                                  await deleteLostAndFoundAction(item.id);
+                                  setLfBusy(false);
+                                  router.refresh();
+                                }}
+                                className="px-2 py-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold text-[11px] hover:bg-rose-600 hover:text-white cursor-pointer"
+                              >
+                                🗑️
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -982,6 +1066,76 @@ export function HousekeepingClient({
                 >
                   Confirm Handover &amp; Claim
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Lost & Found Item Modal */}
+      {editingLostItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Lost &amp; Found Entry</h3>
+              <button type="button" onClick={() => setEditingLostItem(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setLfBusy(true);
+                const res = await updateLostAndFoundAction(editingLostItem.id, editingLostItem);
+                setLfBusy(false);
+                if (res.ok) {
+                  setEditingLostItem(null);
+                  router.refresh();
+                } else {
+                  alert(res.error || 'Could not update Lost & Found item.');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Room / Location *</label>
+                  <input required value={editingLostItem.roomNumber} onChange={(e) => setEditingLostItem({ ...editingLostItem, roomNumber: e.target.value })} className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-foreground" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Category</label>
+                  <CustomDropdown
+                    value={editingLostItem.category}
+                    onChange={(v) => setEditingLostItem({ ...editingLostItem, category: v })}
+                    options={[
+                      { value: 'electronics', label: 'Electronics' },
+                      { value: 'jewellery', label: 'Jewellery & Valuables' },
+                      { value: 'clothing', label: 'Clothing & Footwear' },
+                      { value: 'documents', label: 'Documents & Keys' },
+                      { value: 'other', label: 'Other' },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Item Name *</label>
+                <input required value={editingLostItem.itemName} onChange={(e) => setEditingLostItem({ ...editingLostItem, itemName: e.target.value })} className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-foreground" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Storage Locker</label>
+                  <input value={editingLostItem.storageLocation} onChange={(e) => setEditingLostItem({ ...editingLostItem, storageLocation: e.target.value })} className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-foreground" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Finder Name</label>
+                  <input value={editingLostItem.finderName} onChange={(e) => setEditingLostItem({ ...editingLostItem, finderName: e.target.value })} className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-foreground" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description</label>
+                <input value={editingLostItem.description} onChange={(e) => setEditingLostItem({ ...editingLostItem, description: e.target.value })} className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-foreground" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingLostItem(null)} className="px-4 py-2 rounded-xl border border-border font-bold text-muted-foreground hover:bg-muted/40 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={lfBusy} className="px-4 py-2 rounded-xl bg-primary text-primary-foreground font-bold hover:opacity-90 cursor-pointer">{lfBusy ? 'Saving…' : 'Save Changes'}</button>
               </div>
             </form>
           </div>

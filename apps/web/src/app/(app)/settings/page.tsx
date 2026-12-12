@@ -50,6 +50,9 @@ export default async function SettingsHubPage({
     dynamicPricingRules,
     housekeepingLogs,
     reservedBookings,
+    kitchenStations,
+    diningZones,
+    banquetPackages,
   ] = await Promise.all([
     getMe(),
     searchParams,
@@ -128,6 +131,9 @@ export default async function SettingsHubPage({
     api<any[]>('/hotel/pricing-rules').catch(() => []),
     api<any[]>('/hotel/housekeeping/logs').catch(() => []),
     api<any[]>('/hotel/reservations?status=reserved').catch(() => []),
+    api<any[]>('/hotel/restaurant/kitchen-stations').catch(() => []),
+    api<any[]>('/hotel/restaurant/zones').catch(() => []),
+    api<any[]>('/hotel/banquets/packages').catch(() => []),
   ]);
 
   const staffList = Array.isArray(users) ? users : (users?.staff ?? []);
@@ -186,6 +192,9 @@ export default async function SettingsHubPage({
         dynamicPricingRules={dynamicPricingRules}
         housekeepingLogs={housekeepingLogs}
         reservedBookings={reservedBookings}
+        kitchenStations={kitchenStations}
+        diningZones={diningZones}
+        banquetPackages={banquetPackages}
         readOnly={ent.readOnly}
       />
     </>

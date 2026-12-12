@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { CustomDropdown } from '@/components/dropdown';
-import { createStaff, toggleStaffStatus, removeStaff, type ActionState } from './actions';
+import { createStaff, updateStaffAction, toggleStaffStatus, removeStaff, type ActionState } from './actions';
 
 interface StaffUser {
   id: string;
@@ -42,6 +42,47 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
   const [search, setSearch] = useState('');
   const [pending, startTransition] = useTransition();
   const [formState, setFormState] = useState<ActionState>(null);
+  const [editingStaff, setEditingStaff] = useState<{
+    id: string;
+    fullName: string;
+    role: string;
+    department: string;
+    shift: string;
+  } | null>(null);
+  const [editErr, setEditErr] = useState<string | null>(null);
+
+  const handleSaveEditStaff = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff) return;
+    setEditErr(null);
+    startTransition(async () => {
+      const res = await updateStaffAction(editingStaff.id, {
+        fullName: editingStaff.fullName,
+        role: editingStaff.role,
+        department: editingStaff.department,
+        shift: editingStaff.shift,
+      });
+      if (!res.ok) {
+        setEditErr(res.error || 'Failed to update staff member.');
+        return;
+      }
+      setData((prev) => ({
+        ...prev,
+        staff: prev.staff.map((m) =>
+          m.id === editingStaff.id
+            ? {
+                ...m,
+                fullName: editingStaff.fullName,
+                role: editingStaff.role as StaffUser['role'],
+                department: editingStaff.department,
+                shift: editingStaff.shift,
+              }
+            : m,
+        ),
+      }));
+      setEditingStaff(null);
+    });
+  };
 
   useEffect(() => {
     if (!isAddOpen) return;
@@ -300,6 +341,24 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                       <span className="text-[11px] text-muted-foreground">{s.department} · {s.shift}</span>
                     </div>
                     <div className="flex items-center gap-2 pt-1">
+                      {s.role !== 'owner' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditErr(null);
+                            setEditingStaff({
+                              id: s.id,
+                              fullName: s.fullName,
+                              role: s.role,
+                              department: s.department,
+                              shift: s.shift,
+                            });
+                          }}
+                          className="min-h-[34px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors cursor-pointer"
+                        >
+                          ✏️ Edit
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(s.id)}
@@ -381,7 +440,26 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                           {s.isActive ? 'Active' : 'Suspended'}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-right space-x-2">
+                      <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
+                        {s.role !== 'owner' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditErr(null);
+                              setEditingStaff({
+                                id: s.id,
+                                fullName: s.fullName,
+                                role: s.role,
+                                department: s.department,
+                                shift: s.shift,
+                              });
+                            }}
+                            disabled={pending}
+                            className="min-h-[36px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
+                          >
+                            ✏️ Edit
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(s.id)}
@@ -729,6 +807,70 @@ export function StaffView({ initialData }: { initialData: StaffData }) {
                   className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer"
                 >
                   {pending ? 'Provisioning...' : 'Provision Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-display text-base font-bold text-slate-950">✏️ Edit Staff Profile</h3>
+              <button type="button" onClick={() => setEditingStaff(null)} className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
+            </div>
+            {editErr && (
+              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">{editErr}</div>
+            )}
+            <form onSubmit={handleSaveEditStaff} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-900 mb-1">Full Name *</label>
+                <input
+                  required
+                  value={editingStaff.fullName}
+                  onChange={(e) => setEditingStaff({ ...editingStaff, fullName: e.target.value })}
+                  className="h-9 w-full rounded-xl border border-slate-300 px-3 font-medium text-slate-900"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-900 mb-1">Role</label>
+                  <CustomDropdown
+                    value={editingStaff.role}
+                    onChange={(v) => setEditingStaff({ ...editingStaff, role: v })}
+                    options={data.allowedRoles.map((r) => ({ value: r, label: r.toUpperCase() }))}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-900 mb-1">Department</label>
+                  <input
+                    value={editingStaff.department}
+                    onChange={(e) => setEditingStaff({ ...editingStaff, department: e.target.value })}
+                    className="h-9 w-full rounded-xl border border-slate-300 px-3 font-medium text-slate-900"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-900 mb-1">Assigned Shift</label>
+                <CustomDropdown
+                  value={editingStaff.shift}
+                  onChange={(v) => setEditingStaff({ ...editingStaff, shift: v })}
+                  options={[
+                    { value: 'Morning Shift', label: 'Morning Shift' },
+                    { value: 'Evening Shift', label: 'Evening Shift' },
+                    { value: 'Night Shift', label: 'Night Shift' },
+                    { value: 'General', label: 'General' },
+                  ]}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setEditingStaff(null)} className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={pending} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 cursor-pointer">
+                  {pending ? 'Saving…' : 'Save Staff Changes'}
                 </button>
               </div>
             </form>

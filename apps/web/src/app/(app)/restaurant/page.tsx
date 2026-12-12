@@ -11,7 +11,7 @@ import {
 } from './restaurant-pos-view';
 
 export default async function RestaurantPage() {
-  const [me, ent, outlets, tables, categories, kots, reservations, activeShift] = await Promise.all([
+  const [me, ent, outlets, tables, categories, kots, reservations, activeShift, kitchenStations, diningZones] = await Promise.all([
     getMe(),
     requireFeature(FEATURES.HOTEL_RESTAURANT_POS),
     api<OutletDto[]>('/hotel/restaurant/outlets').catch(() => []),
@@ -20,6 +20,8 @@ export default async function RestaurantPage() {
     api<KotOrderDto[]>('/hotel/restaurant/kots').catch(() => []),
     api<any[]>('/hotel/reservations?status=checked_in').catch(() => []),
     api<any>('/hotel/restaurant/shifts/active').catch(() => null),
+    api<any[]>('/hotel/restaurant/kitchen-stations').catch(() => []),
+    api<any[]>('/hotel/restaurant/zones').catch(() => []),
   ]);
 
   if (me.role === 'housekeeping') {
@@ -48,6 +50,8 @@ export default async function RestaurantPage() {
         kots={kots}
         checkedInRooms={checkedInRooms}
         initialShift={activeShift}
+        initialKitchenStations={kitchenStations}
+        initialDiningZones={diningZones}
       />
     </div>
   );

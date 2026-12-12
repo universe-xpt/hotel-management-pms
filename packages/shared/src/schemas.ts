@@ -777,6 +777,7 @@ export const createMenuItemSchema = z.object({
   description: z.string().trim().max(300).optional(),
   sacCode: z.string().trim().max(20).default('996331'),
   gstRate: z.coerce.number().finite().default(5.0),
+  kitchenStation: z.string().trim().min(1).max(60).optional(),
 });
 export type CreateMenuItemInput = z.infer<typeof createMenuItemSchema>;
 
@@ -808,7 +809,7 @@ export type UpdateAggregatorOrderStatusInput = z.infer<typeof updateAggregatorOr
 
 export const toggleMenuItemStockSchema = z.object({
   isOutOfStock: z.boolean(),
-  kitchenStation: z.enum(['tandoor', 'main_kitchen', 'bar', 'pantry', 'bakery']).optional(),
+  kitchenStation: z.string().trim().min(1).max(60).optional(),
 });
 export type ToggleMenuItemStockInput = z.infer<typeof toggleMenuItemStockSchema>;
 

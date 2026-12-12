@@ -680,6 +680,87 @@ export class RoomsController {
     });
   }
 
+  @Patch(['housekeeping/lost-and-found/:id', 'rooms/housekeeping/lost-and-found/:id'])
+  @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
+  async updateLostAndFoundItem(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    body: {
+      roomNumber?: string;
+      itemName?: string;
+      category?: string;
+      description?: string;
+      storageLocation?: string;
+      finderName?: string;
+      guestName?: string;
+      guestContact?: string;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body?.roomNumber !== undefined && body.roomNumber.trim()) {
+        params.push(body.roomNumber.trim());
+        updates.push(`room_number = $${params.length}`);
+      }
+      if (body?.itemName !== undefined && body.itemName.trim()) {
+        params.push(body.itemName.trim());
+        updates.push(`item_name = $${params.length}`);
+      }
+      if (body?.category !== undefined && body.category.trim()) {
+        params.push(body.category.trim());
+        updates.push(`category = $${params.length}`);
+      }
+      if (body?.description !== undefined) {
+        params.push(body.description.trim() || null);
+        updates.push(`description = $${params.length}`);
+      }
+      if (body?.storageLocation !== undefined && body.storageLocation.trim()) {
+        params.push(body.storageLocation.trim());
+        updates.push(`storage_location = $${params.length}`);
+      }
+      if (body?.finderName !== undefined && body.finderName.trim()) {
+        params.push(body.finderName.trim());
+        updates.push(`finder_name = $${params.length}`);
+      }
+      if (body?.guestName !== undefined) {
+        params.push(body.guestName.trim() || null);
+        updates.push(`guest_name = $${params.length}`);
+      }
+      if (body?.guestContact !== undefined) {
+        params.push(body.guestContact.trim() || null);
+        updates.push(`guest_contact = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('No Lost & Found fields provided to update.');
+
+      const res = await c.query(
+        `UPDATE lost_and_found_items
+         SET ${updates.join(', ')}
+         WHERE id = $1 AND property_id = $2
+         RETURNING id, room_number AS "roomNumber", item_name AS "itemName",
+                   description, category, storage_location AS "storageLocation", status,
+                   finder_name AS "finderName", guest_name AS "guestName", guest_contact AS "guestContact"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Lost & Found item not found.');
+      return { success: true, item: res.rows[0] };
+    });
+  }
+
+  @Delete(['housekeeping/lost-and-found/:id', 'rooms/housekeeping/lost-and-found/:id'])
+  @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
+  async deleteLostAndFoundItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const res = await c.query(
+        `DELETE FROM lost_and_found_items WHERE id = $1 AND property_id = $2 RETURNING item_name AS "itemName"`,
+        [id, user.propertyId],
+      );
+      if (!res.rowCount) throw new NotFoundException('Lost & Found item not found.');
+      return { success: true, message: `Removed "${res.rows[0].itemName}" from Lost & Found register.` };
+    });
+  }
+
   @Post([':id/toggle-dnd', 'rooms/:id/toggle-dnd'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async toggleRoomDnd(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {

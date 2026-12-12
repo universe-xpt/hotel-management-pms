@@ -6,6 +6,7 @@ import { CustomDatePicker, CustomDropdown } from '@/components/ui';
 import {
   createBanquetBookingAction,
   updateBanquetBookingAction,
+  deleteBanquetBookingAction,
   getFunctionProspectusAction,
 } from './actions';
 import { FunctionProspectusModal, type FunctionProspectusData } from './function-prospectus-modal';
@@ -54,7 +55,15 @@ const VENUE_TYPE_LABELS: Record<string, { label: string; icon: string }> = {
   CONFERENCE_CENTER: { label: 'Conference Center', icon: '🎙️' },
 };
 
-const MENU_PACKAGES = [
+export interface BanquetPackageDto {
+  id: string;
+  name: string;
+  defaultRate: number;
+  description?: string | null;
+  isActive: boolean;
+}
+
+const DEFAULT_MENU_PACKAGES = [
   { name: 'Standard Buffet', defaultRate: 850 },
   { name: 'Royal Awadhi Feast', defaultRate: 1150 },
   { name: 'Imperial Mughlai & Continental Spread', defaultRate: 1450 },
@@ -65,10 +74,16 @@ const MENU_PACKAGES = [
 export function BanquetClient({
   initialVenues,
   initialBookings,
+  initialPackages = [],
 }: {
   initialVenues: Venue[];
   initialBookings: BanquetBooking[];
+  initialPackages?: BanquetPackageDto[];
 }) {
+  const menuPackages =
+    initialPackages.length > 0
+      ? initialPackages.map((p) => ({ name: p.name, defaultRate: Number(p.defaultRate) || 0 }))
+      : DEFAULT_MENU_PACKAGES;
   const router = useRouter();
   const [venues] = useState<Venue[]>(initialVenues);
   const [bookings, setBookings] = useState<BanquetBooking[]>(initialBookings);
@@ -89,8 +104,8 @@ export function BanquetClient({
   const [eventDate, setEventDate] = useState(new Date().toISOString().slice(0, 10));
   const [slot, setSlot] = useState<'MORNING' | 'EVENING' | 'FULL_DAY'>('EVENING');
   const [paxCount, setPaxCount] = useState('150');
-  const [menuPackage, setMenuPackage] = useState(MENU_PACKAGES[1].name);
-  const [ratePerPax, setRatePerPax] = useState(String(MENU_PACKAGES[1].defaultRate));
+  const [menuPackage, setMenuPackage] = useState(menuPackages[1]?.name || menuPackages[0]?.name || 'Standard Buffet');
+  const [ratePerPax, setRatePerPax] = useState(String(menuPackages[1]?.defaultRate ?? menuPackages[0]?.defaultRate ?? 850));
   const [hallRental, setHallRental] = useState('35000');
   const [decorAvCharges, setDecorAvCharges] = useState('15000');
   const [advancePaid, setAdvancePaid] = useState('50000');
@@ -103,7 +118,7 @@ export function BanquetClient({
   const [editEventDate, setEditEventDate] = useState('');
   const [editSlot, setEditSlot] = useState<'MORNING' | 'EVENING' | 'FULL_DAY'>('EVENING');
   const [editPaxCount, setEditPaxCount] = useState('0');
-  const [editMenuPackage, setEditMenuPackage] = useState(MENU_PACKAGES[0].name);
+  const [editMenuPackage, setEditMenuPackage] = useState(menuPackages[0]?.name || 'Standard Buffet');
   const [editRatePerPax, setEditRatePerPax] = useState('0');
   const [editHallRental, setEditHallRental] = useState('0');
   const [editDecorAv, setEditDecorAv] = useState('0');
@@ -474,21 +489,42 @@ export function BanquetClient({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => openEditBooking(b)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
+                    className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
                   >
-                    ✏️ Edit / Settle
+                    ✏️ Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => handleOpenFp(b.id)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
+                    className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:bg-muted/50 transition cursor-pointer shadow-2xs"
                   >
-                    📋 Print BEO
+                    📋 BEO
                   </button>
+                  {b.status !== 'COMPLETED' && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={async () => {
+                        if (!confirm(`Delete event booking ${b.bookingNumber} (${b.eventName})?`)) return;
+                        setLoading(true);
+                        const res = await deleteBanquetBookingAction(b.id);
+                        setLoading(false);
+                        if (!res.ok) {
+                          alert(res.error || 'Could not delete booking');
+                          return;
+                        }
+                        setBookings((prev) => prev.filter((item) => item.id !== b.id));
+                        router.refresh();
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition cursor-pointer shadow-2xs"
+                    >
+                      🗑️ Delete
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -579,6 +615,27 @@ export function BanquetClient({
                       >
                         📋 Print BEO
                       </button>
+                      {b.status !== 'COMPLETED' && (
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={async () => {
+                            if (!confirm(`Delete event booking ${b.bookingNumber} (${b.eventName})?`)) return;
+                            setLoading(true);
+                            const res = await deleteBanquetBookingAction(b.id);
+                            setLoading(false);
+                            if (!res.ok) {
+                              alert(res.error || 'Could not delete booking');
+                              return;
+                            }
+                            setBookings((prev) => prev.filter((item) => item.id !== b.id));
+                            router.refresh();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition cursor-pointer shadow-2xs"
+                        >
+                          🗑️
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -749,10 +806,10 @@ export function BanquetClient({
                     value={menuPackage}
                     onChange={(val) => {
                       setMenuPackage(val);
-                      const pkg = MENU_PACKAGES.find((p) => p.name === val);
+                      const pkg = menuPackages.find((p) => p.name === val);
                       if (pkg) setRatePerPax(String(pkg.defaultRate));
                     }}
-                    options={MENU_PACKAGES.map((p) => ({
+                    options={menuPackages.map((p) => ({
                       value: p.name,
                       label: `${p.name} (₹${p.defaultRate}/pax)`,
                     }))}
@@ -1012,6 +1069,21 @@ export function BanquetClient({
                     ]}
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Catering Menu Package</label>
+                <CustomDropdown
+                  value={editMenuPackage}
+                  onChange={(val) => {
+                    setEditMenuPackage(val);
+                    const pkg = menuPackages.find((p) => p.name === val);
+                    if (pkg) setEditRatePerPax(String(pkg.defaultRate));
+                  }}
+                  options={menuPackages.map((p) => ({
+                    value: p.name,
+                    label: `${p.name} (₹${p.defaultRate}/pax)`,
+                  }))}
+                />
               </div>
               <div>
                 <label className="block font-bold mb-1">Special Setup &amp; Kitchen Notes</label>

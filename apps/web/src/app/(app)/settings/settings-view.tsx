@@ -61,7 +61,14 @@ import {
   updateDynamicPricingRuleSetting,
   deleteDynamicPricingRuleSetting,
   logHousekeepingTurnaroundSetting,
+  updatePosTerminalAction,
+  updateStaffProfileSettingAction,
 } from './actions';
+import {
+  createBanquetPackageAction,
+  updateBanquetPackageAction,
+  deleteBanquetPackageAction,
+} from '../banquets/actions';
 import {
   updateCategoryAction,
   deleteCategoryAction,
@@ -89,6 +96,12 @@ import {
   updateMenuItemAction,
   deleteMenuItemAction,
   toggleMenuItemStockAction,
+  createKitchenStationAction,
+  updateKitchenStationAction,
+  deleteKitchenStationAction,
+  createDiningZoneAction,
+  updateDiningZoneAction,
+  deleteDiningZoneAction,
 } from '../restaurant/actions';
 
 export interface RoomTypeRecord {
@@ -379,6 +392,27 @@ interface SettingsViewProps {
     checkIn: string;
     checkOut: string;
   }[];
+  kitchenStations?: {
+    id: string;
+    code: string;
+    name: string;
+    icon: string;
+    printerName?: string | null;
+    dishCount?: number;
+  }[];
+  diningZones?: {
+    id: string;
+    name: string;
+    icon: string;
+    tableCount?: number;
+  }[];
+  banquetPackages?: {
+    id: string;
+    name: string;
+    defaultRate: number;
+    description?: string | null;
+    isActive: boolean;
+  }[];
   readOnly: boolean;
 }
 
@@ -429,6 +463,9 @@ export function SettingsView({
   dynamicPricingRules = [],
   housekeepingLogs = [],
   reservedBookings = [],
+  kitchenStations = [],
+  diningZones = [],
+  banquetPackages = [],
   readOnly,
 }: SettingsViewProps) {
   const router = useRouter();
@@ -521,21 +558,73 @@ export function SettingsView({
     return () => clearInterval(timer);
   }, [toast?.id]);
 
-  // Floor zone state
-  const existingZones = Array.from(
-    new Set(
-      tables.map((t) => t.section || 'Main AC Hall').concat([
-        'Main AC Hall',
-        'Bar & Lounge',
-        'Open Terrace Garden',
-        'Family Mezzanine',
-        'Ground Floor Cafe',
-        'Poolside Deck',
-      ]),
-    ),
-  ).filter(Boolean);
+  // Floor zone & Kitchen stations state (synced via DB)
+  const initialZonesList = useMemo(() => {
+    const dbNames = diningZones.map((z) => z.name);
+    const tableNames = tables.map((t) => t.section || 'Main AC Hall');
+    return Array.from(new Set([...dbNames, ...tableNames, 'Main AC Hall'])).filter(Boolean);
+  }, [diningZones, tables]);
 
-  const [zones, setZones] = useState<string[]>(existingZones);
+  const [zones, setZones] = useState<string[]>(initialZonesList);
+  useEffect(() => {
+    setZones(initialZonesList);
+  }, [initialZonesList]);
+
+  const [localStations, setLocalStations] = useState(
+    kitchenStations.length > 0
+      ? kitchenStations
+      : [
+          { id: 'main_kitchen', code: 'main_kitchen', name: 'Main Kitchen & Curry', icon: '🍳', printerName: null, dishCount: 0 },
+          { id: 'tandoor', code: 'tandoor', name: 'Tandoor & Clay Oven', icon: '🔥', printerName: null, dishCount: 0 },
+          { id: 'bar', code: 'bar', name: 'Bar & Beverages', icon: '🍸', printerName: null, dishCount: 0 },
+          { id: 'pantry', code: 'pantry', name: 'Pantry & Cold Kitchen', icon: '🥗', printerName: null, dishCount: 0 },
+          { id: 'bakery', code: 'bakery', name: 'Bakery & Desserts', icon: '🥖', printerName: null, dishCount: 0 },
+        ],
+  );
+  useEffect(() => {
+    if (kitchenStations.length > 0) setLocalStations(kitchenStations);
+  }, [kitchenStations]);
+
+  const [newStationName, setNewStationName] = useState('');
+  const [newStationIcon, setNewStationIcon] = useState('🍳');
+  const [newStationPrinter, setNewStationPrinter] = useState('');
+  const [editingStation, setEditingStation] = useState<{
+    id: string;
+    code: string;
+    name: string;
+    icon: string;
+    printerName: string;
+  } | null>(null);
+
+  const [editingTerminal, setEditingTerminal] = useState<{
+    id: string;
+    name: string;
+    provider: string;
+    connectionType: string;
+    terminalId: string;
+    merchantId: string;
+    ipAddress: string;
+    port: string;
+  } | null>(null);
+
+  const [editingStaff, setEditingStaff] = useState<{
+    id: string;
+    fullName: string;
+    role: string;
+    department: string;
+    shift: string;
+  } | null>(null);
+
+  const [newPkgName, setNewPkgName] = useState('');
+  const [newPkgRate, setNewPkgRate] = useState('850');
+  const [newPkgDesc, setNewPkgDesc] = useState('');
+  const [editingPkg, setEditingPkg] = useState<{
+    id: string;
+    name: string;
+    defaultRate: string;
+    description: string;
+  } | null>(null);
+
   const [newZoneName, setNewZoneName] = useState('');
   const [renameFrom, setRenameFrom] = useState('');
   const [renameTo, setRenameTo] = useState('');
@@ -573,6 +662,7 @@ export function SettingsView({
       | 'expense_category'
       | 'inventory_category'
       | 'menu_category'
+      | 'kitchen_station'
       | 'room_type'
       | 'floor'
       | 'room'
@@ -693,6 +783,8 @@ export function SettingsView({
       res = { ok: r.ok, error: r.ok ? undefined : r.error, message: r.data?.message };
     } else if (transferModal.kind === 'banquet_venue') {
       res = await deleteVenueTransferAction(transferModal.id, targetValue || undefined);
+    } else if (transferModal.kind === 'kitchen_station') {
+      res = await deleteKitchenStationAction(transferModal.id, targetValue || undefined);
     }
 
     setTransferBusy(false);
@@ -880,56 +972,54 @@ export function SettingsView({
     window.history.pushState({}, '', url.toString());
   };
 
-  const handleAddZone = () => {
+  const handleAddZone = async () => {
     const trimmed = newZoneName.trim();
     if (!trimmed) return;
-    if (zones.includes(trimmed)) {
+    if (zones.some((z) => z.toLowerCase() === trimmed.toLowerCase())) {
       setMsg({ type: 'error', text: `Floor zone "${trimmed}" already exists.` }, 'restaurant');
+      return;
+    }
+    setSubmitting(true);
+    const res = await createDiningZoneAction({ name: trimmed });
+    setSubmitting(false);
+    if (!res.ok) {
+      setMsg({ type: 'error', text: res.error || 'Failed to add floor zone.' }, 'restaurant');
       return;
     }
     setZones((prev) => [...prev, trimmed]);
     setNewZoneName('');
-    try {
-      const czKey = `aura_dine_custom_zones_${defaultOutletId || 'default'}`;
-      const rzKey = `aura_dine_removed_zones_${defaultOutletId || 'default'}`;
-      const existingCustom: string[] = JSON.parse(localStorage.getItem(czKey) || '[]');
-      const existingRemoved: string[] = JSON.parse(localStorage.getItem(rzKey) || '[]');
-      localStorage.setItem(czKey, JSON.stringify(Array.from(new Set([...existingCustom, trimmed]))));
-      localStorage.setItem(rzKey, JSON.stringify(existingRemoved.filter((z) => z !== trimmed)));
-    } catch {}
-    setMsg({ type: 'ok', text: `Added new floor zone: "${trimmed}". You can now assign tables to it.` }, 'restaurant');
+    setMsg({ type: 'ok', text: `Added new floor zone: "${trimmed}". Synced across all POS terminals.` }, 'restaurant');
+    router.refresh();
   };
 
   const handleRenameZone = async () => {
     if (!renameFrom || !renameTo.trim()) return;
     const targetTo = renameTo.trim();
-    const tablesInZone = tables.filter((t) => (t.section || 'Main AC Hall') === renameFrom);
+    const zoneRecord = diningZones.find((z) => z.name === renameFrom);
+    setSubmitting(true);
     try {
-      for (const t of tablesInZone) {
-        await updateRestaurantTableAction(t.id, {
-          tableNumber: t.tableNumber,
-          capacity: t.capacity,
-          section: targetTo,
-        });
+      if (zoneRecord) {
+        const res = await updateDiningZoneAction(zoneRecord.id, { name: targetTo });
+        if (!res.ok) throw new Error(res.error || 'Failed to rename floor zone.');
+      } else {
+        const tablesInZone = tables.filter((t) => (t.section || 'Main AC Hall') === renameFrom);
+        for (const t of tablesInZone) {
+          await updateRestaurantTableAction(t.id, {
+            tableNumber: t.tableNumber,
+            capacity: t.capacity,
+            section: targetTo,
+          });
+        }
       }
       setZones((prev) => prev.map((z) => (z === renameFrom ? targetTo : z)));
-      try {
-        const czKey = `aura_dine_custom_zones_${defaultOutletId || 'default'}`;
-        const existingCustom: string[] = JSON.parse(localStorage.getItem(czKey) || '[]');
-        localStorage.setItem(
-          czKey,
-          JSON.stringify(existingCustom.map((z) => (z === renameFrom ? targetTo : z))),
-        );
-      } catch {}
       setRenameFrom('');
       setRenameTo('');
-      setMsg({
-        type: 'ok',
-        text: `Successfully renamed zone "${renameFrom}" to "${targetTo}" across ${tablesInZone.length} table(s).`,
-      }, 'restaurant');
+      setMsg({ type: 'ok', text: `Renamed zone "${renameFrom}" to "${targetTo}" across all tables.` }, 'restaurant');
       router.refresh();
     } catch (err: any) {
       setMsg({ type: 'error', text: err?.message || 'Failed to rename floor zone.' }, 'restaurant');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -937,11 +1027,15 @@ export function SettingsView({
     if (!targetZone) return;
     setSubmitting(true);
     try {
-      const tablesInZone = tables.filter((t) => (t.section || 'Main AC Hall') === targetZone);
       const remainingZones = zones.filter((z) => z !== targetZone);
       const destination = reassignTo || remainingZones[0] || 'Main AC Hall';
+      const zoneRecord = diningZones.find((z) => z.name === targetZone);
 
-      if (tablesInZone.length > 0) {
+      if (zoneRecord) {
+        const res = await deleteDiningZoneAction(zoneRecord.id, destination);
+        if (!res.ok) throw new Error(res.error || 'Failed to delete floor zone.');
+      } else {
+        const tablesInZone = tables.filter((t) => (t.section || 'Main AC Hall') === targetZone);
         for (const t of tablesInZone) {
           await updateRestaurantTableAction(t.id, {
             tableNumber: t.tableNumber,
@@ -952,24 +1046,11 @@ export function SettingsView({
       }
 
       setZones(remainingZones);
-
-      try {
-        const czKey = `aura_dine_custom_zones_${defaultOutletId || 'default'}`;
-        const rzKey = `aura_dine_removed_zones_${defaultOutletId || 'default'}`;
-        const existingCustom: string[] = JSON.parse(localStorage.getItem(czKey) || '[]');
-        const existingRemoved: string[] = JSON.parse(localStorage.getItem(rzKey) || '[]');
-        localStorage.setItem(czKey, JSON.stringify(existingCustom.filter((z) => z !== targetZone)));
-        localStorage.setItem(rzKey, JSON.stringify(Array.from(new Set([...existingRemoved, targetZone]))));
-      } catch {}
-
       setZoneToDelete(null);
       setZoneToDeleteDropdown('');
       setMsg({
         type: 'ok',
-        text:
-          tablesInZone.length > 0
-            ? `Floor zone "${targetZone}" deleted and ${tablesInZone.length} table(s) moved to "${destination}".`
-            : `Floor zone "${targetZone}" deleted successfully.`,
+        text: `Floor zone "${targetZone}" removed safely.`,
       }, 'restaurant');
       router.refresh();
     } catch (err: any) {
@@ -2179,6 +2260,147 @@ export function SettingsView({
             </div>
           </div>
 
+          {/* Sub-section 1B: Kitchen Stations & KOT Routing CRUD */}
+          <div className="rounded-2xl border border-border bg-muted/20 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>👨‍🍳</span> Kitchen Stations &amp; KOT Routing ({localStations.length})
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Create, rename, or remove kitchen preparation counters (Main Kitchen, Tandoor, Bar, Live Wok, Bakery). Synced live across Dish Catalog, Restaurant POS &amp; KDS filters.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={newStationIcon}
+                onChange={(e) => setNewStationIcon(e.target.value)}
+                maxLength={4}
+                placeholder="🍳"
+                className="w-14 rounded-xl border border-border bg-card px-2 py-1.5 text-center text-xs font-bold text-foreground"
+                aria-label="Kitchen station emoji icon"
+              />
+              <input
+                type="text"
+                value={newStationName}
+                onChange={(e) => setNewStationName(e.target.value)}
+                placeholder="Station Name (e.g. Live Chaat Counter, Wok)"
+                className="flex-1 min-w-[200px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground"
+              />
+              <input
+                type="text"
+                value={newStationPrinter}
+                onChange={(e) => setNewStationPrinter(e.target.value)}
+                placeholder="KOT Printer (Optional)"
+                className="w-44 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground"
+              />
+              <button
+                type="button"
+                disabled={readOnly || submitting || !newStationName.trim()}
+                onClick={async () => {
+                  setSubmitting(true);
+                  const res = await createKitchenStationAction({
+                    name: newStationName.trim(),
+                    icon: newStationIcon.trim() || '🍳',
+                    printerName: newStationPrinter.trim() || undefined,
+                  });
+                  setSubmitting(false);
+                  if (res.ok && res.station) {
+                    setLocalStations((prev) => [...prev, res.station]);
+                    setNewStationName('');
+                    setNewStationPrinter('');
+                    setMsg({ type: 'ok', text: res.message || `Kitchen station created.` }, 'restaurant');
+                    router.refresh();
+                  } else {
+                    setMsg({ type: 'error', text: res.error || 'Could not create kitchen station.' }, 'restaurant');
+                  }
+                }}
+                className="rounded-xl bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              >
+                + Add Station
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {localStations.map((st) => {
+                const attached = allDishes.filter((d) => (d.kitchenStation || 'main_kitchen') === st.code);
+                return (
+                  <div
+                    key={st.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs shadow-2xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-lg shrink-0">{st.icon || '🍳'}</span>
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground truncate">{st.name}</p>
+                        <p className="text-[10px] text-muted-foreground font-mono truncate">
+                          {attached.length} dish(es){st.printerName ? ` · 🖨️ ${st.printerName}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={readOnly || submitting}
+                        onClick={() =>
+                          setEditingStation({
+                            id: st.id,
+                            code: st.code,
+                            name: st.name,
+                            icon: st.icon || '🍳',
+                            printerName: st.printerName || '',
+                          })
+                        }
+                        className="rounded-lg border border-border bg-muted/40 px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                        title={`Edit ${st.name}`}
+                      >
+                        ✏️
+                      </button>
+                      {localStations.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={readOnly || submitting}
+                          onClick={() => {
+                            setTransferErr(null);
+                            setTransferModal({
+                              kind: 'kitchen_station',
+                              id: st.id,
+                              title: `Delete Kitchen Station: "${st.name}"`,
+                              entityName: st.name,
+                              itemLabel: 'menu dish',
+                              targetLabel: 'Move assigned dishes to station',
+                              currentItems: attached.map((d) => ({
+                                id: d.id,
+                                label: d.name,
+                                sub: d.categoryName,
+                              })),
+                              targetOptions: localStations
+                                .filter((other) => other.id !== st.id)
+                                .map((other) => ({
+                                  value: other.code,
+                                  label: `${other.icon} ${other.name}`,
+                                })),
+                              emptyMessage: `No dishes are routed to "${st.name}". Confirm deletion.`,
+                              confirmLabel: attached.length > 0 ? 'Transfer Dishes & Delete Station' : 'Delete Station',
+                              tabKey: 'restaurant',
+                            });
+                          }}
+                          className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                          title={`Delete ${st.name}`}
+                        >
+                          🗑️
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid gap-6 xl:grid-cols-2">
             {/* Add Dining Table Form */}
             <form
@@ -2277,7 +2499,8 @@ export function SettingsView({
                 const name = String(fd.get('name') || '').trim();
                 const price = Number(fd.get('price') || 0);
                 const categoryId = String(fd.get('categoryId') || '');
-                const dietary = (fd.get('dietary') as 'veg' | 'non_veg') || 'veg';
+                const dietary = (fd.get('dietary') as 'veg' | 'non_veg' | 'egg') || 'veg';
+                const kitchenStation = String(fd.get('kitchenStation') || localStations[0]?.code || 'main_kitchen');
                 const sacCode = '996331';
                 const gstRate = 5;
 
@@ -2293,6 +2516,7 @@ export function SettingsView({
                   foodType: dietary,
                   sacCode,
                   gstRate,
+                  kitchenStation,
                 });
                 if (res.ok) {
                   form.reset();
@@ -2344,7 +2568,7 @@ export function SettingsView({
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-bold text-foreground/80 mb-1">
                     Price ({currency})
@@ -2370,6 +2594,18 @@ export function SettingsView({
                       { value: 'egg', label: '🥚 Contains Egg' },
                     ]}
                     aria-label="Dietary tag"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-foreground/80 mb-1">Kitchen Station</label>
+                  <CustomDropdown
+                    name="kitchenStation"
+                    defaultValue={localStations[0]?.code || 'main_kitchen'}
+                    options={localStations.map((st) => ({
+                      value: st.code,
+                      label: `${st.icon} ${st.name}`,
+                    }))}
+                    aria-label="Kitchen station"
                   />
                 </div>
               </div>
@@ -3097,6 +3333,27 @@ export function SettingsView({
                             {term.liveMode ? 'Switch Sandbox' : 'Switch Live'}
                           </button>
                         )}
+                        {isOwner && (
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              setEditingTerminal({
+                                id: term.id,
+                                name: term.name || '',
+                                provider: term.provider || 'pinelabs_plutus',
+                                connectionType: term.connectionType || 'cloud_api',
+                                terminalId: term.terminalId || '',
+                                merchantId: term.merchantId || '',
+                                ipAddress: term.ipAddress || '',
+                                port: term.port ? String(term.port) : '',
+                              })
+                            }
+                            className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                          >
+                            ✏️ Edit
+                          </button>
+                        )}
                         {isOwner && !term.isDefault && (
                           <button
                             type="button"
@@ -3595,6 +3852,22 @@ export function SettingsView({
                       </div>
                       {canManageMember && u.role !== 'owner' && (
                         <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              setEditingStaff({
+                                id: u.id,
+                                fullName: u.fullName || '',
+                                role: u.role || 'frontdesk',
+                                department: u.department || 'Front Office',
+                                shift: u.shift || 'Morning Shift',
+                              })
+                            }
+                            className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                          >
+                            ✏️ Edit
+                          </button>
                           <button
                             type="button"
                             disabled={readOnly}
@@ -4661,6 +4934,127 @@ export function SettingsView({
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Banquet Catering Menu Packages CRUD */}
+          <div className="border-t border-border pt-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>🍽️</span> Catering &amp; Menu Packages Master ({banquetPackages.length})
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Manage per-plate banquet buffet packages &amp; base tariffs selectable when booking events in /banquets.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-foreground/80">+ Add Catering Package</h4>
+                <input
+                  type="text"
+                  value={newPkgName}
+                  onChange={(e) => setNewPkgName(e.target.value)}
+                  placeholder="Package Name (e.g. Royal Wedding Gold)"
+                  className={inputCls}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="10"
+                  value={newPkgRate}
+                  onChange={(e) => setNewPkgRate(e.target.value)}
+                  placeholder="Default ₹ per Plate"
+                  className={inputCls}
+                />
+                <input
+                  type="text"
+                  value={newPkgDesc}
+                  onChange={(e) => setNewPkgDesc(e.target.value)}
+                  placeholder="Courses included (e.g. 4 Starters, 5 Mains)"
+                  className={inputCls}
+                />
+                <button
+                  type="button"
+                  disabled={readOnly || submitting || !newPkgName.trim()}
+                  onClick={async () => {
+                    setSubmitting(true);
+                    const res = await createBanquetPackageAction({
+                      name: newPkgName.trim(),
+                      defaultRate: Number(newPkgRate) || 0,
+                      description: newPkgDesc.trim() || undefined,
+                    });
+                    setSubmitting(false);
+                    if (res.ok) {
+                      setNewPkgName('');
+                      setNewPkgDesc('');
+                      setMsg({ type: 'ok', text: res.message || 'Banquet package created.' }, 'banquets');
+                      router.refresh();
+                    } else {
+                      setMsg({ type: 'error', text: res.error || 'Could not create banquet package.' }, 'banquets');
+                    }
+                  }}
+                  className={btnCls}
+                >
+                  + Add Menu Package
+                </button>
+              </div>
+
+              <div className="lg:col-span-2 divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-72 overflow-y-auto">
+                {banquetPackages.map((pkg) => (
+                  <div key={pkg.id} className="flex flex-wrap items-center justify-between gap-2 p-3 hover:bg-muted/30">
+                    <div className="min-w-0">
+                      <p className="font-bold text-foreground">{pkg.name}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        ₹{Number(pkg.defaultRate).toLocaleString('en-IN')}/pax {pkg.description ? `· ${pkg.description}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() =>
+                          setEditingPkg({
+                            id: pkg.id,
+                            name: pkg.name,
+                            defaultRate: String(pkg.defaultRate),
+                            description: pkg.description || '',
+                          })
+                        }
+                        className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                      >
+                        ✏️ Edit
+                      </button>
+                      {banquetPackages.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={readOnly || submitting}
+                          onClick={async () => {
+                            if (!confirm(`Delete catering package "${pkg.name}"?`)) return;
+                            setSubmitting(true);
+                            const res = await deleteBanquetPackageAction(pkg.id);
+                            setSubmitting(false);
+                            if (res.ok) {
+                              setMsg({ type: 'ok', text: res.message || 'Package deleted.' }, 'banquets');
+                              router.refresh();
+                            } else {
+                              setMsg({ type: 'error', text: res.error || 'Could not delete package.' }, 'banquets');
+                            }
+                          }}
+                          className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {banquetPackages.length === 0 && (
+                  <div className="p-6 text-center text-muted-foreground">No catering packages configured yet.</div>
+                )}
               </div>
             </div>
           </div>
@@ -6554,13 +6948,10 @@ export function SettingsView({
                     size="sm"
                     value={editingDish.kitchenStation}
                     onChange={(v) => setEditingDish({ ...editingDish, kitchenStation: v })}
-                    options={[
-                      { value: 'main_kitchen', label: 'Main Kitchen' },
-                      { value: 'tandoor', label: 'Tandoor' },
-                      { value: 'chinese_wok', label: 'Chinese Wok' },
-                      { value: 'bakery_dessert', label: 'Bakery & Desserts' },
-                      { value: 'bar_beverages', label: 'Bar & Beverages' },
-                    ]}
+                    options={localStations.map((st) => ({
+                      value: st.code,
+                      label: `${st.icon} ${st.name}`,
+                    }))}
                   />
                 </div>
                 <div>
@@ -6717,6 +7108,273 @@ export function SettingsView({
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
                 <button type="button" onClick={() => setEditingCommonExpense(null)} className={btnGhostCls}>Cancel</button>
                 <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Template'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Kitchen Station Modal */}
+      {editingStation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Kitchen Station</h3>
+              <button type="button" onClick={() => setEditingStation(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateKitchenStationAction(editingStation.id, {
+                  name: editingStation.name,
+                  icon: editingStation.icon,
+                  printerName: editingStation.printerName,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setLocalStations((prev) =>
+                    prev.map((s) =>
+                      s.id === editingStation.id
+                        ? { ...s, name: editingStation.name, icon: editingStation.icon, printerName: editingStation.printerName }
+                        : s,
+                    ),
+                  );
+                  setMsg({ type: 'ok', text: res.message || `Station "${editingStation.name}" updated.` }, 'restaurant');
+                  setEditingStation(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update kitchen station.' }, 'restaurant');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Icon</label>
+                  <input value={editingStation.icon} onChange={(e) => setEditingStation({ ...editingStation, icon: e.target.value })} className={`${inputCls} text-center`} />
+                </div>
+                <div className="col-span-3">
+                  <label className="block font-bold mb-1">Station Name *</label>
+                  <input required value={editingStation.name} onChange={(e) => setEditingStation({ ...editingStation, name: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">KOT Printer / IP (Optional)</label>
+                <input value={editingStation.printerName} onChange={(e) => setEditingStation({ ...editingStation, printerName: e.target.value })} placeholder="e.g. Epson TM-T82 Tandoor" className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingStation(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Station'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit POS Terminal Modal */}
+      {editingTerminal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit POS Terminal / QR Box</h3>
+              <button type="button" onClick={() => setEditingTerminal(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updatePosTerminalAction(editingTerminal.id, {
+                  name: editingTerminal.name,
+                  provider: editingTerminal.provider,
+                  connectionType: editingTerminal.connectionType,
+                  terminalId: editingTerminal.terminalId || undefined,
+                  merchantId: editingTerminal.merchantId || undefined,
+                  ipAddress: editingTerminal.ipAddress || undefined,
+                  port: editingTerminal.port ? Number(editingTerminal.port) : undefined,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: `POS Terminal "${editingTerminal.name}" updated.` }, 'payments');
+                  setEditingTerminal(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update terminal.' }, 'payments');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Device Label *</label>
+                <input required value={editingTerminal.name} onChange={(e) => setEditingTerminal({ ...editingTerminal, name: e.target.value })} className={inputCls} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Provider</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingTerminal.provider}
+                    onChange={(v) => setEditingTerminal({ ...editingTerminal, provider: v })}
+                    options={[
+                      { value: 'pinelabs_plutus', label: 'Pine Labs Plutus' },
+                      { value: 'paytm_edc', label: 'Paytm Smart EDC / Soundbox' },
+                      { value: 'razorpay_pos', label: 'Razorpay POS / Dynamic QR' },
+                      { value: 'phonepe_qr', label: 'PhonePe Business QR' },
+                      { value: 'bharatpe_qr', label: 'BharatPe Soundbox' },
+                      { value: 'cashfree_qr', label: 'Cashfree QR' },
+                      { value: 'mswipe', label: 'Mswipe EDC' },
+                      { value: 'innoviti', label: 'Innoviti EDC' },
+                      { value: 'static_qr_box', label: 'Static Counter QR Box' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Terminal ID (TID)</label>
+                  <input value={editingTerminal.terminalId} onChange={(e) => setEditingTerminal({ ...editingTerminal, terminalId: e.target.value })} className={`${inputCls} font-mono uppercase`} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Merchant ID (MID)</label>
+                  <input value={editingTerminal.merchantId} onChange={(e) => setEditingTerminal({ ...editingTerminal, merchantId: e.target.value })} className={`${inputCls} font-mono uppercase`} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Local LAN IP</label>
+                  <input value={editingTerminal.ipAddress} onChange={(e) => setEditingTerminal({ ...editingTerminal, ipAddress: e.target.value })} placeholder="192.168.1.50" className={`${inputCls} font-mono`} />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingTerminal(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Terminal'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Staff Profile Modal */}
+      {editingStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Staff Member</h3>
+              <button type="button" onClick={() => setEditingStaff(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateStaffProfileSettingAction(editingStaff.id, {
+                  fullName: editingStaff.fullName,
+                  role: editingStaff.role,
+                  department: editingStaff.department,
+                  shift: editingStaff.shift,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || `Updated "${editingStaff.fullName}".` }, 'staff');
+                  setEditingStaff(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update staff member.' }, 'staff');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Full Name *</label>
+                <input required value={editingStaff.fullName} onChange={(e) => setEditingStaff({ ...editingStaff, fullName: e.target.value })} className={inputCls} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Role</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingStaff.role}
+                    onChange={(v) => setEditingStaff({ ...editingStaff, role: v })}
+                    options={[
+                      ...(isOwner
+                        ? [
+                            { value: 'manager', label: 'General Manager' },
+                            { value: 'accountant', label: 'Accountant / Finance' },
+                          ]
+                        : []),
+                      { value: 'frontdesk', label: 'Front Desk / Cashier' },
+                      { value: 'housekeeping', label: 'Housekeeping' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Department</label>
+                  <input value={editingStaff.department} onChange={(e) => setEditingStaff({ ...editingStaff, department: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Shift</label>
+                <CustomDropdown
+                  size="sm"
+                  value={editingStaff.shift}
+                  onChange={(v) => setEditingStaff({ ...editingStaff, shift: v })}
+                  options={[
+                    { value: 'Morning Shift', label: 'Morning Shift' },
+                    { value: 'Evening Shift', label: 'Evening Shift' },
+                    { value: 'Night Shift', label: 'Night Shift' },
+                    { value: 'General', label: 'General / Split' },
+                  ]}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingStaff(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Staff'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Banquet Catering Package Modal */}
+      {editingPkg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Banquet Catering Package</h3>
+              <button type="button" onClick={() => setEditingPkg(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateBanquetPackageAction(editingPkg.id, {
+                  name: editingPkg.name,
+                  defaultRate: Number(editingPkg.defaultRate) || 0,
+                  description: editingPkg.description,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || `Package "${editingPkg.name}" updated.` }, 'banquets');
+                  setEditingPkg(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update package.' }, 'banquets');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Package Name *</label>
+                <input required value={editingPkg.name} onChange={(e) => setEditingPkg({ ...editingPkg, name: e.target.value })} className={inputCls} />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Default Price per Plate (₹) *</label>
+                <input type="number" min="0" step="10" required value={editingPkg.defaultRate} onChange={(e) => setEditingPkg({ ...editingPkg, defaultRate: e.target.value })} className={inputCls} />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Courses / Inclusions</label>
+                <input value={editingPkg.description} onChange={(e) => setEditingPkg({ ...editingPkg, description: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingPkg(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Package'}</button>
               </div>
             </form>
           </div>

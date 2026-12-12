@@ -1285,11 +1285,11 @@ export class RestaurantController {
 
       const res = await c.query(
         `insert into menu_items (
-           tenant_id, property_id, category_id, name, item_code, description, price, food_type, sac_code, gst_rate, is_available
-         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
+           tenant_id, property_id, category_id, name, item_code, description, price, food_type, sac_code, gst_rate, kitchen_station, is_available
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
          returning id, category_id as "categoryId", name, item_code as "itemCode",
                    description, price, food_type as "foodType", sac_code as "sacCode",
-                   gst_rate as "gstRate", is_available as "isAvailable"`,
+                   gst_rate as "gstRate", kitchen_station as "kitchenStation", is_available as "isAvailable"`,
         [
           user.tenantId,
           user.propertyId,
@@ -1301,6 +1301,7 @@ export class RestaurantController {
           input.foodType,
           input.sacCode || '996331',
           input.gstRate ?? 5.0,
+          input.kitchenStation?.trim() || 'main_kitchen',
         ]
       );
 
@@ -2887,6 +2888,353 @@ export class RestaurantController {
           grossMarginPercent: Math.round(grossMargin * 10) / 10,
         };
       });
+    });
+  }
+
+  // -------------------------------------------------------------
+  // Dynamic Kitchen Stations CRUD
+  // -------------------------------------------------------------
+
+  @Get('kitchen-stations')
+  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  async listKitchenStations(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const existing = await c.query(
+        `SELECT count(*)::int AS count FROM kitchen_stations WHERE property_id = $1`,
+        [user.propertyId],
+      );
+      if (Number(existing.rows[0]?.count ?? 0) === 0) {
+        await c.query(
+          `INSERT INTO kitchen_stations (tenant_id, property_id, code, name, icon, sort_order)
+           VALUES
+             ($1, $2, 'main_kitchen', 'Main Kitchen & Curry', '🍳', 1),
+             ($1, $2, 'tandoor', 'Tandoor & Clay Oven', '🔥', 2),
+             ($1, $2, 'bar', 'Bar & Beverages', '🍸', 3),
+             ($1, $2, 'pantry', 'Pantry & Cold Kitchen', '🥗', 4),
+             ($1, $2, 'bakery', 'Bakery & Desserts', '🥖', 5)
+           ON CONFLICT (property_id, code) DO NOTHING`,
+          [user.tenantId, user.propertyId],
+        );
+      }
+
+      return (
+        await c.query(
+          `SELECT ks.id, ks.code, ks.name, ks.icon, ks.printer_name AS "printerName",
+                  ks.sort_order AS "sortOrder", ks.is_active AS "isActive",
+                  (SELECT count(*)::int FROM menu_items m WHERE m.property_id = $1 AND m.kitchen_station = ks.code) AS "dishCount"
+           FROM kitchen_stations ks
+           WHERE ks.property_id = $1
+           ORDER BY ks.sort_order ASC, ks.name ASC`,
+          [user.propertyId],
+        )
+      ).rows;
+    });
+  }
+
+  @Post('kitchen-stations')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async createKitchenStation(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { name: string; code?: string; icon?: string; printerName?: string; sortOrder?: number },
+  ) {
+    const name = (body?.name || '').trim();
+    if (!name) throw new BadRequestException('Kitchen station name is required.');
+    const rawCode = (body?.code || name)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (!rawCode) throw new BadRequestException('Provide a valid station name or code.');
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const dup = await c.query(
+        `SELECT 1 FROM kitchen_stations WHERE property_id = $1 AND (code = $2 OR lower(name) = lower($3))`,
+        [user.propertyId, rawCode, name],
+      );
+      if (dup.rowCount) {
+        throw new BadRequestException(`Kitchen station "${name}" (${rawCode}) already exists.`);
+      }
+
+      const row = (
+        await c.query(
+          `INSERT INTO kitchen_stations (tenant_id, property_id, code, name, icon, printer_name, sort_order)
+           VALUES ($1, $2, $3, $4, $5, $6, coalesce($7, (SELECT coalesce(max(sort_order), 0) + 1 FROM kitchen_stations WHERE property_id = $2)))
+           RETURNING id, code, name, icon, printer_name AS "printerName", sort_order AS "sortOrder", is_active AS "isActive"`,
+          [user.tenantId, user.propertyId, rawCode, name, (body.icon || '🍳').trim() || '🍳', body.printerName?.trim() || null, body.sortOrder ?? null],
+        )
+      ).rows[0];
+      return { success: true, station: { ...row, dishCount: 0 }, message: `Kitchen station "${row.name}" created.` };
+    });
+  }
+
+  @Patch('kitchen-stations/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async updateKitchenStation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { name?: string; icon?: string; printerName?: string; sortOrder?: number; isActive?: boolean },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body?.name !== undefined && body.name.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body?.icon !== undefined && body.icon.trim()) {
+        params.push(body.icon.trim());
+        updates.push(`icon = $${params.length}`);
+      }
+      if (body?.printerName !== undefined) {
+        params.push(body.printerName.trim() || null);
+        updates.push(`printer_name = $${params.length}`);
+      }
+      if (body?.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+        params.push(Math.round(Number(body.sortOrder)));
+        updates.push(`sort_order = $${params.length}`);
+      }
+      if (typeof body?.isActive === 'boolean') {
+        params.push(body.isActive);
+        updates.push(`is_active = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('No kitchen station fields provided.');
+
+      const res = await c.query(
+        `UPDATE kitchen_stations
+         SET ${updates.join(', ')}, updated_at = now()
+         WHERE id = $1 AND property_id = $2
+         RETURNING id, code, name, icon, printer_name AS "printerName", sort_order AS "sortOrder", is_active AS "isActive"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Kitchen station not found.');
+      return { success: true, station: res.rows[0], message: `Kitchen station "${res.rows[0].name}" updated.` };
+    });
+  }
+
+  @Delete('kitchen-stations/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async deleteKitchenStation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body?: { targetStationCode?: string },
+    @Query('targetStationCode') queryTarget?: string,
+  ) {
+    const targetCode = (body?.targetStationCode || queryTarget || '').trim();
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const station = (
+        await c.query(
+          `SELECT id, code, name FROM kitchen_stations WHERE id = $1 AND property_id = $2 FOR UPDATE`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!station) throw new NotFoundException('Kitchen station not found.');
+
+      const countRes = await c.query(
+        `SELECT count(*)::int AS count FROM kitchen_stations WHERE property_id = $1`,
+        [user.propertyId],
+      );
+      if (Number(countRes.rows[0]?.count ?? 0) <= 1) {
+        throw new BadRequestException('Cannot delete the only remaining kitchen station.');
+      }
+
+      const dishCount = Number(
+        (await c.query(`SELECT count(*)::int AS count FROM menu_items WHERE property_id = $1 AND kitchen_station = $2`, [user.propertyId, station.code])).rows[0]?.count ?? 0,
+      );
+
+      let transferredCount = 0;
+      if (dishCount > 0) {
+        if (!targetCode || targetCode === station.code) {
+          throw new BadRequestException(
+            `${dishCount} dish(es) route to "${station.name}". Select another station to transfer them first.`,
+          );
+        }
+        const target = (
+          await c.query(`SELECT code, name FROM kitchen_stations WHERE property_id = $1 AND code = $2`, [user.propertyId, targetCode])
+        ).rows[0];
+        if (!target) throw new BadRequestException('Selected target kitchen station not found.');
+
+        const upd = await c.query(
+          `UPDATE menu_items SET kitchen_station = $2, updated_at = now() WHERE property_id = $1 AND kitchen_station = $3`,
+          [user.propertyId, targetCode, station.code],
+        );
+        transferredCount = upd.rowCount || 0;
+      }
+
+      await c.query(`DELETE FROM kitchen_stations WHERE id = $1 AND property_id = $2`, [id, user.propertyId]);
+      return {
+        success: true,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Station "${station.name}" deleted and ${transferredCount} dish(es) moved cleanly.`
+            : `Station "${station.name}" deleted.`,
+      };
+    });
+  }
+
+  // -------------------------------------------------------------
+  // Persistent Dining Floor Zones CRUD
+  // -------------------------------------------------------------
+
+  @Get('zones')
+  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  async listDiningZones(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const existing = await c.query(
+        `SELECT count(*)::int AS count FROM dining_zones WHERE property_id = $1`,
+        [user.propertyId],
+      );
+      if (Number(existing.rows[0]?.count ?? 0) === 0) {
+        await c.query(
+          `INSERT INTO dining_zones (tenant_id, property_id, name, icon, sort_order)
+           SELECT DISTINCT $1, $2, coalesce(nullif(trim(section), ''), 'Main AC Hall'), '🪑', 0
+           FROM restaurant_tables WHERE property_id = $2
+           ON CONFLICT (property_id, name) DO NOTHING`,
+          [user.tenantId, user.propertyId],
+        );
+        await c.query(
+          `INSERT INTO dining_zones (tenant_id, property_id, name, icon, sort_order)
+           VALUES ($1, $2, 'Main AC Hall', '🪑', 1)
+           ON CONFLICT (property_id, name) DO NOTHING`,
+          [user.tenantId, user.propertyId],
+        );
+      }
+
+      return (
+        await c.query(
+          `SELECT z.id, z.name, z.icon, z.sort_order AS "sortOrder",
+                  (SELECT count(*)::int FROM restaurant_tables t WHERE t.property_id = $1 AND coalesce(nullif(trim(t.section), ''), 'Main AC Hall') = z.name) AS "tableCount"
+           FROM dining_zones z
+           WHERE z.property_id = $1
+           ORDER BY z.sort_order ASC, z.name ASC`,
+          [user.propertyId],
+        )
+      ).rows;
+    });
+  }
+
+  @Post('zones')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async createDiningZone(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { name: string; icon?: string },
+  ) {
+    const name = (body?.name || '').trim();
+    if (!name) throw new BadRequestException('Dining zone name is required.');
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const dup = await c.query(
+        `SELECT 1 FROM dining_zones WHERE property_id = $1 AND lower(name) = lower($2)`,
+        [user.propertyId, name],
+      );
+      if (dup.rowCount) throw new BadRequestException(`Floor zone "${name}" already exists.`);
+
+      const row = (
+        await c.query(
+          `INSERT INTO dining_zones (tenant_id, property_id, name, icon, sort_order)
+           VALUES ($1, $2, $3, $4, (SELECT coalesce(max(sort_order), 0) + 1 FROM dining_zones WHERE property_id = $2))
+           RETURNING id, name, icon, sort_order AS "sortOrder"`,
+          [user.tenantId, user.propertyId, name, (body.icon || '🪑').trim() || '🪑'],
+        )
+      ).rows[0];
+      return { success: true, zone: { ...row, tableCount: 0 }, message: `Dining zone "${name}" created.` };
+    });
+  }
+
+  @Patch('zones/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async updateDiningZone(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { name?: string; icon?: string },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const cur = (
+        await c.query(`SELECT id, name FROM dining_zones WHERE id = $1 AND property_id = $2 FOR UPDATE`, [id, user.propertyId])
+      ).rows[0];
+      if (!cur) throw new NotFoundException('Dining zone not found.');
+
+      const nextName = body?.name?.trim() || cur.name;
+      if (nextName !== cur.name) {
+        const dup = await c.query(
+          `SELECT 1 FROM dining_zones WHERE property_id = $1 AND lower(name) = lower($2) AND id <> $3`,
+          [user.propertyId, nextName, id],
+        );
+        if (dup.rowCount) throw new BadRequestException(`Zone "${nextName}" already exists.`);
+      }
+
+      const row = (
+        await c.query(
+          `UPDATE dining_zones
+           SET name = $3,
+               icon = coalesce($4, icon),
+               updated_at = now()
+           WHERE id = $1 AND property_id = $2
+           RETURNING id, name, icon, sort_order AS "sortOrder"`,
+          [id, user.propertyId, nextName, body?.icon?.trim() || null],
+        )
+      ).rows[0];
+
+      if (nextName !== cur.name) {
+        await c.query(
+          `UPDATE restaurant_tables SET section = $2 WHERE property_id = $1 AND coalesce(nullif(trim(section), ''), 'Main AC Hall') = $3`,
+          [user.propertyId, nextName, cur.name],
+        );
+      }
+
+      return { success: true, zone: row, message: `Zone renamed to "${row.name}".` };
+    });
+  }
+
+  @Delete('zones/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async deleteDiningZone(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body?: { targetZoneName?: string },
+    @Query('targetZoneName') queryTarget?: string,
+  ) {
+    const targetZoneName = (body?.targetZoneName || queryTarget || '').trim();
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const zone = (
+        await c.query(`SELECT id, name FROM dining_zones WHERE id = $1 AND property_id = $2 FOR UPDATE`, [id, user.propertyId])
+      ).rows[0];
+      if (!zone) throw new NotFoundException('Dining zone not found.');
+
+      const countRes = await c.query(`SELECT count(*)::int AS count FROM dining_zones WHERE property_id = $1`, [user.propertyId]);
+      if (Number(countRes.rows[0]?.count ?? 0) <= 1) {
+        throw new BadRequestException('Cannot delete the only remaining dining floor zone.');
+      }
+
+      const tableCount = Number(
+        (await c.query(
+          `SELECT count(*)::int AS count FROM restaurant_tables WHERE property_id = $1 AND coalesce(nullif(trim(section), ''), 'Main AC Hall') = $2`,
+          [user.propertyId, zone.name],
+        )).rows[0]?.count ?? 0,
+      );
+
+      let transferredCount = 0;
+      if (tableCount > 0) {
+        if (!targetZoneName || targetZoneName === zone.name) {
+          throw new BadRequestException(
+            `${tableCount} table(s) belong to "${zone.name}". Select another floor zone to move them first.`,
+          );
+        }
+        const upd = await c.query(
+          `UPDATE restaurant_tables SET section = $2 WHERE property_id = $1 AND coalesce(nullif(trim(section), ''), 'Main AC Hall') = $3`,
+          [user.propertyId, targetZoneName, zone.name],
+        );
+        transferredCount = upd.rowCount || 0;
+      }
+
+      await c.query(`DELETE FROM dining_zones WHERE id = $1 AND property_id = $2`, [id, user.propertyId]);
+      return {
+        success: true,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Floor zone "${zone.name}" removed and ${transferredCount} table(s) moved to "${targetZoneName}".`
+            : `Floor zone "${zone.name}" removed.`,
+      };
     });
   }
 }
