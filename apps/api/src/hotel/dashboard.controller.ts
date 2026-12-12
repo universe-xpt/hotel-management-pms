@@ -1,6 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
-import { FEATURES } from '@erp/shared';
+import { FEATURES, PERMISSIONS } from '@erp/shared';
 import { AuthUser, CurrentUser } from '../common/current-user';
+import { RequirePermission } from '../common/permission-guard';
 import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 
@@ -10,6 +11,7 @@ export class DashboardController {
   constructor(private readonly db: DbService) {}
 
   @Get()
+  @RequirePermission(PERMISSIONS.ROOM_READ)
   get(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const rooms = (await c.query(`select status, count(*)::int as n from rooms group by status`)).rows;
@@ -23,6 +25,7 @@ export class DashboardController {
   }
 
   @Get('contingency-sheet')
+  @RequirePermission(PERMISSIONS.RESERVATION_READ)
   getContingencySheet(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       // 1. Property Name and Hotel Today

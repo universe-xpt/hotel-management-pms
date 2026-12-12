@@ -1,5 +1,6 @@
-import { Controller, Post, Get, Body, Logger } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Logger, Post } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../common/current-user';
+import { Roles } from '../common/roles';
 import { AiService, PropertyLiveSummary, RagSnippet, PMS_KNOWLEDGE_BASE } from './ai.service';
 
 export interface AiChatDto {
@@ -14,6 +15,7 @@ export class AiController {
   constructor(private readonly aiService: AiService) {}
 
   @Post('chat')
+  @Roles('owner', 'manager', 'frontdesk')
   async chat(
     @CurrentUser() user: AuthUser,
     @Body() body: AiChatDto,
@@ -25,10 +27,15 @@ export class AiController {
         ragArticles: [],
       };
     }
-    return this.aiService.processQuery(user, body.message, body.history);
+    const cleanMsg = body.message.trim();
+    if (!cleanMsg || cleanMsg.length > 2000) {
+      throw new BadRequestException('AI chat message must be between 1 and 2000 characters.');
+    }
+    return this.aiService.processQuery(user, cleanMsg, body.history);
   }
 
   @Get('properties-summary')
+  @Roles('owner', 'manager', 'frontdesk')
   async getPropertiesSummary(
     @CurrentUser() user: AuthUser,
   ): Promise<{ properties: PropertyLiveSummary[] }> {

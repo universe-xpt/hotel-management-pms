@@ -239,6 +239,22 @@ export class EntitlementsController {
     const plan = HOSPITALITY_PLAN_TIERS.find((t) => t.key === body.planKey);
     if (!plan) throw new BadRequestException(`Invalid plan '${body.planKey}'`);
 
+    const razorpaySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (razorpaySecret) {
+      if (!body.razorpayPaymentId || !body.razorpayOrderId || !body.razorpaySignature) {
+        throw new BadRequestException('Razorpay payment verification fields are required.');
+      }
+      const expectedSig = crypto
+        .createHmac('sha256', razorpaySecret)
+        .update(`${body.razorpayOrderId}|${body.razorpayPaymentId}`)
+        .digest('hex');
+      const sigBuf = Buffer.from(body.razorpaySignature, 'utf8');
+      const expBuf = Buffer.from(expectedSig, 'utf8');
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        throw new BadRequestException('Invalid Razorpay payment signature.');
+      }
+    }
+
     const billingCycle = body.billingCycle === 'annual' ? 'annual' : 'monthly';
     const baseFee =
       billingCycle === 'annual'

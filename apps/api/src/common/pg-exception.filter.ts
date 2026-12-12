@@ -25,8 +25,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (code === '23503') {
       return res.status(400).json({ statusCode: 400, code: 'BAD_REFERENCE', message: 'A referenced record was not found' });
     }
-    if (code === '22P02' || code === '22007' || code === '22008') {
-      return res.status(400).json({ statusCode: 400, code: 'BAD_VALUE', message: 'A value has the wrong format' });
+    if (code === '22P02' || code === '22007' || code === '22008' || code === '23514') {
+      return res.status(400).json({ statusCode: 400, code: 'BAD_VALUE', message: 'A supplied value failed validation or format rules' });
     }
 
     this.log.error(err?.stack ?? String(err));

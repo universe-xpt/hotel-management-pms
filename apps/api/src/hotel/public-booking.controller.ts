@@ -18,9 +18,9 @@ export class PublicBookingController {
   @Public()
   @Get('hotels/:slug')
   async getHotelBookingProfile(@Param('slug') slug: string) {
-    // 1. Get tenant (tenants table is global)
+    // 1. Get active tenant (tenants table is global)
     const tenantRes = await this.db.query(
-      `SELECT id, slug, name, contact_email, contact_phone, currency FROM tenants WHERE slug = $1`,
+      `SELECT id, slug, name, contact_email, contact_phone, currency FROM tenants WHERE slug = $1 AND status = 'active'`,
       [slug],
     );
     if (!tenantRes.rows[0]) {
@@ -87,20 +87,43 @@ export class PublicBookingController {
     if (!body.tenantSlug || !body.roomTypeId || !body.checkIn || !body.checkOut || !body.guestName || !body.guestPhone) {
       throw new BadRequestException('Missing required booking fields.');
     }
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    if (!uuidRe.test(body.roomTypeId)) {
+      throw new BadRequestException('Invalid roomTypeId format.');
+    }
+    if (body.propertyId && !uuidRe.test(body.propertyId)) {
+      throw new BadRequestException('Invalid propertyId format.');
+    }
+    if (!dateRe.test(body.checkIn) || !dateRe.test(body.checkOut) || body.checkOut <= body.checkIn) {
+      throw new BadRequestException('Check-out date must be strictly after check-in date (YYYY-MM-DD).');
+    }
 
-    const tenantRes = await this.db.query(`SELECT id, slug, name, currency FROM tenants WHERE slug = $1`, [body.tenantSlug]);
+    const tenantRes = await this.db.query(
+      `SELECT id, slug, name, currency FROM tenants WHERE slug = $1 AND status = 'active'`,
+      [body.tenantSlug],
+    );
     if (!tenantRes.rows[0]) throw new NotFoundException('Hotel portfolio not found.');
     const tenant = tenantRes.rows[0];
 
     return this.db.withTenant(tenant.id, body.propertyId ?? null, async (c) => {
-      const propId = body.propertyId ?? (await c.query(`SELECT id FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC LIMIT 1`, [tenant.id])).rows[0]?.id;
+      const propRow = (
+        await c.query(
+          body.propertyId
+            ? `SELECT id, timezone FROM properties WHERE id = $1 AND tenant_id = $2 AND status = 'active'`
+            : `SELECT id, timezone FROM properties WHERE tenant_id = $1 AND status = 'active' ORDER BY is_default DESC LIMIT 1`,
+          body.propertyId ? [body.propertyId, tenant.id] : [tenant.id],
+        )
+      ).rows[0];
+      const propId = propRow?.id;
+      const propertyTz = propRow?.timezone || 'Asia/Kolkata';
       if (!propId) throw new NotFoundException('No active property found.');
 
       const roomTypeRes = await c.query(`SELECT id, name, base_rate::float8 as "baseRate" FROM room_types WHERE id = $1 AND property_id = $2`, [body.roomTypeId, propId]);
       if (!roomTypeRes.rows[0]) throw new NotFoundException('Selected room type not found.');
       const roomType = roomTypeRes.rows[0];
 
-      // Find available room using stay_time tstzrange overlap
+      // Find available room using stay_time tstzrange overlap with lock to prevent race double-bookings
       const availRoom = await c.query(
         `SELECT r.id, r.number FROM rooms r
          WHERE r.property_id = $1 AND r.room_type_id = $2 AND r.status != 'maintenance'
@@ -108,10 +131,11 @@ export class PublicBookingController {
            SELECT 1 FROM reservations res
            WHERE res.room_id = r.id
              AND res.status IN ('reserved', 'checked_in')
-             AND res.stay_time && tstzrange(($3::text || ' 14:00 Asia/Kolkata')::timestamptz, ($4::text || ' 11:00 Asia/Kolkata')::timestamptz, '[)')
+             AND res.stay_time && tstzrange(($3::text || ' 14:00 ' || $5)::timestamptz, ($4::text || ' 11:00 ' || $5)::timestamptz, '[)')
          )
+         FOR UPDATE OF r SKIP LOCKED
          LIMIT 1`,
-        [propId, body.roomTypeId, body.checkIn, body.checkOut],
+        [propId, body.roomTypeId, body.checkIn, body.checkOut, propertyTz],
       );
 
       if (!availRoom.rows[0]) {
@@ -130,12 +154,17 @@ export class PublicBookingController {
 
       // 1. Party & Guest
       let partyId: string;
-      const existingParty = await c.query(
-        `SELECT p.id FROM parties p
-         WHERE regexp_replace(coalesce(p.phone,''), '[^0-9]', '', 'g') = regexp_replace($1, '[^0-9]', '', 'g')
-         LIMIT 1`,
-        [body.guestPhone],
-      );
+      const normalizedDigits = body.guestPhone.replace(/[^0-9]/g, '');
+      const existingParty =
+        normalizedDigits.length >= 7
+          ? await c.query(
+              `SELECT p.id FROM parties p
+               WHERE p.tenant_id = $2
+                 AND regexp_replace(coalesce(p.phone,''), '[^0-9]', '', 'g') = $1
+               LIMIT 1`,
+              [normalizedDigits, tenant.id],
+            )
+          : { rows: [] as any[] };
 
       if (existingParty.rows[0]) {
         partyId = existingParty.rows[0].id;
@@ -169,7 +198,7 @@ export class PublicBookingController {
          )
          VALUES (
            $1, $2, $3, $4, $5::date, $6::date,
-           ($5::text || ' 14:00 Asia/Kolkata')::timestamptz, ($6::text || ' 11:00 Asia/Kolkata')::timestamptz,
+           ($5::text || ' 14:00 ' || $9)::timestamptz, ($6::text || ' 11:00 ' || $9)::timestamptz,
            'reserved', $7, 'direct', $8
          )
          RETURNING id, check_in::text as "checkIn", check_out::text as "checkOut"`,
@@ -182,6 +211,7 @@ export class PublicBookingController {
           body.checkOut,
           grossTotal,
           resCode,
+          propertyTz,
         ],
       );
       const reservation = resInsert.rows[0];
@@ -194,13 +224,44 @@ export class PublicBookingController {
         [tenant.id, reservation.id, guestId],
       );
 
-      // 4. Folio
-      await c.query(
-        `INSERT INTO reservation_folios (tenant_id, property_id, reservation_id, currency, status, total, subtotal, tax_total)
-         VALUES ($1, $2, $3, $4, 'open', $5, $6, $7)
-         ON CONFLICT (tenant_id, reservation_id) DO NOTHING`,
-        [tenant.id, propId, reservation.id, tenant.currency ?? 'INR', grossTotal, roomSubtotal, tax.taxTotal],
-      );
+      // 4. Folio & itemized room charge row
+      const folioRow = (
+        await c.query(
+          `INSERT INTO reservation_folios (tenant_id, property_id, reservation_id, currency, status, total, subtotal, tax_total)
+           VALUES ($1, $2, $3, $4, 'open', $5, $6, $7)
+           ON CONFLICT (tenant_id, reservation_id) DO UPDATE SET updated_at = now()
+           RETURNING id`,
+          [tenant.id, propId, reservation.id, tenant.currency ?? 'INR', grossTotal, roomSubtotal, tax.taxTotal],
+        )
+      ).rows[0];
+
+      if (folioRow?.id) {
+        const totalRate = tax.cgstRate + tax.sgstRate + tax.igstRate;
+        await c.query(
+          `INSERT INTO folio_items (
+             tenant_id, property_id, folio_id, reservation_id, room_id, business_date, charge_type, status,
+             description, quantity, unit_price, tax_rate, line_total,
+             tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount, is_interstate
+           )
+           VALUES ($1, $2, $3, $4, $5, $6::date, 'ROOM_CHARGE', 'posted', $7, $8, $9, $10, $11, 'ACCOMMODATION', '996311', $12, $13, $14, false)`,
+          [
+            tenant.id,
+            propId,
+            folioRow.id,
+            reservation.id,
+            room.id,
+            body.checkIn,
+            `Direct Website Room Charge (${nights} ${nights === 1 ? 'Night' : 'Nights'})`,
+            nights,
+            roomType.baseRate,
+            totalRate,
+            grossTotal,
+            tax.cgstAmount,
+            tax.sgstAmount,
+            tax.igstAmount,
+          ],
+        );
+      }
 
       return {
         bookingReference: resCode,
@@ -231,7 +292,7 @@ export class PublicBookingController {
     @Param('roomNumber') roomNumber: string,
   ) {
     const tenantRes = await this.db.query(
-      `SELECT id, slug, name, currency FROM tenants WHERE slug = $1`,
+      `SELECT id, slug, name, currency FROM tenants WHERE slug = $1 AND status = 'active'`,
       [tenantSlug],
     );
     if (!tenantRes.rows[0]) {
@@ -286,14 +347,21 @@ export class PublicBookingController {
         items: itemsRes.rows.filter((it: any) => it.categoryId === cat.id),
       }));
 
+      const maskedGuestName = activeStay?.guestName
+        ? (() => {
+            const parts = String(activeStay.guestName).trim().split(/\s+/);
+            return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+          })()
+        : null;
+
       return {
         hotelName: tenant.name,
         currency: tenant.currency ?? 'INR',
         roomNumber: room.number,
         floor: room.floor,
         hasActiveStay: !!activeStay,
-        guestName: activeStay?.guestName ?? null,
-        reservationId: activeStay?.id ?? null,
+        guestName: maskedGuestName,
+        reservationId: null,
         categories,
       };
     });
@@ -315,7 +383,7 @@ export class PublicBookingController {
     }
 
     const tenantRes = await this.db.query(
-      `SELECT id, slug, name, currency FROM tenants WHERE slug = $1`,
+      `SELECT id, slug, name, currency FROM tenants WHERE slug = $1 AND status = 'active'`,
       [body.tenantSlug],
     );
     if (!tenantRes.rows[0]) throw new NotFoundException('Hotel portfolio not found.');
@@ -355,6 +423,9 @@ export class PublicBookingController {
         [property.id]
       );
       const outlet = outletRes.rows[0];
+      if (!outlet) {
+        throw new BadRequestException('No restaurant outlet is configured for in-room dining at this property.');
+      }
 
       const itemIds = body.items.map((i) => i.menuItemId);
       const dbItemsRes = await c.query(
@@ -374,7 +445,11 @@ export class PublicBookingController {
       for (const reqItem of body.items) {
         const item = dbItemsMap.get(reqItem.menuItemId);
         if (!item) continue;
-        const qty = Math.max(1, Number(reqItem.quantity) || 1);
+        const parsedQty = Math.floor(Number(reqItem.quantity));
+        if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > 50) {
+          throw new BadRequestException('Order item quantity must be an integer between 1 and 50.');
+        }
+        const qty = parsedQty;
         const linePrice = item.price * qty;
         const gstAmount = linePrice * (item.gstRate / 100);
 
@@ -392,6 +467,10 @@ export class PublicBookingController {
         });
       }
 
+      if (orderItemsToInsert.length === 0) {
+        throw new BadRequestException('No valid available menu items in order cart.');
+      }
+
       const totalAmount = Math.round((subtotal + totalGst) * 100) / 100;
       const kotNumber = `RS-${body.roomNumber}-${Date.now().toString().slice(-4)}`;
 
@@ -406,7 +485,7 @@ export class PublicBookingController {
         [
           tenant.id,
           property.id,
-          outlet?.id || null,
+          outlet.id,
           room.id,
           stay.id,
           kotNumber,
@@ -452,7 +531,10 @@ export class PublicBookingController {
       }
 
       const folioRes = await c.query(
-        `SELECT id FROM reservation_folios WHERE tenant_id = $1 AND reservation_id = $2 AND status = 'open' LIMIT 1`,
+        `SELECT id, total::float8 AS total
+         FROM reservation_folios
+         WHERE tenant_id = $1 AND reservation_id = $2 AND status IN ('open', 'part_paid', 'paid')
+         LIMIT 1 FOR UPDATE`,
         [tenant.id, stay.id]
       );
 
@@ -463,20 +545,30 @@ export class PublicBookingController {
 
         await c.query(
           `INSERT INTO folio_items (
-             tenant_id, folio_id, description, quantity, unit_price, tax_rate, line_total,
+             tenant_id, property_id, folio_id, reservation_id, room_id, charge_type, status,
+             description, quantity, unit_price, tax_rate, line_total,
              tax_category_code, hsn_sac, cgst_amount, sgst_amount, igst_amount, is_interstate
            )
-           VALUES ($1, $2, $3, 1, $4, 5.0, $5, 'FNB', '996331', $6, $7, 0, false)`,
-          [tenant.id, folioId, `In-Room Dining (KOT #${kotNumber})`, subtotal, totalAmount, cgst, sgst]
+           VALUES ($1, $2, $3, $4, $5, 'POS_ROOM_SERVICE', 'posted', $6, 1, $7, 5.0, $8, 'FNB', '996331', $9, $10, 0, false)`,
+          [tenant.id, property.id, folioId, stay.id, room.id, `In-Room Dining (KOT #${kotNumber})`, subtotal, totalAmount, cgst, sgst]
         );
+
+        const newTotal = Math.round((Number(folioRes.rows[0].total) + totalAmount) * 100) / 100;
+        const paidRow = (
+          await c.query(`SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`, [folioId])
+        ).rows[0];
+        const paid = Number(paidRow?.paid || 0);
+        const nextStatus = paid >= newTotal ? 'paid' : paid > 0 ? 'part_paid' : 'open';
 
         await c.query(
           `UPDATE reservation_folios SET
              subtotal = subtotal + $1,
              tax_total = tax_total + $2,
-             total = total + $3
+             total = total + $3,
+             status = $5,
+             updated_at = now()
            WHERE id = $4`,
-          [subtotal, totalGst, totalAmount, folioId]
+          [subtotal, totalGst, totalAmount, folioId, nextStatus]
         );
       }
 

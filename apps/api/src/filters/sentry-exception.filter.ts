@@ -70,17 +70,34 @@ export class SentryExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+    // Translate PostgreSQL constraint / syntax errors if they reach this outer filter directly
+    const pgErr = exception as { code?: string; constraint?: string };
+    let mappedPg: { status: number; code: string; message: string } | null = null;
+    if (!(exception instanceof HttpException) && pgErr?.code) {
+      if (pgErr.code === '23P01' && ['no_double_booking', 'no_double_booking_time'].includes(pgErr.constraint ?? '')) {
+        mappedPg = { status: 409, code: 'ROOM_UNAVAILABLE', message: 'That room is already booked for these dates' };
+      } else if (pgErr.code === '23505') {
+        mappedPg = { status: 409, code: 'ALREADY_EXISTS', message: 'A record with these details already exists' };
+      } else if (pgErr.code === '23503') {
+        mappedPg = { status: 400, code: 'BAD_REFERENCE', message: 'A referenced record was not found' };
+      } else if (['22P02', '22007', '22008', '23514'].includes(pgErr.code)) {
+        mappedPg = { status: 400, code: 'BAD_VALUE', message: 'A supplied value failed validation or format rules' };
+      }
+    }
 
-    const message =
-      exception instanceof HttpException
-        ? exception.getResponse()
-        : exception instanceof Error
-        ? exception.message
-        : 'Internal server error';
+    const status = mappedPg
+      ? mappedPg.status
+      : exception instanceof HttpException
+      ? exception.getStatus()
+      : HttpStatus.INTERNAL_SERVER_ERROR;
+
+    const message = mappedPg
+      ? { statusCode: mappedPg.status, code: mappedPg.code, message: mappedPg.message }
+      : exception instanceof HttpException
+      ? exception.getResponse()
+      : exception instanceof Error
+      ? exception.message
+      : 'Internal server error';
 
     const reqUser = (request as any).user;
     const tenantId = (request as any).tenantId || reqUser?.tenantId || 'anonymous';
@@ -123,9 +140,27 @@ export class SentryExceptionFilter implements ExceptionFilter {
     }
 
     if (!response.headersSent) {
-      response.status(status).json({
+      if (status >= 500 && env.isProd) {
+        return response.status(status).json({
+          statusCode: status,
+          code: 'INTERNAL',
+          message: 'Something went wrong on our side',
+          timestamp: errorContext.timestamp,
+          path: request.url,
+        });
+      }
+      if (typeof message === 'object' && message !== null) {
+        return response.status(status).json({
+          statusCode: status,
+          ...(sanitizedError as Record<string, any>),
+          timestamp: errorContext.timestamp,
+          path: request.url,
+        });
+      }
+      return response.status(status).json({
         statusCode: status,
-        error: status >= 500 && env.isProd ? 'Internal Server Error' : errorContext.error,
+        message: sanitizedError,
+        error: sanitizedError,
         timestamp: errorContext.timestamp,
         path: request.url,
       });

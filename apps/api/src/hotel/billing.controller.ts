@@ -1024,7 +1024,10 @@ export class BillingController {
     @Param('receiptId', ParseUUIDPipe) receiptId: string,
     @Body() body: { folioId: string; payerName?: string },
   ) {
-    if (!body?.folioId) throw new BadRequestException('folioId is required');
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!body?.folioId || !uuidRe.test(String(body.folioId))) {
+      throw new BadRequestException({ code: 'INVALID_FOLIO_ID', message: 'Valid folioId UUID is required' });
+    }
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const receipt = (
         await c.query(
@@ -1041,7 +1044,12 @@ export class BillingController {
       }
 
       const folio = (
-        await c.query(`SELECT id, total::float8, status FROM reservation_folios WHERE id = $1 FOR UPDATE`, [body.folioId])
+        await c.query(
+          `SELECT id, total::float8, status
+           FROM reservation_folios
+           WHERE id = $1 AND tenant_id = $2 AND property_id = $3 FOR UPDATE`,
+          [body.folioId, user.tenantId, user.propertyId],
+        )
       ).rows[0];
       if (!folio) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Folio not found' });
       if (folio.status === 'void') throw new BadRequestException({ code: 'FOLIO_VOID', message: 'Folio is void' });
@@ -1251,8 +1259,9 @@ export class BillingController {
     if (!b.reason?.trim()) {
       throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'A statutory reason is required to issue a Credit Note under Section 34 CGST Act' });
     }
-    if (!b.amount || b.amount <= 0) {
-      throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'Credit Note amount must be greater than zero' });
+    const cnAmount = Math.round(Number(b.amount) * 100) / 100;
+    if (!Number.isFinite(cnAmount) || cnAmount <= 0) {
+      throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'Credit Note amount must be a finite value greater than zero' });
     }
 
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -1262,10 +1271,10 @@ export class BillingController {
                   hotel_gstin AS "hotelGstin", guest_gstin AS "guestGstin",
                   guest_company_name AS "guestCompanyName", guest_name AS "guestName",
                   place_of_supply_state_code AS "placeOfSupplyStateCode", is_interstate AS "isInterstate",
-                  reservation_id AS "reservationId", grand_total AS "grandTotal"
+                  reservation_id AS "reservationId", grand_total::float8 AS "grandTotal"
            FROM tax_invoices
            WHERE tenant_id = $1 AND property_id = $2 AND folio_id = $3 AND invoice_type IN ('B2C', 'B2B')
-           ORDER BY issued_at DESC LIMIT 1`,
+           ORDER BY issued_at DESC LIMIT 1 FOR UPDATE`,
           [user.tenantId, user.propertyId, folioId],
         )
       ).rows[0];
@@ -1274,6 +1283,22 @@ export class BillingController {
         throw new BadRequestException({
           code: 'NO_ISSUED_INVOICE',
           message: 'A Credit Note can only be issued against an existing issued Tax Invoice under Section 34 CGST Act.',
+        });
+      }
+
+      const creditedRow = (
+        await c.query(
+          `SELECT coalesce(sum(grand_total), 0)::float8 AS "creditedTotal"
+           FROM tax_invoices
+           WHERE tenant_id = $1 AND property_id = $2 AND folio_id = $3 AND invoice_type = 'CREDIT_NOTE'`,
+          [user.tenantId, user.propertyId, folioId],
+        )
+      ).rows[0];
+      const remainingCreditable = Math.max(0, Math.round((Number(origInv.grandTotal) - Number(creditedRow?.creditedTotal || 0)) * 100) / 100);
+      if (cnAmount > remainingCreditable + 0.01) {
+        throw new BadRequestException({
+          code: 'CREDIT_EXCEEDS_INVOICE',
+          message: `Credit Note amount (${cnAmount}) exceeds remaining invoice balance (${remainingCreditable}).`,
         });
       }
 
@@ -1290,15 +1315,15 @@ export class BillingController {
 
       // Compute base and tax (assume standard tax rate proportion)
       const rate = 18; // default standard slab
-      const taxable = Math.round((b.amount / (1 + rate / 100)) * 100) / 100;
-      const taxTotal = Math.round((b.amount - taxable) * 100) / 100;
+      const taxable = Math.round((cnAmount / (1 + rate / 100)) * 100) / 100;
+      const taxTotal = Math.round((cnAmount - taxable) * 100) / 100;
       const cgst = origInv.isInterstate ? 0 : Math.round((taxTotal / 2) * 100) / 100;
       const sgst = origInv.isInterstate ? 0 : taxTotal - cgst;
       const igst = origInv.isInterstate ? taxTotal : 0;
 
-      const irnPayload = `${cnNumber}:${b.amount}:${origInv.invoiceNumber}:${now.toISOString()}`;
+      const irnPayload = `${cnNumber}:${cnAmount}:${origInv.invoiceNumber}:${now.toISOString()}`;
       const irnHash = createHash('sha256').update(irnPayload).digest('hex');
-      const signedQrCode = `CN:${cnNumber}|ORIG_INV:${origInv.invoiceNumber}|VAL:${b.amount}`;
+      const signedQrCode = `CN:${cnNumber}|ORIG_INV:${origInv.invoiceNumber}|VAL:${cnAmount}`;
 
       const creditNote = (
         await c.query(
@@ -1328,7 +1353,7 @@ export class BillingController {
             cgst,
             sgst,
             igst,
-            b.amount,
+            cnAmount,
             irnHash,
             signedQrCode,
             user.id,
@@ -1345,7 +1370,7 @@ export class BillingController {
         meta: {
           creditNoteNumber: cnNumber,
           originalInvoiceNumber: origInv.invoiceNumber,
-          amount: b.amount,
+          amount: cnAmount,
           reason: b.reason.trim(),
         },
       });
