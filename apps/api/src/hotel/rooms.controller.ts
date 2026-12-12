@@ -269,7 +269,7 @@ export class RoomsController {
     });
   }
 
-  @Get('housekeeping/logs')
+  @Get(['housekeeping/logs', 'rooms/housekeeping/logs'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async getHousekeepingLogs(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -291,7 +291,7 @@ export class RoomsController {
     });
   }
 
-  @Post('housekeeping/turnaround')
+  @Post(['housekeeping/turnaround', 'rooms/housekeeping/turnaround'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async logHousekeepingTurnaround(
     @CurrentUser() user: AuthUser,
@@ -329,7 +329,7 @@ export class RoomsController {
   // -------------------------------------------------------------
   // Lost & Found Register for Housekeeping
   // -------------------------------------------------------------
-  @Get('housekeeping/lost-and-found')
+  @Get(['housekeeping/lost-and-found', 'rooms/housekeeping/lost-and-found'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async getLostAndFound(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -350,7 +350,7 @@ export class RoomsController {
     });
   }
 
-  @Post('housekeeping/lost-and-found')
+  @Post(['housekeeping/lost-and-found', 'rooms/housekeeping/lost-and-found'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async createLostAndFoundItem(
     @CurrentUser() user: AuthUser,
@@ -396,7 +396,7 @@ export class RoomsController {
     });
   }
 
-  @Post('housekeeping/lost-and-found/:id/claim')
+  @Post(['housekeeping/lost-and-found/:id/claim', 'rooms/housekeeping/lost-and-found/:id/claim'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async claimLostAndFoundItem(
     @CurrentUser() user: AuthUser,
@@ -417,7 +417,7 @@ export class RoomsController {
     });
   }
 
-  @Post(':id/toggle-dnd')
+  @Post([':id/toggle-dnd', 'rooms/:id/toggle-dnd'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async toggleRoomDnd(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -437,7 +437,7 @@ export class RoomsController {
   // -------------------------------------------------------------
   // Minibar Catalog & Folio Billing
   // -------------------------------------------------------------
-  @Get('minibar/catalog')
+  @Get(['minibar/catalog', 'rooms/minibar/catalog'])
   @RequirePermission(PERMISSIONS.ROOM_READ)
   async getMinibarCatalog(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -455,7 +455,7 @@ export class RoomsController {
     });
   }
 
-  @Post('minibar/catalog')
+  @Post(['minibar/catalog', 'rooms/minibar/catalog'])
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async addMinibarItem(
     @CurrentUser() user: AuthUser,
@@ -475,7 +475,7 @@ export class RoomsController {
     });
   }
 
-  @Patch('minibar/catalog/:id')
+  @Patch(['minibar/catalog/:id', 'rooms/minibar/catalog/:id'])
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async updateMinibarItem(
     @CurrentUser() user: AuthUser,
@@ -500,7 +500,7 @@ export class RoomsController {
     });
   }
 
-  @Delete('minibar/catalog/:id')
+  @Delete(['minibar/catalog/:id', 'rooms/minibar/catalog/:id'])
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async deleteMinibarItem(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -509,7 +509,7 @@ export class RoomsController {
     });
   }
 
-  @Post('minibar/post-charge')
+  @Post(['minibar/post-charge', 'rooms/minibar/post-charge'])
   @RequirePermission(PERMISSIONS.ROOM_STATUS_UPDATE)
   async postMinibarCharge(
     @CurrentUser() user: AuthUser,
@@ -594,7 +594,7 @@ export class RoomsController {
   // -------------------------------------------------------------
   // Dynamic Pricing Rules (RMS Engine)
   // -------------------------------------------------------------
-  @Get('pricing-rules')
+  @Get(['pricing-rules', 'rooms/pricing-rules'])
   @RequirePermission(PERMISSIONS.ROOM_READ)
   async getPricingRules(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
@@ -615,7 +615,7 @@ export class RoomsController {
     });
   }
 
-  @Post('pricing-rules')
+  @Post(['pricing-rules', 'rooms/pricing-rules'])
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async createPricingRule(
     @CurrentUser() user: AuthUser,
@@ -658,7 +658,7 @@ export class RoomsController {
     });
   }
 
-  @Patch('pricing-rules/:id')
+  @Patch(['pricing-rules/:id', 'rooms/pricing-rules/:id'])
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async updatePricingRule(
     @CurrentUser() user: AuthUser,
@@ -693,7 +693,7 @@ export class RoomsController {
     });
   }
 
-  @Delete('pricing-rules/:id')
+  @Delete(['pricing-rules/:id', 'rooms/pricing-rules/:id'])
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async deletePricingRule(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {

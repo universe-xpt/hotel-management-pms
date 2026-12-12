@@ -1009,7 +1009,7 @@ export class AiService {
         const tz = targetProp.timezone || 'Asia/Kolkata';
         const roomBoardRes = await c.query(
           `select r.id, r.number, r.floor, r.status, rt.name as room_type, rt.base_rate,
-                  res.id as active_res_id, g.full_name as guest_name
+                  res.id as active_res_id, p.full_name as guest_name
            from rooms r
            left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
            left join reservations res on res.room_id = r.id and res.tenant_id = r.tenant_id
@@ -1017,6 +1017,7 @@ export class AiService {
              and res.check_in <= (now() at time zone $3)::date
              and res.check_out > (now() at time zone $3)::date
            left join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           left join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
            where r.tenant_id = $1 and r.property_id = $2
            order by r.floor asc, r.number asc`,
           [user.tenantId, targetProp.id, tz],
@@ -1032,10 +1033,11 @@ export class AiService {
         const arrivalsRes = await c.query(
           `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
                   coalesce(res.booking_source, 'direct') as source,
-                  g.full_name as guest_name, g.phone as guest_phone, g.vip,
+                  p.full_name as guest_name, p.phone as guest_phone, g.vip,
                   r.number as room_number, rt.name as room_type
            from reservations res
            join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
            left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
            left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
            where res.tenant_id = $1 and res.property_id = $2
@@ -1047,9 +1049,10 @@ export class AiService {
 
         const departuresRes = await c.query(
           `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
-                  g.full_name as guest_name, r.number as room_number
+                  p.full_name as guest_name, r.number as room_number
            from reservations res
            join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
            left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
            where res.tenant_id = $1 and res.property_id = $2
              and res.check_out = (now() at time zone $3)::date and res.status = 'checked_in'
@@ -1152,7 +1155,7 @@ export class AiService {
       if (roomNumMatch && isRoomQuery) {
         const roomNum = roomNumMatch[1];
         const roomRes = await c.query(
-          `select r.id, r.number, r.floor, r.status, rt.name as room_type, rt.base_rate, rt.max_occupancy
+          `select r.id, r.number, r.floor, r.status, rt.name as room_type, coalesce(r.base_rate, rt.base_rate) as base_rate, rt.capacity as max_occupancy
            from rooms r
            left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
            where r.tenant_id = $1 and r.property_id = $2 and r.number = $3`,
@@ -1164,9 +1167,10 @@ export class AiService {
 
           // Check active reservation on this room
           const activeRes = await c.query(
-            `select res.id, res.check_in, res.check_out, res.total_amount, res.status, g.full_name as guest_name, g.phone as guest_phone
+            `select res.id, res.check_in, res.check_out, res.total_amount, res.status, p.full_name as guest_name, p.phone as guest_phone
              from reservations res
              join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+             join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
              where res.tenant_id = $1 and res.room_id = $2 and res.status in ('reserved', 'checked_in')
                and res.check_in <= current_date and res.check_out > current_date
              limit 1`,
@@ -1176,7 +1180,7 @@ export class AiService {
           let answer = `### 🚪 Room **${rm.number}** (${targetProp.name})\n\n`;
           answer += `- **Category:** **${rm.room_type || 'Standard'}**\n`;
           answer += `- **Floor:** Floor ${rm.floor}\n`;
-          answer += `- **Current Status:** **${(rm.status || 'ready').toUpperCase()}** ${rm.status === 'ready' ? '✅' : rm.status === 'occupied' ? '🟢' : '⚠️'}\n`;
+          answer += `- **Current Status:** **${(rm.status || 'available').toUpperCase()}** ${rm.status === 'available' || rm.status === 'ready' ? '✅' : rm.status === 'occupied' ? '🟢' : '⚠️'}\n`;
           answer += `- **Base Tariff:** ${cur}${parseFloat(rm.base_rate || '0').toLocaleString('en-IN')}/night (Capacity: ${rm.max_occupancy || 2} guests)\n\n`;
 
           if (activeRes.rows.length > 0) {
@@ -1267,10 +1271,11 @@ export class AiService {
         const arrivalsRes = await c.query(
           `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
                   coalesce(res.booking_source, 'direct') as source,
-                  g.full_name as guest_name, g.phone as guest_phone, g.vip,
+                  p.full_name as guest_name, p.phone as guest_phone, g.vip,
                   r.number as room_number, rt.name as room_type
            from reservations res
            join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
            left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
            left join room_types rt on rt.id = r.room_type_id and rt.tenant_id = r.tenant_id
            where res.tenant_id = $1 and res.property_id = $2
@@ -1283,9 +1288,10 @@ export class AiService {
         // Query departures in timeframe
         const departuresRes = await c.query(
           `select res.id, res.check_in, res.check_out, res.total_amount, res.status,
-                  g.full_name as guest_name, r.number as room_number
+                  p.full_name as guest_name, r.number as room_number
            from reservations res
            join guests g on g.id = res.guest_id and g.tenant_id = res.tenant_id
+           join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
            left join rooms r on r.id = res.room_id and r.tenant_id = res.tenant_id
            where res.tenant_id = $1 and res.property_id = $2
              and res.check_out >= (${tf.startSql})::date and res.check_out < (${tf.endSql})::date
@@ -1442,9 +1448,9 @@ export class AiService {
       if (isRestaurantQuery) {
         const fnbStatsRes = await c.query(
           `select
-             count(*) filter (where status = 'open') as open_kots,
+             count(*) filter (where status in ('pending', 'preparing', 'ready', 'served')) as open_kots,
              count(*) filter (where created_at >= ${tf.startSql} and created_at < ${tf.endSql}) as orders_count,
-             coalesce(sum(total) filter (where created_at >= ${tf.startSql} and created_at < ${tf.endSql} and status != 'cancelled'), 0) as fnb_sales
+             coalesce(sum(total_amount) filter (where created_at >= ${tf.startSql} and created_at < ${tf.endSql} and status != 'cancelled'), 0) as fnb_sales
            from kot_orders
            where tenant_id = $1 and property_id = $2`,
           [user.tenantId, targetProp.id],
@@ -1481,9 +1487,9 @@ export class AiService {
       // =========================================================================
       if (isStaffQuery) {
         const staffRes = await c.query(
-          `select u.full_name, u.email, u.role, u.status
+          `select u.full_name, u.email, u.role, u.is_active
            from users u
-           where u.tenant_id = $1
+           where u.tenant_id = $1 and u.is_active = true
            order by case u.role when 'owner' then 1 when 'manager' then 2 when 'frontdesk' then 3 else 4 end, u.full_name`,
           [user.tenantId],
         );
@@ -1889,11 +1895,11 @@ export class AiService {
           `select
              count(*) as total_invoices,
              coalesce(sum(grand_total), 0) as total_invoiced_amount,
-             count(*) filter (where gstin is not null and gstin != '') as b2b_invoices,
-             count(*) filter (where gstin is null or gstin = '') as b2c_invoices
-           from invoices
+             count(*) filter (where guest_gstin is not null and guest_gstin != '') as b2b_invoices,
+             count(*) filter (where guest_gstin is null or guest_gstin = '') as b2c_invoices
+           from tax_invoices
            where tenant_id = $1 and property_id = $2
-             and created_at >= ${tf.startSql} and created_at < ${tf.endSql}`,
+             and issued_at >= ${tf.startSql} and issued_at < ${tf.endSql}`,
           [user.tenantId, targetProp.id],
         );
         const inv = invoiceStatsRes.rows[0] || {};
@@ -1983,17 +1989,18 @@ export class AiService {
       const kotSummaryRes = await c.query(
         `select count(*) as open_kots
          from kot_orders
-         where tenant_id = $1 and property_id = $2 and status = 'open'`,
+         where tenant_id = $1 and property_id = $2 and status in ('pending', 'preparing', 'ready', 'served')`,
         [user.tenantId, targetProp.id],
       );
       const openKots = parseInt(kotSummaryRes.rows[0]?.open_kots || '0', 10);
 
       // Upcoming birthdays in next 7 days
       const bdaysRes = await c.query(
-        `select full_name
-         from guests
-         where tenant_id = $1 and date_of_birth is not null
-           and to_char(date_of_birth, 'MM-DD') between to_char(current_date, 'MM-DD') and to_char(current_date + interval '7 days', 'MM-DD')
+        `select p.full_name
+         from guests g
+         join parties p on p.id = g.party_id and p.tenant_id = g.tenant_id
+         where g.tenant_id = $1 and g.date_of_birth is not null
+           and to_char(g.date_of_birth, 'MM-DD') between to_char(current_date, 'MM-DD') and to_char(current_date + interval '7 days', 'MM-DD')
          limit 3`,
         [user.tenantId],
       );

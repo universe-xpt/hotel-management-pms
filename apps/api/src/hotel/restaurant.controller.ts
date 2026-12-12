@@ -250,10 +250,11 @@ export class RestaurantController {
       let reservationId: string | null = input.reservationId ?? null;
       if (input.roomNumber) {
         const roomRes = await c.query(
-          `select r.id, res.id as active_res_id, g.name as guest_name
+          `select r.id, res.id as active_res_id, p.full_name as guest_name
            from rooms r
-           left join reservations res on res.room_id = r.id and res.status in ('confirmed', 'checked_in')
+           left join reservations res on res.room_id = r.id and res.status in ('reserved', 'checked_in')
            left join guests g on g.id = res.guest_id
+           left join parties p on p.id = g.party_id
            where r.number = $1 limit 1`,
           [input.roomNumber]
         );
@@ -2432,7 +2433,7 @@ export class RestaurantController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const rows = (
         await c.query(
-          `SELECT m.id AS "menuItemId", m.name AS "itemName", m.selling_price::float8 AS "sellingPrice",
+          `SELECT m.id AS "menuItemId", m.name AS "itemName", m.price::float8 AS "sellingPrice",
                   c.name AS "categoryName",
                   count(r.id)::int AS "ingredientsCount",
                   coalesce(sum(r.quantity_per_portion * mat.cost_per_unit), 0)::float8 AS "theoreticalCost"
@@ -2441,7 +2442,7 @@ export class RestaurantController {
            LEFT JOIN dish_recipes r ON r.menu_item_id = m.id AND r.property_id = $1
            LEFT JOIN raw_materials mat ON mat.id = r.raw_material_id
            WHERE m.property_id = $1
-           GROUP BY m.id, m.name, m.selling_price, c.name
+           GROUP BY m.id, m.name, m.price, c.name
            ORDER BY m.name ASC`,
           [user.propertyId],
         )

@@ -7,6 +7,6 @@ export const metadata = {
 };
 
 export default async function CorporatePage() {
-  const accounts = await api<any[]>('/hotel/billing/corporate-accounts').catch(() => []);
+  const accounts = await api<any[]>('/hotel/corporate-accounts').catch(() => []);
   return <CorporateClient initialAccounts={accounts} />;
 }

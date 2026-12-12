@@ -6,7 +6,7 @@ import type { CreateCorporateAccountInput } from '@erp/shared';
 
 export async function createCorporateAccountAction(input: CreateCorporateAccountInput) {
   try {
-    const res = await api<any>('/hotel/billing/corporate-accounts', {
+    const res = await api<any>('/hotel/corporate-accounts', {
       method: 'POST',
       body: JSON.stringify(input),
     });

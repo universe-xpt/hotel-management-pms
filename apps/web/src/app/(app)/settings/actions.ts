@@ -567,7 +567,7 @@ export async function createMinibarItemSetting(fd: FormData) {
   const unitPrice = parseFloat(String(fd.get('unitPrice') ?? '0'));
 
   try {
-    await api('/hotel/rooms/minibar/catalog', {
+    await api('/hotel/minibar/catalog', {
       method: 'POST',
       body: JSON.stringify({ itemName, category, unitPrice }),
     });
@@ -586,7 +586,7 @@ export async function deleteMinibarItemSetting(fd: FormData) {
   let error: string | null = null;
   const id = String(fd.get('id') ?? '');
   try {
-    await api(`/hotel/rooms/minibar/catalog/${id}`, { method: 'DELETE' });
+    await api(`/hotel/minibar/catalog/${id}`, { method: 'DELETE' });
   } catch (e) {
     error = errorMessage(e);
   }
@@ -607,7 +607,7 @@ export async function createDynamicPricingRuleSetting(fd: FormData) {
   const priceMultiplier = parseFloat(String(fd.get('priceMultiplier') ?? '1.0'));
 
   try {
-    await api('/hotel/rooms/pricing-rules', {
+    await api('/hotel/pricing-rules', {
       method: 'POST',
       body: JSON.stringify({ ruleName, ruleType, conditionMinOccupancy, conditionMaxOccupancy, priceMultiplier }),
     });
@@ -633,7 +633,7 @@ export async function updateDynamicPricingRuleSetting(fd: FormData) {
   const isActive = fd.get('isActive') === 'true' || fd.get('isActive') === 'on';
 
   try {
-    await api(`/hotel/rooms/pricing-rules/${id}`, {
+    await api(`/hotel/pricing-rules/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ ruleName, conditionMinOccupancy, conditionMaxOccupancy, priceMultiplier, isActive }),
     });
@@ -653,7 +653,7 @@ export async function deleteDynamicPricingRuleSetting(fd: FormData) {
   let error: string | null = null;
   const id = String(fd.get('id') ?? '');
   try {
-    await api(`/hotel/rooms/pricing-rules/${id}`, { method: 'DELETE' });
+    await api(`/hotel/pricing-rules/${id}`, { method: 'DELETE' });
   } catch (e) {
     error = errorMessage(e);
   }
@@ -674,7 +674,7 @@ export async function logHousekeepingTurnaroundSetting(fd: FormData) {
   const maintenanceIssue = String(fd.get('maintenanceIssue') ?? '').trim();
 
   try {
-    await api('/hotel/rooms/housekeeping/turnaround', {
+    await api('/hotel/housekeeping/turnaround', {
       method: 'POST',
       body: JSON.stringify({ roomId, toStatus, attendantName, inspectionNotes, maintenanceIssue }),
     });
@@ -957,7 +957,7 @@ export async function updateMinibarItemSetting(fd: FormData) {
   const unitPrice = parseFloat(String(fd.get('unitPrice') ?? '0'));
 
   try {
-    await api(`/hotel/rooms/minibar/catalog/${id}`, {
+    await api(`/hotel/minibar/catalog/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ itemName, category, unitPrice }),
     });

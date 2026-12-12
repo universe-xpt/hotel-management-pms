@@ -13,7 +13,7 @@ export async function turnaroundRoomAction(fd: FormData) {
   const maintenanceIssue = String(fd.get('maintenanceIssue') ?? '').trim();
 
   try {
-    await api('/hotel/rooms/housekeeping/turnaround', {
+    await api('/hotel/housekeeping/turnaround', {
       method: 'POST',
       body: JSON.stringify({ roomId, toStatus, attendantName, inspectionNotes, maintenanceIssue }),
     });
@@ -43,7 +43,7 @@ export async function postMinibarChargeHousekeepingAction(fd: FormData) {
   const quantity = Number(fd.get('quantity') ?? 1);
 
   try {
-    await api('/hotel/rooms/minibar/post-charge', {
+    await api('/hotel/minibar/post-charge', {
       method: 'POST',
       body: JSON.stringify({ roomId, minibarItemId, quantity }),
     });
@@ -69,7 +69,7 @@ export async function createLostAndFoundAction(fd: FormData) {
   const finderName = String(fd.get('finderName') ?? 'Floor Attendant').trim();
 
   try {
-    await api('/hotel/rooms/housekeeping/lost-and-found', {
+    await api('/hotel/housekeeping/lost-and-found', {
       method: 'POST',
       body: JSON.stringify({ roomNumber, itemName, category, description, storageLocation, finderName }),
     });
@@ -88,7 +88,7 @@ export async function claimLostAndFoundAction(fd: FormData) {
   const guestContact = String(fd.get('guestContact') ?? '').trim();
 
   try {
-    await api(`/hotel/rooms/housekeeping/lost-and-found/${id}/claim`, {
+    await api(`/hotel/housekeeping/lost-and-found/${id}/claim`, {
       method: 'POST',
       body: JSON.stringify({ guestName, guestContact }),
     });
@@ -105,7 +105,7 @@ export async function toggleRoomDndAction(fd: FormData) {
   const roomId = String(fd.get('roomId') ?? '');
 
   try {
-    await api(`/hotel/rooms/${roomId}/toggle-dnd`, {
+    await api(`/hotel/${roomId}/toggle-dnd`, {
       method: 'POST',
     });
   } catch (e) {

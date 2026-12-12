@@ -1406,7 +1406,7 @@ export class BillingController {
   }
 
   // --- Corporate Accounts ---
-  @Get('corporate-accounts')
+  @Get(['corporate-accounts', 'billing/corporate-accounts'])
   @RequireFeature(FEATURES.HOTEL_CORPORATE_LEDGER)
   @RequirePermission(PERMISSIONS.CORPORATE_ACCOUNT_MANAGE)
   async listCorporateAccounts(@CurrentUser() user: AuthUser) {
@@ -1426,7 +1426,7 @@ export class BillingController {
     });
   }
 
-  @Post('corporate-accounts')
+  @Post(['corporate-accounts', 'billing/corporate-accounts'])
   @RequireFeature(FEATURES.HOTEL_CORPORATE_LEDGER)
   @RequirePermission(PERMISSIONS.CORPORATE_ACCOUNT_MANAGE)
   async createCorporateAccount(

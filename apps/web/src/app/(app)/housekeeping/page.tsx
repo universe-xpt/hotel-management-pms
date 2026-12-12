@@ -22,21 +22,21 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
 
   let logs: HousekeepingLog[] = [];
   try {
-    logs = await api<HousekeepingLog[]>('/hotel/rooms/housekeeping/logs');
+    logs = await api<HousekeepingLog[]>('/hotel/housekeeping/logs');
   } catch {
     logs = [];
   }
 
   let minibarCatalog: MinibarItem[] = [];
   try {
-    minibarCatalog = await api<MinibarItem[]>('/hotel/rooms/minibar/catalog');
+    minibarCatalog = await api<MinibarItem[]>('/hotel/minibar/catalog');
   } catch {
     minibarCatalog = [];
   }
 
   let lostAndFound: LostAndFoundItem[] = [];
   try {
-    lostAndFound = await api<LostAndFoundItem[]>('/hotel/rooms/housekeeping/lost-and-found');
+    lostAndFound = await api<LostAndFoundItem[]>('/hotel/housekeeping/lost-and-found');
   } catch {
     lostAndFound = [];
   }

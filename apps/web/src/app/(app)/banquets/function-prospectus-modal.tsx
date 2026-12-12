@@ -1,5 +1,7 @@
 'use client';
 
+import { PrintModalPortal } from '@/components/print-modal-portal';
+
 export interface FunctionProspectusData {
   hotelName: string;
   bookingNumber: string;
@@ -33,10 +35,15 @@ export function FunctionProspectusModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
-      <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-h-[92vh] flex flex-col">
+    <PrintModalPortal format="a4" onClose={onClose} overlayClassName="bg-slate-950/70 backdrop-blur-xs p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="pms-print-dialog-shell w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-h-[92vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Controls */}
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 shrink-0">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 shrink-0 print:hidden">
           <div className="flex items-center gap-2">
             <span className="text-xl">📋</span>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
@@ -62,8 +69,8 @@ export function FunctionProspectusModal({
         </div>
 
         {/* Printable BEO Sheet Body */}
-        <div className="mt-4 flex-1 overflow-y-auto pr-1">
-          <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-6 text-slate-900 dark:text-slate-100 font-sans text-xs">
+        <div className="pms-print-viewport mt-4 flex-1 overflow-y-auto pr-1">
+          <div className="pms-print-sheet-a4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-6 text-slate-900 dark:text-slate-100 font-sans text-xs print:text-slate-900">
             {/* Header */}
             <div className="border-b-2 border-slate-900 dark:border-slate-100 pb-4 text-center">
               <h1 className="text-lg font-black uppercase tracking-wider">{fp.hotelName}</h1>
@@ -202,6 +209,6 @@ export function FunctionProspectusModal({
           </div>
         </div>
       </div>
-    </div>
+    </PrintModalPortal>
   );
 }

@@ -101,7 +101,7 @@ export default async function SettingsHubPage({
     api<any[]>('/hotel/expenses/vendors').catch(() => []),
     api<any[]>('/hotel/banquets/venues').catch(() => []),
     api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
-    api<any[]>('/hotel/billing/corporate-accounts').catch(() => []),
+    api<any[]>('/hotel/corporate-accounts').catch(() => []),
     api<any>('/hotel/expenses/concierge-settings').catch(() => ({
       wifiSsid: 'GrandAzure_Guest_5G',
       wifiPassword: 'Welcome2026!',
@@ -119,9 +119,9 @@ export default async function SettingsHubPage({
     ).catch(() => ({ autoAuditEnabled: false, autoAuditTime: '02:00', autoAuditLastRunAt: null })),
     api<any[]>('/hotel/accounting/chart-of-accounts').catch(() => []),
     api<any[]>('/hotel/restaurant/inventory/recipes-overview').catch(() => []),
-    api<any[]>('/hotel/rooms/minibar/catalog').catch(() => []),
-    api<any[]>('/hotel/rooms/pricing-rules').catch(() => []),
-    api<any[]>('/hotel/rooms/housekeeping/logs').catch(() => []),
+    api<any[]>('/hotel/minibar/catalog').catch(() => []),
+    api<any[]>('/hotel/pricing-rules').catch(() => []),
+    api<any[]>('/hotel/housekeeping/logs').catch(() => []),
   ]);
 
   const staffList = Array.isArray(users) ? users : (users?.staff ?? []);
