@@ -591,7 +591,7 @@ export function FolioPrintModal({
                       {capturedPayments.map((p) => (
                         <div key={p.id} className="flex justify-between gap-1">
                           <span className="uppercase truncate">
-                            • {p.method.replace('_', ' ')} {p.reference ? `(${p.reference})` : ''}
+                            • {p.amount < 0 ? 'REFUND ' : ''}{p.method.replace('_', ' ')} {p.reference ? `(${p.reference})` : ''}
                           </span>
                           <span className="shrink-0 tabular-nums">{money(p.amount)}</span>
                         </div>

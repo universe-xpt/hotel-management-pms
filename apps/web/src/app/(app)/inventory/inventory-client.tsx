@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomDropdown, type DropdownOption } from '@/components/ui';
@@ -106,9 +106,15 @@ export function InventoryClient({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'ledger' | 'movements' | 'recipes'>('ledger');
   const [materials, setMaterials] = useState<RawMaterial[]>(initialMaterials);
-  const [categories] = useState<InventoryCategory[]>(
+  const [categories, setCategories] = useState<InventoryCategory[]>(
     initialCategories.length > 0 ? initialCategories : DEFAULT_CATEGORIES
   );
+  useEffect(() => {
+    setMaterials(initialMaterials);
+  }, [initialMaterials]);
+  useEffect(() => {
+    if (initialCategories.length > 0) setCategories(initialCategories);
+  }, [initialCategories]);
   const [movements, setMovements] = useState<StockMovement[]>(initialMovements);
   const [recipes] = useState(recipesOverview);
   const [search, setSearch] = useState('');

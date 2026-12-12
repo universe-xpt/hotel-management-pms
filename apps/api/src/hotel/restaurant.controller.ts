@@ -1439,23 +1439,94 @@ export class RestaurantController {
     });
   }
 
+  @Patch('menu/categories/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async updateMenuCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { name?: string; sortOrder?: number },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body?.name?.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body?.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+        params.push(Number(body.sortOrder));
+        updates.push(`sort_order = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('Provide a category name or sort order to update.');
+      updates.push(`updated_at = now()`);
+
+      const res = await c.query(
+        `update menu_categories set ${updates.join(', ')} where id = $1 and property_id = $2 returning id, name, sort_order as "sortOrder"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Menu category not found');
+      return { success: true, category: res.rows[0], message: `Menu category "${res.rows[0].name}" updated.` };
+    });
+  }
+
   @Delete('menu/categories/:id')
   @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
-  async deleteMenuCategory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async deleteMenuCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('targetCategoryId') targetQuery?: string,
+    @Body() body?: { targetCategoryId?: string; deleteDishes?: boolean },
+  ) {
+    const targetCategoryId = (body?.targetCategoryId || targetQuery || '').trim();
+    const allowDeleteDishes = body?.deleteDishes === true;
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const existing = await c.query(
-        `select id, name from menu_categories where id = $1 and property_id = $2`,
-        [id, user.propertyId]
+        `select id, name from menu_categories where id = $1 and property_id = $2 for update`,
+        [id, user.propertyId],
       );
       if (existing.rows.length === 0) throw new NotFoundException('Menu category not found');
 
       const catName = existing.rows[0].name;
-      await c.query(`delete from menu_items where category_id = $1 and property_id = $2`, [id, user.propertyId]);
+      const dishRows = (
+        await c.query(`select id, name from menu_items where category_id = $1 and property_id = $2`, [
+          id,
+          user.propertyId,
+        ])
+      ).rows;
+
+      let transferredCount = 0;
+      if (dishRows.length > 0 && !allowDeleteDishes) {
+        if (!targetCategoryId || targetCategoryId === id) {
+          throw new BadRequestException(
+            `Menu category "${catName}" has ${dishRows.length} dish(es). Transfer them to another category before deleting.`,
+          );
+        }
+        const target = (
+          await c.query(`select id, name from menu_categories where id = $1 and property_id = $2`, [
+            targetCategoryId,
+            user.propertyId,
+          ])
+        ).rows[0];
+        if (!target) throw new BadRequestException('Target menu category not found.');
+
+        const upd = await c.query(
+          `update menu_items set category_id = $2, updated_at = now() where category_id = $1 and property_id = $3`,
+          [id, targetCategoryId, user.propertyId],
+        );
+        transferredCount = upd.rowCount || 0;
+      } else if (dishRows.length > 0 && allowDeleteDishes) {
+        await c.query(`delete from menu_items where category_id = $1 and property_id = $2`, [id, user.propertyId]);
+      }
+
       await c.query(`delete from menu_categories where id = $1 and property_id = $2`, [id, user.propertyId]);
 
       return {
         success: true,
-        message: `Menu category "${catName}" removed successfully.`,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Menu category "${catName}" deleted and ${transferredCount} dish(es) transferred cleanly.`
+            : `Menu category "${catName}" removed successfully.`,
       };
     });
   }
@@ -1505,9 +1576,81 @@ export class RestaurantController {
     });
   }
 
+  @Patch('outlets/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async updateOutlet(
+    @CurrentUser() user: AuthUser,
+    @Param('id') outletId: string,
+    @Body()
+    body: {
+      name?: string;
+      code?: string;
+      outletType?: string;
+      serviceChargePercent?: number;
+      fssaiNumber?: string;
+      gstin?: string;
+      contactPhone?: string;
+      address?: string;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [outletId, user.propertyId];
+      if (body?.name?.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body?.code?.trim()) {
+        params.push(body.code.trim().toUpperCase());
+        updates.push(`code = $${params.length}`);
+      }
+      if (body?.outletType) {
+        params.push(body.outletType);
+        updates.push(`outlet_type = $${params.length}`);
+      }
+      if (body?.serviceChargePercent !== undefined) {
+        params.push(Number(body.serviceChargePercent) || 0);
+        updates.push(`service_charge_percent = $${params.length}`);
+      }
+      if (body?.fssaiNumber !== undefined) {
+        params.push(body.fssaiNumber?.trim() || null);
+        updates.push(`fssai_number = $${params.length}`);
+      }
+      if (body?.gstin !== undefined) {
+        params.push(body.gstin?.trim().toUpperCase() || null);
+        updates.push(`gstin = $${params.length}`);
+      }
+      if (body?.contactPhone !== undefined) {
+        params.push(body.contactPhone?.trim() || null);
+        updates.push(`contact_phone = $${params.length}`);
+      }
+      if (body?.address !== undefined) {
+        params.push(body.address?.trim() || null);
+        updates.push(`address = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('No outlet fields provided to update.');
+      updates.push(`updated_at = now()`);
+
+      const res = await c.query(
+        `update restaurant_outlets set ${updates.join(', ')} where id = $1 and property_id = $2
+         returning id, name, code, outlet_type as "outletType", service_charge_percent as "serviceChargePercent",
+                   fssai_number as "fssaiNumber", gstin, contact_phone as "contactPhone", address, is_active as "isActive"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Restaurant outlet not found.');
+      return { success: true, outlet: res.rows[0], message: `Outlet "${res.rows[0].name}" updated.` };
+    });
+  }
+
   @Delete('outlets/:id')
   @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
-  async deleteOutlet(@CurrentUser() user: AuthUser, @Param('id') outletId: string) {
+  async deleteOutlet(
+    @CurrentUser() user: AuthUser,
+    @Param('id') outletId: string,
+    @Query('targetOutletId') targetQuery?: string,
+    @Body() body?: { targetOutletId?: string },
+  ) {
+    const targetOutletId = (body?.targetOutletId || targetQuery || '').trim();
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const existing = await c.query(
         `select id, name, is_active as "isActive" from restaurant_outlets where id = $1 and property_id = $2`,
@@ -1549,6 +1692,30 @@ export class RestaurantController {
         throw new BadRequestException('Cannot remove the only active restaurant outlet for this hotel property.');
       }
 
+      // Optional table transfer to another active outlet before removing/deactivating
+      let transferredTables = 0;
+      const ownedTables = await c.query(
+        `select count(*)::int as count from restaurant_tables where outlet_id = $1 and property_id = $2`,
+        [outletId, user.propertyId],
+      );
+      if (Number(ownedTables.rows[0]?.count ?? 0) > 0 && targetOutletId) {
+        if (targetOutletId === outletId) {
+          throw new BadRequestException('Select a different target outlet to move dining tables.');
+        }
+        const targetOutlet = await c.query(
+          `select id from restaurant_outlets where id = $1 and property_id = $2 and is_active = true`,
+          [targetOutletId, user.propertyId],
+        );
+        if (!targetOutlet.rowCount) {
+          throw new BadRequestException('Target active outlet not found.');
+        }
+        const moved = await c.query(
+          `update restaurant_tables set outlet_id = $2, updated_at = now() where outlet_id = $1 and property_id = $3`,
+          [outletId, targetOutletId, user.propertyId],
+        );
+        transferredTables = moved.rowCount || 0;
+      }
+
       // Check if there are historical orders or cashier shifts
       const histOrders = await c.query(
         `select count(*)::int as count from kot_orders where outlet_id = $1 and property_id = $2`,
@@ -1568,7 +1735,11 @@ export class RestaurantController {
         return {
           success: true,
           archived: true,
-          message: `Outlet "${outlet.name}" has historical sales/tax records and has been deactivated/archived safely to protect statutory GST audit trails.`,
+          transferredCount: transferredTables,
+          message:
+            transferredTables > 0
+              ? `Outlet "${outlet.name}" deactivated (audit logs preserved) and ${transferredTables} table(s) moved.`
+              : `Outlet "${outlet.name}" has historical sales/tax records and has been deactivated/archived safely to protect statutory GST audit trails.`,
         };
       } else {
         // Clean removal
@@ -1577,7 +1748,11 @@ export class RestaurantController {
         return {
           success: true,
           archived: false,
-          message: `Outlet "${outlet.name}" and its table configuration removed successfully.`,
+          transferredCount: transferredTables,
+          message:
+            transferredTables > 0
+              ? `Outlet "${outlet.name}" removed and ${transferredTables} table(s) transferred.`
+              : `Outlet "${outlet.name}" and its table configuration removed successfully.`,
         };
       }
     });
@@ -2310,18 +2485,41 @@ export class RestaurantController {
   }
 
   // =========================================================================
-  // DYNAMIC INVENTORY CATEGORIES (CRUD)
+  // DYNAMIC INVENTORY CATEGORIES (CRUD + TRANSFER BEFORE DELETE)
   // =========================================================================
+  private async ensureDefaultInventoryCategories(c: any, tenantId: string, propertyId: string) {
+    const cnt = await c.query(`select count(id)::int as count from inventory_categories where property_id = $1`, [
+      propertyId,
+    ]);
+    if (Number(cnt.rows[0]?.count ?? 0) > 0) return;
+    await c.query(
+      `insert into inventory_categories (tenant_id, property_id, code, name, icon, description, is_system)
+       values
+         ($1, $2, 'GROCERY', 'Dry Groceries & Staples', '🌾', 'Rice, flour, pulses, cooking oils, grains and dry store essentials', false),
+         ($1, $2, 'DAIRY_PERISHABLES', 'Dairy & Perishables', '🥛', 'Fresh cow milk, curd, paneer, butter, cheese, bread and eggs', false),
+         ($1, $2, 'MEAT_POULTRY', 'Meat & Poultry', '🥩', 'Fresh chicken, mutton, fresh seafood and cold cuts', false),
+         ($1, $2, 'SPICES_CONDIMENTS', 'Spices & Condiments', '🧂', 'Garam masala, saffron, turmeric, sauces, pastes and vinegars', false),
+         ($1, $2, 'BEVERAGES_BAR', 'Beverages & Bar', '☕', 'Coffee beans, premium tea leaves, syrups, squash, mocktail concentrates', false),
+         ($1, $2, 'HOUSEKEEPING_AMENITIES', 'Housekeeping & Toiletries', '🪥', 'Guest dental kits, luxury shampoos, soaps, combs and sanitary pouches', false),
+         ($1, $2, 'LINEN_LAUNDRY', 'Linen & Bedding Store', '🧺', 'Bedsheets, duvet covers, pillowcases, bath mats and pool towels', false),
+         ($1, $2, 'CLEANING_CHEMICALS', 'Cleaning & Sanitizers', '🧼', 'Taski R1/R2 chemicals, floor cleaners, dishwashing bars and bleaches', false)
+       on conflict (property_id, code) do nothing`,
+      [tenantId, propertyId],
+    );
+  }
+
   @Get('inventory/categories')
   @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
   async getInventoryCategories(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      await this.ensureDefaultInventoryCategories(c, user.tenantId, user.propertyId);
       const res = await c.query(
-        `select id, code, name, icon, description,
-                is_system as "isSystem", created_at as "createdAt"
-         from inventory_categories
-         where property_id = $1
-         order by is_system desc, name asc`,
+        `select ic.id, ic.code, ic.name, ic.icon, ic.description,
+                ic.is_system as "isSystem", ic.created_at as "createdAt",
+                (select count(*)::int from raw_materials rm where rm.property_id = ic.property_id and (rm.category = ic.name or rm.category = ic.code)) as "itemsCount"
+         from inventory_categories ic
+         where ic.property_id = $1
+         order by ic.is_system desc, ic.name asc`,
         [user.propertyId]
       );
       return res.rows;
@@ -2350,16 +2548,124 @@ export class RestaurantController {
     });
   }
 
+  @Patch('inventory/categories/:id')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async updateInventoryCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { name?: string; icon?: string; description?: string },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const existing = (
+        await c.query(`select id, code, name from inventory_categories where id = $1 and property_id = $2 for update`, [
+          id,
+          user.propertyId,
+        ])
+      ).rows[0];
+      if (!existing) throw new NotFoundException('Store category not found.');
+
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body.name?.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body.icon !== undefined) {
+        params.push(body.icon?.trim() || '📦');
+        updates.push(`icon = $${params.length}`);
+      }
+      if (body.description !== undefined) {
+        params.push(body.description?.trim() || null);
+        updates.push(`description = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('Provide fields to update.');
+
+      const res = await c.query(
+        `update inventory_categories set ${updates.join(', ')} where id = $1 and property_id = $2
+         returning id, code, name, icon, description, is_system as "isSystem"`,
+        params,
+      );
+      const updated = res.rows[0];
+
+      // Keep raw_materials category label in sync if renamed
+      if (body.name?.trim() && body.name.trim() !== existing.name) {
+        await c.query(
+          `update raw_materials set category = $3, updated_at = now()
+           where property_id = $1 and (category = $2 or category = $4)`,
+          [user.propertyId, existing.name, updated.name, existing.code],
+        );
+      }
+
+      return { success: true, category: updated, message: `Store category "${updated.name}" updated.` };
+    });
+  }
+
   @Delete('inventory/categories/:id')
   @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
-  async deleteInventoryCategory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async deleteInventoryCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('targetCategoryId') targetQuery?: string,
+    @Body() body?: { targetCategoryId?: string },
+  ) {
+    const targetCategoryId = (body?.targetCategoryId || targetQuery || '').trim();
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const res = await c.query(
-        `delete from inventory_categories where id = $1 and property_id = $2 and is_system = false returning name`,
-        [id, user.propertyId]
-      );
-      if (!res.rowCount) throw new BadRequestException('Cannot delete category (system-protected or not found).');
-      return { success: true, message: `Category "${res.rows[0].name}" deleted.` };
+      const cat = (
+        await c.query(`select id, code, name from inventory_categories where id = $1 and property_id = $2 for update`, [
+          id,
+          user.propertyId,
+        ])
+      ).rows[0];
+      if (!cat) throw new NotFoundException('Inventory category not found.');
+
+      const totalCats = (
+        await c.query(`select count(id)::int as count from inventory_categories where property_id = $1`, [
+          user.propertyId,
+        ])
+      ).rows[0];
+      if (Number(totalCats?.count ?? 0) <= 1) {
+        throw new BadRequestException('Cannot delete the only remaining store category.');
+      }
+
+      const skus = (
+        await c.query(
+          `select id, name from raw_materials where property_id = $1 and (category = $2 or category = $3)`,
+          [user.propertyId, cat.name, cat.code],
+        )
+      ).rows;
+
+      let transferredCount = 0;
+      if (skus.length > 0) {
+        if (!targetCategoryId || targetCategoryId === id) {
+          throw new BadRequestException(
+            `Store category "${cat.name}" contains ${skus.length} item(s). Transfer them to another category before deleting.`,
+          );
+        }
+        const target = (
+          await c.query(`select id, name from inventory_categories where id = $1 and property_id = $2`, [
+            targetCategoryId,
+            user.propertyId,
+          ])
+        ).rows[0];
+        if (!target) throw new BadRequestException('Target store category not found.');
+
+        const upd = await c.query(
+          `update raw_materials set category = $4, updated_at = now()
+           where property_id = $1 and (category = $2 or category = $3)`,
+          [user.propertyId, cat.name, cat.code, target.name],
+        );
+        transferredCount = upd.rowCount || 0;
+      }
+
+      await c.query(`delete from inventory_categories where id = $1 and property_id = $2`, [id, user.propertyId]);
+      return {
+        success: true,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Store category "${cat.name}" deleted and ${transferredCount} SKU(s) transferred.`
+            : `Store category "${cat.name}" deleted.`,
+      };
     });
   }
 

@@ -16,11 +16,14 @@ import {
   EmptyState,
 } from '@/components/ui';
 import { getRoomTypeTheme } from '@/lib/room-types';
+import { TransferDeleteModal, type TransferItemPreview, type TransferTargetOption } from '@/components/transfer-delete-modal';
 import {
   createRoomSetting,
   updateRoomSetting,
   createRoomTypeSetting,
   updateRoomTypeSetting,
+  deleteRoomTypeAction,
+  transferRoomFloorAction,
   updatePropertyProfileSetting,
   updateUpiSetting,
   updateKeySystemSetting,
@@ -36,14 +39,14 @@ import {
   updateComplianceSetting,
   updateMarketingSetting,
   createExpenseCategorySetting,
-  deleteExpenseCategorySetting,
+  updateVendorSetting,
   createVendorSetting,
   deleteVendorSetting,
   createCommonExpenseSetting,
   deleteCommonExpenseSetting,
   createVenueSetting,
   updateVenueSetting,
-  deleteVenueSetting,
+  deleteVenueTransferAction,
   updateConciergeSetting,
   updateNightAuditScheduleSetting,
   createChartOfAccountSetting,
@@ -58,10 +61,15 @@ import {
   logHousekeepingTurnaroundSetting,
 } from './actions';
 import {
+  updateCategoryAction,
+  deleteCategoryAction,
+} from '../expenses/actions';
+import {
   createRawMaterialAction,
   updateRawMaterialAction,
   deleteRawMaterialAction,
   createInventoryCategoryAction,
+  updateInventoryCategoryAction,
   deleteInventoryCategoryAction,
 } from '../inventory/actions';
 import { createCorporateAccountAction } from '../corporate/actions';
@@ -70,8 +78,11 @@ import {
   updateRestaurantTableAction,
   deleteRestaurantTableAction,
   createRestaurantOutletAction,
+  updateRestaurantOutletAction,
   deleteRestaurantOutletAction,
   createMenuCategoryAction,
+  updateMenuCategoryAction,
+  deleteMenuCategoryAction,
   createMenuItemAction,
   deleteMenuItemAction,
   toggleMenuItemStockAction,
@@ -217,8 +228,18 @@ interface SettingsViewProps {
     name: string;
     icon: string;
     badgeColor: string;
+    glAccountCode?: string;
     description: string | null;
     isSystem: boolean;
+    vouchersCount?: number;
+    templatesCount?: number;
+  }[];
+  expenseVouchers?: {
+    id: string;
+    voucherNumber: string;
+    category: string;
+    amount: number;
+    paidTo: string;
   }[];
   vendors?: {
     id: string;
@@ -239,6 +260,13 @@ interface SettingsViewProps {
     baseRentalRate: number;
     amenities: string[];
     isActive: boolean;
+  }[];
+  banquetBookings?: {
+    id: string;
+    venueId: string;
+    eventName: string;
+    eventDate: string;
+    status: string;
   }[];
   rawMaterials?: {
     id: string;
@@ -375,8 +403,10 @@ export function SettingsView({
     googleReviewUrl: 'https://g.page/r/grandazure/review',
   },
   expenseCategories = [],
+  expenseVouchers = [],
   vendors = [],
   venues = [],
+  banquetBookings = [],
   rawMaterials = [],
   corporateAccounts = [],
   conciergeSettings = null,
@@ -525,6 +555,118 @@ export function SettingsView({
     defaultVendorName?: string | null;
     storageLocation?: string | null;
   } | null>(null);
+
+  // Shared Transfer-Before-Delete Modal State (covers Expenses, Inventory, Menu, Room Types, Floors, Outlets, Banquets)
+  const [transferModal, setTransferModal] = useState<{
+    kind:
+      | 'expense_category'
+      | 'inventory_category'
+      | 'menu_category'
+      | 'room_type'
+      | 'floor'
+      | 'outlet'
+      | 'banquet_venue';
+    id: string;
+    title: string;
+    entityName: string;
+    itemLabel: string;
+    targetLabel: string;
+    currentItems: TransferItemPreview[];
+    targetOptions: TransferTargetOption[];
+    emptyMessage?: string;
+    confirmLabel?: string;
+    tabKey: string;
+  } | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferErr, setTransferErr] = useState<string | null>(null);
+
+  // Shared Inline Edit Modal State for Categories / Outlets / Floors / Vendors
+  const [editingExpenseCat, setEditingExpenseCat] = useState<{
+    id: string;
+    name: string;
+    icon: string;
+    glAccountCode: string;
+    description: string;
+  } | null>(null);
+  const [editingInventoryCat, setEditingInventoryCat] = useState<{
+    id: string;
+    name: string;
+    icon: string;
+    description: string;
+  } | null>(null);
+  const [editingMenuCat, setEditingMenuCat] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [editingOutlet, setEditingOutlet] = useState<{
+    id: string;
+    name: string;
+    code: string;
+    outletType: string;
+    serviceChargePercent: number;
+  } | null>(null);
+  const [editingFloor, setEditingFloor] = useState<{
+    fromFloor: number;
+    toFloor: string;
+  } | null>(null);
+  const [editingVendor, setEditingVendor] = useState<{
+    id: string;
+    name: string;
+    category: string;
+    contactPerson: string;
+    phone: string;
+    gstin: string;
+    paymentTerms: string;
+  } | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+
+  const floorGroups = useMemo(() => {
+    const map = new Map<number, RoomRecord[]>();
+    for (const r of rooms) {
+      const f = Number(r.floor ?? 0);
+      if (!map.has(f)) map.set(f, []);
+      map.get(f)!.push(r);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([floor, list]) => ({ floor, rooms: list }));
+  }, [rooms]);
+
+  async function executeTransferDelete(targetValue: string) {
+    if (!transferModal) return;
+    setTransferBusy(true);
+    setTransferErr(null);
+    let res: { ok: boolean; error?: string; message?: string; data?: any } = { ok: false };
+
+    if (transferModal.kind === 'expense_category') {
+      res = await deleteCategoryAction(transferModal.id, targetValue || undefined);
+    } else if (transferModal.kind === 'inventory_category') {
+      res = await deleteInventoryCategoryAction(transferModal.id, targetValue || undefined);
+    } else if (transferModal.kind === 'menu_category') {
+      const r = await deleteMenuCategoryAction(transferModal.id, targetValue || undefined, false);
+      res = { ok: r.ok, error: r.ok ? undefined : r.error, message: r.data?.message };
+    } else if (transferModal.kind === 'room_type') {
+      res = await deleteRoomTypeAction(transferModal.id, targetValue || undefined);
+    } else if (transferModal.kind === 'floor') {
+      res = await transferRoomFloorAction(Number(transferModal.id), Number(targetValue));
+    } else if (transferModal.kind === 'outlet') {
+      const r = await deleteRestaurantOutletAction(transferModal.id, targetValue || undefined);
+      res = { ok: r.ok, error: r.ok ? undefined : r.error, message: r.data?.message };
+    } else if (transferModal.kind === 'banquet_venue') {
+      res = await deleteVenueTransferAction(transferModal.id, targetValue || undefined);
+    }
+
+    setTransferBusy(false);
+    if (!res.ok) {
+      setTransferErr(res.error || 'Transfer & delete failed.');
+      return;
+    }
+    const doneTab = transferModal.tabKey;
+    const msg = res.message || `Updated and removed "${transferModal.entityName}" safely.`;
+    setTransferModal(null);
+    setMsg({ type: 'ok', text: msg }, doneTab);
+    router.refresh();
+  }
 
   useEffect(() => {
     setLocalMenu(menu);
@@ -1343,17 +1485,125 @@ export function SettingsView({
                           className={`${inputCls} mt-1`}
                         />
                       </div>
-                      <button
-                        type="submit"
-                        disabled={readOnly}
-                        className={`${btnGhostCls} sm:col-span-2 text-xs`}
-                      >
-                        Save Room Type Changes
-                      </button>
+                      <div className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="submit"
+                          disabled={readOnly}
+                          className={`${btnGhostCls} flex-1 text-xs`}
+                        >
+                          Save Room Type Changes
+                        </button>
+                        {types.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => {
+                              const attached = rooms.filter((r) => r.roomTypeId === type.id);
+                              setTransferErr(null);
+                              setTransferModal({
+                                kind: 'room_type',
+                                id: type.id,
+                                title: `Delete Room Type: "${type.name}"`,
+                                entityName: type.name,
+                                itemLabel: 'room',
+                                targetLabel: 'Transfer assigned rooms to room type',
+                                currentItems: attached.map((r) => ({
+                                  id: r.id,
+                                  label: `Room ${r.number}`,
+                                  sub: `Floor ${r.floor}`,
+                                })),
+                                targetOptions: types
+                                  .filter((t) => t.id !== type.id)
+                                  .map((t) => ({
+                                    value: t.id,
+                                    label: `${t.name} (${money(t.baseRate, currency)}/night)`,
+                                  })),
+                                tabKey: 'rooms',
+                              });
+                            }}
+                            className="rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 cursor-pointer"
+                          >
+                            🗑️ Delete Type
+                          </button>
+                        )}
+                      </div>
                     </form>
                   </details>
                 );
               })}
+              </div>
+            </div>
+          )}
+
+          {/* Configured Hotel Floors Management (Rename/Renumber or Transfer & Remove Floor) */}
+          {floorGroups.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-border">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Configured Hotel Floors ({floorGroups.length})</h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Rename/renumber a floor or transfer all rooms from a floor to another floor cleanly.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {floorGroups.map((fg) => (
+                  <div
+                    key={fg.floor}
+                    className="rounded-2xl border border-border bg-card p-3.5 shadow-2xs flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-foreground">Floor {fg.floor}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {fg.rooms.length} room{fg.rooms.length === 1 ? '' : 's'}:{' '}
+                        {fg.rooms.map((r) => r.number).slice(0, 6).join(', ')}
+                        {fg.rooms.length > 6 ? ` +${fg.rooms.length - 6}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() => setEditingFloor({ fromFloor: fg.floor, toFloor: String(fg.floor + 1) })}
+                        className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                      >
+                        ✏️ Move/Rename
+                      </button>
+                      {floorGroups.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => {
+                            setTransferErr(null);
+                            setTransferModal({
+                              kind: 'floor',
+                              id: String(fg.floor),
+                              title: `Remove Floor ${fg.floor} & Transfer Rooms`,
+                              entityName: `Floor ${fg.floor}`,
+                              itemLabel: 'room',
+                              targetLabel: 'Transfer rooms on this floor to',
+                              currentItems: fg.rooms.map((r) => ({
+                                id: r.id,
+                                label: `Room ${r.number}`,
+                                sub: types.find((t) => t.id === r.roomTypeId)?.name || 'Room',
+                              })),
+                              targetOptions: floorGroups
+                                .filter((o) => o.floor !== fg.floor)
+                                .map((o) => ({
+                                  value: String(o.floor),
+                                  label: `Floor ${o.floor} (${o.rooms.length} existing rooms)`,
+                                })),
+                              tabKey: 'rooms',
+                            });
+                          }}
+                          className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                        >
+                          🗑️ Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -1566,25 +1816,55 @@ export function SettingsView({
                         {o.code} · {o.outletType.replace('_', ' ').toUpperCase()}
                       </p>
                     </div>
-                    {outlets.length > 1 && (
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         disabled={readOnly}
-                        onClick={async () => {
-                          if (!confirm(`Deactivate outlet "${o.name}"?`)) return;
-                          const res = await deleteRestaurantOutletAction(o.id);
-                          if (res.ok) {
-                            setMsg({ type: 'ok', text: `Outlet "${o.name}" deactivated.` }, 'restaurant');
-                            router.refresh();
-                          } else {
-                            setMsg({ type: 'error', text: res.error || 'Failed to deactivate outlet.' }, 'restaurant');
-                          }
-                        }}
-                        className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
+                        onClick={() =>
+                          setEditingOutlet({
+                            id: o.id,
+                            name: o.name,
+                            code: o.code,
+                            outletType: o.outletType,
+                            serviceChargePercent: Number((o as any).serviceChargePercent ?? 5),
+                          })
+                        }
+                        className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
                       >
-                        Remove
+                        ✏️ Edit
                       </button>
-                    )}
+                      {outlets.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => {
+                            const ownedTables = localTables.filter((t) => (t as any).outletId === o.id);
+                            setTransferErr(null);
+                            setTransferModal({
+                              kind: 'outlet',
+                              id: o.id,
+                              title: `Remove / Deactivate Outlet: "${o.name}"`,
+                              entityName: o.name,
+                              itemLabel: 'dining table',
+                              targetLabel: 'Transfer dining tables to outlet',
+                              currentItems: ownedTables.map((t) => ({
+                                id: t.id,
+                                label: `Table ${t.tableNumber}`,
+                                sub: t.section || 'Main AC Hall',
+                              })),
+                              targetOptions: outlets
+                                .filter((other) => other.id !== o.id)
+                                .map((other) => ({ value: other.id, label: `${other.name} (${other.code})` })),
+                              emptyMessage: 'No dining tables bound solely to this outlet. Safe to deactivate/archive.',
+                              tabKey: 'restaurant',
+                            });
+                          }}
+                          className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2097,6 +2377,76 @@ export function SettingsView({
                   </button>
                 </div>
               </form>
+            )}
+
+            {/* Configured Menu Categories (Edit Name & Transfer Dishes Before Delete) */}
+            {localMenu.length > 0 && (
+              <div className="rounded-2xl border border-border bg-muted/20 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Configured Kitchen Menu Categories ({localMenu.length})
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Deleting a category lets you transfer its dishes to another category first
+                  </span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {localMenu.map((cat) => (
+                    <div
+                      key={cat.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground truncate">{cat.name}</p>
+                        <p className="text-[10px] text-muted-foreground">{(cat.items || []).length} dishes</p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => setEditingMenuCat({ id: cat.id, name: cat.name })}
+                          className="rounded-lg border border-border bg-muted/40 px-2 py-1 text-[10px] font-bold text-foreground hover:bg-muted cursor-pointer"
+                        >
+                          ✏️ Edit
+                        </button>
+                        {localMenu.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => {
+                              const dishes = cat.items || [];
+                              setTransferErr(null);
+                              setTransferModal({
+                                kind: 'menu_category',
+                                id: cat.id,
+                                title: `Delete Menu Category: "${cat.name}"`,
+                                entityName: cat.name,
+                                itemLabel: 'dish',
+                                targetLabel: 'Transfer all dishes to menu category',
+                                currentItems: dishes.map((d) => ({
+                                  id: d.id,
+                                  label: d.name,
+                                  sub: `₹${d.price}`,
+                                })),
+                                targetOptions: localMenu
+                                  .filter((other) => other.id !== cat.id)
+                                  .map((other) => ({
+                                    value: other.id,
+                                    label: `${other.name} (${(other.items || []).length} dishes)`,
+                                  })),
+                                tabKey: 'restaurant',
+                              });
+                            }}
+                            className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                          >
+                            🗑️
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
 
             {/* Live Filter Controls Bar */}
@@ -3658,35 +4008,84 @@ export function SettingsView({
 
               {/* Categories List */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Categories</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Categories ({expenseCategories.length})</h4>
                 <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs">
-                  {expenseCategories.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-muted/40">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-lg">{c.icon || '📦'}</span>
-                        <div>
-                          <p className="font-bold text-foreground">{c.name}</p>
-                          <p className="text-[11px] text-muted-foreground font-mono">{c.code}</p>
+                  {expenseCategories.map((c) => {
+                    const matchedVouchers = expenseVouchers.filter((v) => v.category === c.code);
+                    const matchedTemplates = commonExpenses.filter((ci) => ci.categoryCode === c.code);
+                    const totalLinked = (c.vouchersCount ?? matchedVouchers.length) + (c.templatesCount ?? matchedTemplates.length);
+                    return (
+                      <div key={c.id} className="flex items-center justify-between gap-2 p-3 hover:bg-muted/40">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-lg shrink-0">{c.icon || '📦'}</span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-foreground truncate">{c.name}</p>
+                            <p className="text-[11px] text-muted-foreground font-mono truncate">
+                              {c.code} · GL {c.glAccountCode || '5030'} · {totalLinked} linked item(s)
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {c.isSystem ? (
-                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
-                            System
-                          </span>
-                        ) : (
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             disabled={readOnly}
-                            onClick={() => deleteExpenseCategorySetting(c.id)}
-                            className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
+                            onClick={() =>
+                              setEditingExpenseCat({
+                                id: c.id,
+                                name: c.name,
+                                icon: c.icon || '📦',
+                                glAccountCode: c.glAccountCode || '5030',
+                                description: c.description || '',
+                              })
+                            }
+                            className="rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
                           >
-                            Delete
+                            ✏️ Edit
                           </button>
-                        )}
+                          {expenseCategories.length > 1 && (
+                            <button
+                              type="button"
+                              disabled={readOnly}
+                              onClick={() => {
+                                const items: TransferItemPreview[] = [
+                                  ...matchedVouchers.map((v) => ({
+                                    id: v.id,
+                                    label: `${v.voucherNumber} · ${v.paidTo}`,
+                                    sub: `₹${v.amount}`,
+                                  })),
+                                  ...matchedTemplates.map((t) => ({
+                                    id: `tpl-${t.id}`,
+                                    label: `Template: ${t.name}`,
+                                    sub: `₹${t.defaultAmount}`,
+                                  })),
+                                ];
+                                setTransferErr(null);
+                                setTransferModal({
+                                  kind: 'expense_category',
+                                  id: c.id,
+                                  title: `Delete Expense Category: "${c.name}"`,
+                                  entityName: c.name,
+                                  itemLabel: 'voucher / template',
+                                  targetLabel: 'Transfer all vouchers & templates to category',
+                                  currentItems: items,
+                                  targetOptions: expenseCategories
+                                    .filter((other) => other.id !== c.id)
+                                    .map((other) => ({
+                                      value: other.code,
+                                      label: `${other.icon || '📦'} ${other.name} (GL ${other.glAccountCode || '5030'})`,
+                                    })),
+                                  tabKey: 'expenses',
+                                });
+                              }}
+                              className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -3766,14 +4165,34 @@ export function SettingsView({
                         </p>
                         {v.gstin && <p className="text-[10px] font-mono text-muted-foreground">GST: {v.gstin}</p>}
                       </div>
-                      <button
-                        type="button"
-                        disabled={readOnly}
-                        onClick={() => deleteVendorSetting(v.id)}
-                        className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition shrink-0 cursor-pointer"
-                      >
-                        Deactivate
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() =>
+                            setEditingVendor({
+                              id: v.id,
+                              name: v.name,
+                              category: v.category,
+                              contactPerson: v.contactPerson || '',
+                              phone: v.phone || '',
+                              gstin: v.gstin || '',
+                              paymentTerms: v.paymentTerms || 'Cash on Delivery',
+                            })
+                          }
+                          className="rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => deleteVendorSetting(v.id)}
+                          className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition shrink-0 cursor-pointer"
+                        >
+                          Deactivate
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -4064,9 +4483,36 @@ export function SettingsView({
                         type="button"
                         disabled={readOnly}
                         onClick={() => {
-                          if (confirm(`Deactivate banquet space "${v.name}"?`)) {
-                            deleteVenueSetting(v.id);
-                          }
+                          const todayStr = new Date().toISOString().slice(0, 10);
+                          const upcoming = banquetBookings.filter(
+                            (b) =>
+                              b.venueId === v.id &&
+                              ['TENTATIVE', 'CONFIRMED', 'IN_PROGRESS'].includes(b.status) &&
+                              String(b.eventDate).slice(0, 10) >= todayStr,
+                          );
+                          setTransferErr(null);
+                          setTransferModal({
+                            kind: 'banquet_venue',
+                            id: v.id,
+                            title: `Deactivate Event Venue: "${v.name}"`,
+                            entityName: v.name,
+                            itemLabel: 'upcoming event booking',
+                            targetLabel: 'Transfer upcoming events to alternate space',
+                            currentItems: upcoming.map((b) => ({
+                              id: b.id,
+                              label: b.eventName,
+                              sub: String(b.eventDate).slice(0, 10),
+                            })),
+                            targetOptions: venues
+                              .filter((other) => other.id !== v.id && other.isActive)
+                              .map((other) => ({
+                                value: other.id,
+                                label: `${other.name} (${other.maxPax} Pax)`,
+                              })),
+                            emptyMessage: `No upcoming active events scheduled in "${v.name}". Safe to deactivate.`,
+                            confirmLabel: upcoming.length > 0 ? 'Transfer Events & Deactivate' : 'Deactivate Venue',
+                            tabKey: 'banquets',
+                          });
                         }}
                         className="shrink-0 rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
                       >
@@ -4356,43 +4802,73 @@ export function SettingsView({
               <div className="space-y-2 lg:col-span-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Configured Store Categories</h4>
                 <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden text-xs max-h-72 overflow-y-auto">
-                  {inventoryCategories.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between p-3 hover:bg-muted/40">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-xl">{c.icon || '📦'}</span>
-                        <div>
-                          <p className="font-bold text-foreground">{c.name}</p>
-                          <p className="text-[11px] text-muted-foreground font-mono">{c.code} {c.description ? `• ${c.description}` : ''}</p>
+                  {inventoryCategories.map((c) => {
+                    const skusInCat = rawMaterials.filter(
+                      (rm) => rm.category === c.name || rm.category === c.code,
+                    );
+                    return (
+                      <div key={c.id} className="flex items-center justify-between gap-2 p-3 hover:bg-muted/40">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-xl shrink-0">{c.icon || '📦'}</span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-foreground truncate">{c.name}</p>
+                            <p className="text-[11px] text-muted-foreground font-mono truncate">
+                              {c.code} · {skusInCat.length} SKU(s) {c.description ? `• ${c.description}` : ''}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <div>
-                        {c.isSystem ? (
-                          <span className="rounded-md bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
-                            System
-                          </span>
-                        ) : (
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             disabled={readOnly}
-                            onClick={async () => {
-                              if (confirm(`Delete category "${c.name}"?`)) {
-                                const res = await deleteInventoryCategoryAction(c.id);
-                                if (res.ok) {
-                                  setMsg({ type: 'ok', text: `Category "${c.name}" deleted.` }, 'inventory');
-                                  router.refresh();
-                                } else {
-                                  setMsg({ type: 'error', text: res.error || 'Failed to delete category.' }, 'inventory');
-                                }
-                              }
-                            }}
-                            className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
+                            onClick={() =>
+                              setEditingInventoryCat({
+                                id: c.id,
+                                name: c.name,
+                                icon: c.icon || '📦',
+                                description: c.description || '',
+                              })
+                            }
+                            className="rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted cursor-pointer"
                           >
-                            Delete
+                            ✏️ Edit
                           </button>
-                        )}
+                          {inventoryCategories.length > 1 && (
+                            <button
+                              type="button"
+                              disabled={readOnly}
+                              onClick={() => {
+                                setTransferErr(null);
+                                setTransferModal({
+                                  kind: 'inventory_category',
+                                  id: c.id,
+                                  title: `Delete Store Category: "${c.name}"`,
+                                  entityName: c.name,
+                                  itemLabel: 'store SKU',
+                                  targetLabel: 'Transfer all raw materials to category',
+                                  currentItems: skusInCat.map((rm) => ({
+                                    id: rm.id,
+                                    label: rm.name,
+                                    sub: `${rm.currentStock} ${rm.unit}`,
+                                  })),
+                                  targetOptions: inventoryCategories
+                                    .filter((other) => other.id !== c.id)
+                                    .map((other) => ({
+                                      value: other.id,
+                                      label: `${other.icon || '📦'} ${other.name}`,
+                                    })),
+                                  tabKey: 'inventory',
+                                });
+                              }}
+                              className="rounded-md bg-rose-50 dark:bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -5509,6 +5985,357 @@ export function SettingsView({
         </section>
       )}
     </div>
+
+      {/* Shared Transfer Items Before Delete Modal */}
+      {transferModal && (
+        <TransferDeleteModal
+          isOpen={true}
+          onClose={() => setTransferModal(null)}
+          title={transferModal.title}
+          entityName={transferModal.entityName}
+          itemLabel={transferModal.itemLabel}
+          targetLabel={transferModal.targetLabel}
+          currentItems={transferModal.currentItems}
+          targetOptions={transferModal.targetOptions}
+          emptyMessage={transferModal.emptyMessage}
+          confirmLabel={transferModal.confirmLabel}
+          busy={transferBusy}
+          error={transferErr}
+          onConfirm={executeTransferDelete}
+        />
+      )}
+
+      {/* Edit Expense Category Modal */}
+      {editingExpenseCat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Expense Category</h3>
+              <button type="button" onClick={() => setEditingExpenseCat(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateCategoryAction(editingExpenseCat.id, {
+                  name: editingExpenseCat.name,
+                  icon: editingExpenseCat.icon,
+                  glAccountCode: editingExpenseCat.glAccountCode,
+                  description: editingExpenseCat.description,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: `Category "${editingExpenseCat.name}" updated.` }, 'expenses');
+                  setEditingExpenseCat(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update category.' }, 'expenses');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="block font-bold mb-1">Category Name *</label>
+                  <input required value={editingExpenseCat.name} onChange={(e) => setEditingExpenseCat({ ...editingExpenseCat, name: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Icon</label>
+                  <input value={editingExpenseCat.icon} onChange={(e) => setEditingExpenseCat({ ...editingExpenseCat, icon: e.target.value })} className={`${inputCls} text-center`} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">GL Expense Ledger Code</label>
+                <CustomDropdown
+                  size="sm"
+                  value={editingExpenseCat.glAccountCode}
+                  onChange={(val) => setEditingExpenseCat({ ...editingExpenseCat, glAccountCode: val })}
+                  options={[
+                    { value: '5010', label: '5010 · Kitchen Raw Materials & Groceries' },
+                    { value: '5020', label: '5020 · GenSet Diesel & Property Utilities' },
+                    { value: '5030', label: '5030 · Facility Repairs & Maintenance Spares' },
+                    { value: '5040', label: '5040 · Staff Welfare & Employee Meals' },
+                    { value: '5050', label: '5050 · Outsourced Linen & Laundry' },
+                    { value: '5060', label: '5060 · Printing, Stationery & Key Sleeves' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description</label>
+                <input value={editingExpenseCat.description} onChange={(e) => setEditingExpenseCat({ ...editingExpenseCat, description: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingExpenseCat(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Category'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Approved Vendor Modal */}
+      {editingVendor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Approved Vendor</h3>
+              <button type="button" onClick={() => setEditingVendor(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateVendorSetting(editingVendor.id, {
+                  name: editingVendor.name,
+                  category: editingVendor.category,
+                  contactPerson: editingVendor.contactPerson,
+                  phone: editingVendor.phone,
+                  gstin: editingVendor.gstin,
+                  paymentTerms: editingVendor.paymentTerms,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: `Vendor "${editingVendor.name}" updated.` }, 'expenses');
+                  setEditingVendor(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update vendor.' }, 'expenses');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Vendor / Trade Name *</label>
+                <input required value={editingVendor.name} onChange={(e) => setEditingVendor({ ...editingVendor, name: e.target.value })} className={inputCls} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Category Tag</label>
+                  <input value={editingVendor.category} onChange={(e) => setEditingVendor({ ...editingVendor, category: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Phone</label>
+                  <input value={editingVendor.phone} onChange={(e) => setEditingVendor({ ...editingVendor, phone: e.target.value })} className={inputCls} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Contact Person</label>
+                  <input value={editingVendor.contactPerson} onChange={(e) => setEditingVendor({ ...editingVendor, contactPerson: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">GSTIN</label>
+                  <input value={editingVendor.gstin} onChange={(e) => setEditingVendor({ ...editingVendor, gstin: e.target.value })} className={`${inputCls} font-mono uppercase`} />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingVendor(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Vendor'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Inventory Category Modal */}
+      {editingInventoryCat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Store Category</h3>
+              <button type="button" onClick={() => setEditingInventoryCat(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateInventoryCategoryAction(editingInventoryCat.id, {
+                  name: editingInventoryCat.name,
+                  icon: editingInventoryCat.icon,
+                  description: editingInventoryCat.description,
+                });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: `Store category "${editingInventoryCat.name}" updated.` }, 'inventory');
+                  setEditingInventoryCat(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update category.' }, 'inventory');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="block font-bold mb-1">Category Name *</label>
+                  <input required value={editingInventoryCat.name} onChange={(e) => setEditingInventoryCat({ ...editingInventoryCat, name: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Icon</label>
+                  <input value={editingInventoryCat.icon} onChange={(e) => setEditingInventoryCat({ ...editingInventoryCat, icon: e.target.value })} className={`${inputCls} text-center`} />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description</label>
+                <input value={editingInventoryCat.description} onChange={(e) => setEditingInventoryCat({ ...editingInventoryCat, description: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingInventoryCat(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Category'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Menu Category Modal */}
+      {editingMenuCat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Rename Kitchen Menu Category</h3>
+              <button type="button" onClick={() => setEditingMenuCat(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateMenuCategoryAction(editingMenuCat.id, { name: editingMenuCat.name });
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: `Menu category renamed to "${editingMenuCat.name}".` }, 'restaurant');
+                  setEditingMenuCat(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to rename category.' }, 'restaurant');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Category Name *</label>
+                <input required value={editingMenuCat.name} onChange={(e) => setEditingMenuCat({ ...editingMenuCat, name: e.target.value })} className={inputCls} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingMenuCat(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Category'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Dining Outlet Modal */}
+      {editingOutlet && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Edit Restaurant Outlet</h3>
+              <button type="button" onClick={() => setEditingOutlet(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await updateRestaurantOutletAction(editingOutlet.id, editingOutlet);
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: `Outlet "${editingOutlet.name}" updated.` }, 'restaurant');
+                  setEditingOutlet(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to update outlet.' }, 'restaurant');
+                }
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Outlet Name *</label>
+                  <input required value={editingOutlet.name} onChange={(e) => setEditingOutlet({ ...editingOutlet, name: e.target.value })} className={inputCls} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Code *</label>
+                  <input required value={editingOutlet.code} onChange={(e) => setEditingOutlet({ ...editingOutlet, code: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Type</label>
+                  <CustomDropdown
+                    size="sm"
+                    value={editingOutlet.outletType}
+                    onChange={(v) => setEditingOutlet({ ...editingOutlet, outletType: v })}
+                    options={[
+                      { value: 'dine_in', label: 'Full Service Dine-In' },
+                      { value: 'bar', label: 'Bar & Lounge' },
+                      { value: 'cafe', label: 'Cafe & Bakery' },
+                      { value: 'room_service', label: 'In-Room Dining' },
+                      { value: 'banquet', label: 'Banquet & Events' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Service Charge %</label>
+                  <input type="number" step="0.5" min="0" max="30" value={editingOutlet.serviceChargePercent} onChange={(e) => setEditingOutlet({ ...editingOutlet, serviceChargePercent: Number(e.target.value) || 0 })} className={inputCls} />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingOutlet(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Saving…' : 'Save Outlet'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Move / Renumber Hotel Floor Modal */}
+      {editingFloor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">✏️ Move / Renumber Floor {editingFloor.fromFloor}</h3>
+              <button type="button" onClick={() => setEditingFloor(null)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">✕</button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEditBusy(true);
+                const res = await transferRoomFloorAction(editingFloor.fromFloor, Number(editingFloor.toFloor));
+                setEditBusy(false);
+                if (res.ok) {
+                  setMsg({ type: 'ok', text: res.message || 'Rooms transferred to new floor.' }, 'rooms');
+                  setEditingFloor(null);
+                  router.refresh();
+                } else {
+                  setMsg({ type: 'error', text: res.error || 'Failed to move rooms.' }, 'rooms');
+                }
+              }}
+              className="space-y-3"
+            >
+              <p className="text-muted-foreground">
+                Moves all rooms currently on Floor {editingFloor.fromFloor} to the new floor number cleanly.
+              </p>
+              <div>
+                <label className="block font-bold mb-1">Target Floor Number *</label>
+                <input
+                  type="number"
+                  min="-5"
+                  max="200"
+                  required
+                  value={editingFloor.toFloor}
+                  onChange={(e) => setEditingFloor({ ...editingFloor, toFloor: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setEditingFloor(null)} className={btnGhostCls}>Cancel</button>
+                <button type="submit" disabled={editBusy} className={btnCls}>{editBusy ? 'Moving…' : 'Move All Rooms'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
     {typeof document !== 'undefined' &&
       toast &&

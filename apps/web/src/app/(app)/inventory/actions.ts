@@ -129,10 +129,28 @@ export async function createInventoryCategoryAction(input: {
   }
 }
 
-export async function deleteInventoryCategoryAction(id: string) {
+export async function updateInventoryCategoryAction(
+  id: string,
+  input: { name?: string; icon?: string; description?: string },
+) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/inventory/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/inventory');
+    revalidatePath('/settings');
+    return { ok: true, category: res.category, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteInventoryCategoryAction(id: string, targetCategoryId?: string) {
   try {
     const res = await api<any>(`/hotel/restaurant/inventory/categories/${id}`, {
       method: 'DELETE',
+      body: targetCategoryId ? JSON.stringify({ targetCategoryId }) : undefined,
     });
     revalidatePath('/inventory');
     revalidatePath('/settings');

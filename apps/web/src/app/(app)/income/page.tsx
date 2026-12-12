@@ -9,18 +9,20 @@ export default async function IncomePage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const [me, sp, financialStatements, chartOfAccounts, journalEntries, cashSummary, cashDeposits, expensesList, ent] = await Promise.all([
+  const [me, sp, financialStatements, chartOfAccounts, journalEntries, cashSummary, cashDeposits, expensesList, drawerMovements, drawerAudit, ent] = await Promise.all([
     getMe(),
     searchParams,
     api<any>('/hotel/accounting/financial-statements').catch(() => null),
     api<any[]>('/hotel/accounting/chart-of-accounts').catch(() => []),
     api<any[]>('/hotel/accounting/journal-entries?limit=50').catch(() => []),
     api<any>('/hotel/expenses/cash-summary').catch(() => ({
-      today: { totalCashIn: 0, totalCashOut: 0, totalDepositedToday: 0, pendingDropsAmount: 0, pendingDropsCount: 0, netDrawerCash: 0, voucherCount: 0 },
+      today: { openingFloat: 0, floatAddedToday: 0, totalCashIn: 0, guestCashRefundsToday: 0, totalCashOut: 0, totalDepositedToday: 0, pendingDropsAmount: 0, pendingDropsCount: 0, netDrawerCash: 0, voucherCount: 0 },
       categoryBreakdownMonth: [],
     })),
     api<any[]>('/hotel/expenses/cash-deposits').catch(() => []),
     api<any[]>('/hotel/expenses').catch(() => []),
+    api<any[]>('/hotel/expenses/drawer-movements').catch(() => []),
+    api<any[]>('/hotel/expenses/drawer-audit').catch(() => []),
     getEntitlements().catch(() => null),
   ]);
 
@@ -90,6 +92,8 @@ export default async function IncomePage({
       cashSummary={cashSummary}
       cashDeposits={cashDeposits}
       expensesList={expensesList}
+      drawerMovements={drawerMovements}
+      drawerAudit={drawerAudit}
       initialTab={initialTab}
       propertyName={me.property?.name ?? 'Grand Azure Hotel'}
       role={me.role}

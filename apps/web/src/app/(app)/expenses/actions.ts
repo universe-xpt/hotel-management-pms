@@ -62,10 +62,28 @@ export async function createCategoryAction(input: {
   }
 }
 
-export async function deleteCategoryAction(id: string) {
+export async function updateCategoryAction(
+  id: string,
+  input: { name?: string; icon?: string; description?: string; glAccountCode?: string },
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/settings');
+    return { ok: true, category: res.category, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteCategoryAction(id: string, targetCategoryCode?: string) {
   try {
     const res = await api<any>(`/hotel/expenses/categories/${id}`, {
       method: 'DELETE',
+      body: targetCategoryCode ? JSON.stringify({ targetCategoryCode }) : undefined,
     });
     revalidatePath('/expenses');
     revalidatePath('/settings');
@@ -232,6 +250,80 @@ export async function verifyCashDepositAction(
     revalidatePath('/income');
     revalidatePath('/dashboard');
     return { ok: true, deposit: res.deposit, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function openCashDrawerAction(input: {
+  openingFloat: number;
+  source: 'CARRY_FORWARD' | 'OWNER_SAFE' | 'BANK_WITHDRAWAL';
+  reference?: string;
+  notes?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/expenses/drawer-open', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, drawer: res.drawer, movement: res.movement, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function addDrawerFloatAction(input: {
+  amount: number;
+  source: 'OWNER_SAFE' | 'BANK_WITHDRAWAL';
+  reference?: string;
+  notes?: string;
+}) {
+  try {
+    const res = await api<any>('/hotel/expenses/drawer-topup', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, movement: res.movement, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function verifyDrawerMovementAction(
+  id: string,
+  action: 'approve' | 'reject',
+  reason?: string,
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/drawer-movements/${id}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ action, reason }),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, movement: res.movement, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function closeCashDrawerAction(input: { countedCash: number; notes?: string }) {
+  try {
+    const res = await api<any>('/hotel/expenses/drawer-close', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return { ok: true, drawer: res.drawer, message: res.message };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
   }

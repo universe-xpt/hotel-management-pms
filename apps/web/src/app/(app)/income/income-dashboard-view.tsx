@@ -14,7 +14,7 @@ import {
   type ChartAccount,
   type JournalEntryItem,
 } from './bookkeeping-hub';
-import type { CashDepositItem, CashSummary, ExpenseVoucher } from '../expenses/expense-client';
+import type { CashDepositItem, CashSummary, DrawerAuditItem, DrawerMovementItem, ExpenseVoucher } from '../expenses/expense-client';
 
 export function IncomeDashboardView({
   initialData,
@@ -24,6 +24,8 @@ export function IncomeDashboardView({
   cashSummary,
   cashDeposits = [],
   expensesList = [],
+  drawerMovements = [],
+  drawerAudit = [],
   initialTab,
   propertyName,
   role,
@@ -40,6 +42,8 @@ export function IncomeDashboardView({
   cashSummary?: CashSummary;
   cashDeposits?: CashDepositItem[];
   expensesList?: ExpenseVoucher[];
+  drawerMovements?: DrawerMovementItem[];
+  drawerAudit?: DrawerAuditItem[];
   initialTab?: string;
   propertyName: string;
   role: string;
@@ -184,6 +188,8 @@ export function IncomeDashboardView({
           }
           deposits={cashDeposits}
           expenses={expensesList}
+          drawerMovements={drawerMovements}
+          drawerAudit={drawerAudit}
           currency={currency}
         />
       )}

@@ -316,6 +316,15 @@ export const collectSplitPaymentSchema = z.object({
 });
 export type CollectSplitPaymentInput = z.infer<typeof collectSplitPaymentSchema>;
 
+export const refundFolioPaymentSchema = z.object({
+  method: z.enum(['cash', 'upi', 'bank_transfer', 'card']),
+  amount: z.coerce.number().finite('Refund amount must be a valid number').min(0.01).max(10_000_000),
+  reason: z.string().trim().min(3, 'Refund reason is required').max(200),
+  reference: z.string().trim().max(100).optional(),
+  payerName: z.string().trim().max(120).optional(),
+});
+export type RefundFolioPaymentInput = z.infer<typeof refundFolioPaymentSchema>;
+
 export const createBillingGroupSchema = z.object({
   name: z.string().trim().min(2, 'Group / Event name is required').max(120),
   groupType: z.enum(['wedding', 'event', 'corporate', 'family', 'group']).default('wedding'),

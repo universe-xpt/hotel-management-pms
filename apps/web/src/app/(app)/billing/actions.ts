@@ -459,3 +459,35 @@ export async function claimReceiptToGroupAction(
   }
 }
 
+export async function refundFolioPaymentAction(
+  folioId: string,
+  input: {
+    method: 'cash' | 'upi' | 'bank_transfer' | 'card';
+    amount: number;
+    reason: string;
+    reference?: string;
+    payerName?: string;
+  },
+): Promise<{ ok: true; message: string; overpaymentAmount: number; paidTotal: number } | { ok: false; error: string }> {
+  try {
+    const res = await api<any>(`/hotel/folios/${folioId}/refund`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/billing');
+    revalidatePath('/reservations');
+    revalidatePath('/room-calendar');
+    revalidatePath('/expenses');
+    revalidatePath('/income');
+    revalidatePath('/dashboard');
+    return {
+      ok: true,
+      message: res.message || 'Refund processed.',
+      overpaymentAmount: res.overpaymentAmount ?? 0,
+      paidTotal: res.paidTotal ?? 0,
+    };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+

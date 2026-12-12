@@ -34,8 +34,10 @@ export default async function SettingsHubPage({
     complianceSettings,
     marketingSettings,
     expenseCategories,
+    expenseVouchers,
     vendors,
     venues,
+    banquetBookings,
     rawMaterials,
     corporateAccounts,
     conciergeSettings,
@@ -98,8 +100,10 @@ export default async function SettingsHubPage({
       googleReviewUrl: 'https://g.page/r/grandazure/review',
     })),
     api<any[]>('/hotel/expenses/categories').catch(() => []),
+    api<any[]>('/hotel/expenses').catch(() => []),
     api<any[]>('/hotel/expenses/vendors').catch(() => []),
     api<any[]>('/hotel/banquets/venues').catch(() => []),
+    api<any[]>('/hotel/banquets/bookings').catch(() => []),
     api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
     api<any[]>('/hotel/corporate-accounts').catch(() => []),
     api<any>('/hotel/expenses/concierge-settings').catch(() => ({
@@ -164,8 +168,10 @@ export default async function SettingsHubPage({
         complianceSettings={complianceSettings}
         marketingSettings={marketingSettings}
         expenseCategories={expenseCategories}
+        expenseVouchers={expenseVouchers}
         vendors={vendors}
         venues={venues}
+        banquetBookings={banquetBookings}
         rawMaterials={rawMaterials}
         corporateAccounts={corporateAccounts}
         conciergeSettings={conciergeSettings}

@@ -264,10 +264,29 @@ export async function deleteMenuItemAction(id: string) {
   }
 }
 
-export async function deleteMenuCategoryAction(id: string) {
+export async function updateMenuCategoryAction(id: string, input: { name?: string; sortOrder?: number }) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/menu/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, data: res };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteMenuCategoryAction(
+  id: string,
+  targetCategoryId?: string,
+  deleteDishes = false,
+) {
   try {
     const res = await api<any>(`/hotel/restaurant/menu/categories/${id}`, {
       method: 'DELETE',
+      body: JSON.stringify({ targetCategoryId: targetCategoryId || undefined, deleteDishes }),
     });
     revalidatePath('/restaurant');
     revalidatePath('/settings');
@@ -291,10 +310,33 @@ export async function createRestaurantOutletAction(input: CreateRestaurantOutlet
   }
 }
 
-export async function deleteRestaurantOutletAction(id: string) {
+export async function updateRestaurantOutletAction(
+  id: string,
+  input: {
+    name?: string;
+    code?: string;
+    outletType?: string;
+    serviceChargePercent?: number;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/restaurant/outlets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/restaurant');
+    revalidatePath('/settings');
+    return { ok: true, data: res };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function deleteRestaurantOutletAction(id: string, targetOutletId?: string) {
   try {
     const res = await api<any>(`/hotel/restaurant/outlets/${id}`, {
       method: 'DELETE',
+      body: targetOutletId ? JSON.stringify({ targetOutletId }) : undefined,
     });
     revalidatePath('/restaurant');
     revalidatePath('/settings');

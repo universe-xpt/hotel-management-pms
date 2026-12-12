@@ -77,82 +77,148 @@ export class ExpensesController {
     });
   }
 
+  private async computeTodayDrawerMetrics(c: any, tenantId: string, propertyId: string) {
+    // 1. Positive cash inflows collected today across room folios (excl. refunds), POS & banquet advances
+    const folioCashInRes = await c.query(
+      `select coalesce(sum(case when amount > 0 then amount else 0 end), 0)::float8 as "folioCashIn",
+              coalesce(abs(sum(case when amount < 0 then amount else 0 end)), 0)::float8 as "guestCashRefunds"
+       from folio_payments
+       where tenant_id = $1 and property_id = $2 and method = 'cash' and status = 'captured'
+         and created_at::date = current_date`,
+      [tenantId, propertyId],
+    );
+    const posCashRes = await c.query(
+      `select coalesce(sum(total_amount), 0)::float8 as "posCashIn"
+       from kot_orders
+       where tenant_id = $1 and property_id = $2
+         and status = 'settled' and payment_status = 'paid_direct' and payment_method = 'cash'
+         and coalesce(settled_at, updated_at, created_at)::date = current_date`,
+      [tenantId, propertyId],
+    );
+    let banquetCashIn = 0;
+    try {
+      const bqtCashRes = await c.query(
+        `select coalesce(sum(advance_paid), 0)::float8 as "bqtCashIn"
+         from banquet_bookings
+         where tenant_id = $1 and property_id = $2
+           and status <> 'CANCELLED' and coalesce(advance_payment_mode, 'cash') = 'cash'
+           and created_at::date = current_date`,
+        [tenantId, propertyId],
+      );
+      banquetCashIn = Number(bqtCashRes.rows[0]?.bqtCashIn ?? 0);
+    } catch (err: any) {
+      if (err?.code !== '42703') throw err;
+    }
+
+    const totalCashIn =
+      Math.round(
+        (Number(folioCashInRes.rows[0]?.folioCashIn ?? 0) +
+          Number(posCashRes.rows[0]?.posCashIn ?? 0) +
+          banquetCashIn) *
+          100,
+      ) / 100;
+    const guestCashRefundsToday = Math.round(Number(folioCashInRes.rows[0]?.guestCashRefunds ?? 0) * 100) / 100;
+
+    // 2. Total petty cash payouts from front desk drawer today
+    const cashOutRes = await c.query(
+      `select coalesce(sum(amount), 0)::float8 as "totalCashOut",
+              count(id)::int as "voucherCount"
+       from hotel_expenses
+       where property_id = $1 and payment_mode = 'CASH_DRAWER'
+         and expense_date = current_date`,
+      [propertyId],
+    );
+    const totalCashOut = Number(cashOutRes.rows[0]?.totalCashOut ?? 0);
+    const voucherCount = Number(cashOutRes.rows[0]?.voucherCount ?? 0);
+
+    // 3. Approved cash drops handed over to Bank/Safe today reduce physical drawer cash
+    let totalDepositedToday = 0;
+    let pendingDropsAmount = 0;
+    let pendingDropsCount = 0;
+    try {
+      const dropRes = await c.query(
+        `select coalesce(sum(case when status = 'DEPOSITED' and deposit_date = current_date then amount else 0 end), 0)::float8 as "depositedToday",
+                coalesce(sum(case when status = 'PENDING_APPROVAL' then amount else 0 end), 0)::float8 as "pendingAmount",
+                count(*) filter (where status = 'PENDING_APPROVAL')::int as "pendingCount"
+         from cash_deposits
+         where tenant_id = $1 and property_id = $2`,
+        [tenantId, propertyId],
+      );
+      totalDepositedToday = Number(dropRes.rows[0]?.depositedToday ?? 0);
+      pendingDropsAmount = Number(dropRes.rows[0]?.pendingAmount ?? 0);
+      pendingDropsCount = Number(dropRes.rows[0]?.pendingCount ?? 0);
+    } catch (err: any) {
+      if (err?.code !== '42P01') throw err;
+    }
+
+    // 4. Daily Opening Float + Approved Mid-Day Float Top-Ups
+    let drawerSession: any = null;
+    let openingFloat = 0;
+    let floatAddedToday = 0;
+    let pendingFloatAmount = 0;
+    let pendingFloatCount = 0;
+    try {
+      const dRes = await c.query(
+        `select id, drawer_date::text as "drawerDate", opening_float::float8 as "openingFloat",
+                carried_from_date::text as "carriedFromDate", opened_by_name as "openedByName",
+                opened_at as "openedAt", status,
+                closing_counted_cash::float8 as "closingCountedCash",
+                expected_closing_cash::float8 as "expectedClosingCash",
+                variance_amount::float8 as "varianceAmount",
+                closing_notes as "closingNotes", closed_by_name as "closedByName", closed_at as "closedAt"
+         from frontdesk_cash_drawers
+         where tenant_id = $1 and property_id = $2 and drawer_date = current_date
+         limit 1`,
+        [tenantId, propertyId],
+      );
+      drawerSession = dRes.rows[0] ?? null;
+      openingFloat = Number(drawerSession?.openingFloat ?? 0);
+
+      const mRes = await c.query(
+        `select coalesce(sum(case when movement_type = 'FLOAT_TOP_UP' and status = 'APPROVED' and drawer_date = current_date then amount else 0 end), 0)::float8 as "floatAddedToday",
+                coalesce(sum(case when status = 'PENDING_APPROVAL' then amount else 0 end), 0)::float8 as "pendingFloatAmount",
+                count(*) filter (where status = 'PENDING_APPROVAL')::int as "pendingFloatCount"
+         from cash_drawer_movements
+         where tenant_id = $1 and property_id = $2`,
+        [tenantId, propertyId],
+      );
+      floatAddedToday = Number(mRes.rows[0]?.floatAddedToday ?? 0);
+      pendingFloatAmount = Number(mRes.rows[0]?.pendingFloatAmount ?? 0);
+      pendingFloatCount = Number(mRes.rows[0]?.pendingFloatCount ?? 0);
+    } catch (err: any) {
+      if (err?.code !== '42P01') throw err;
+    }
+
+    const netDrawerCash =
+      Math.round(
+        (openingFloat + floatAddedToday + totalCashIn - guestCashRefundsToday - totalCashOut - totalDepositedToday) *
+          100,
+      ) / 100;
+
+    return {
+      totalCashIn,
+      guestCashRefundsToday,
+      totalCashOut,
+      voucherCount,
+      totalDepositedToday,
+      pendingDropsAmount,
+      pendingDropsCount,
+      openingFloat,
+      floatAddedToday,
+      pendingFloatAmount,
+      pendingFloatCount,
+      netDrawerCash,
+      drawerSession,
+    };
+  }
+
   @Get('cash-summary')
   @RequirePermission(PERMISSIONS.EXPENSES_VIEW)
   async getCashSummary(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      // 1. Total cash collected today across room folios (property-scoped!), direct restaurant POS, and banquet cash advances
-      const folioCashRes = await c.query(
-        `select coalesce(sum(amount), 0)::float8 as "totalCashIn"
-         from folio_payments
-         where tenant_id = $1 and property_id = $2 and method = 'cash' and status = 'captured'
-           and created_at::date = current_date`,
-        [user.tenantId, user.propertyId],
-      );
-      const posCashRes = await c.query(
-        `select coalesce(sum(total_amount), 0)::float8 as "posCashIn"
-         from kot_orders
-         where tenant_id = $1 and property_id = $2
-           and status = 'settled' and payment_status = 'paid_direct' and payment_method = 'cash'
-           and coalesce(settled_at, updated_at, created_at)::date = current_date`,
-        [user.tenantId, user.propertyId],
-      );
-      let banquetCashIn = 0;
-      try {
-        const bqtCashRes = await c.query(
-          `select coalesce(sum(advance_paid), 0)::float8 as "bqtCashIn"
-           from banquet_bookings
-           where tenant_id = $1 and property_id = $2
-             and status <> 'CANCELLED' and coalesce(advance_payment_mode, 'cash') = 'cash'
-             and created_at::date = current_date`,
-          [user.tenantId, user.propertyId],
-        );
-        banquetCashIn = Number(bqtCashRes.rows[0]?.bqtCashIn ?? 0);
-      } catch (err: any) {
-        if (err?.code !== '42703') throw err;
-      }
-      const totalCashIn =
-        Math.round(
-          (Number(folioCashRes.rows[0]?.totalCashIn ?? 0) +
-            Number(posCashRes.rows[0]?.posCashIn ?? 0) +
-            banquetCashIn) *
-            100,
-        ) / 100;
-
-      // 2. Total petty cash payouts from front desk drawer today
-      const cashOutRes = await c.query(
-        `select coalesce(sum(amount), 0)::float8 as "totalCashOut",
-                count(id)::int as "voucherCount"
-         from hotel_expenses
-         where property_id = $1 and payment_mode = 'CASH_DRAWER'
-           and expense_date = current_date`,
-        [user.propertyId],
-      );
-      const totalCashOut = cashOutRes.rows[0]?.totalCashOut ?? 0;
-      const voucherCount = cashOutRes.rows[0]?.voucherCount ?? 0;
-
-      // 3. Approved cash drops handed over to Bank/Safe today reduce physical drawer cash
-      let totalDepositedToday = 0;
-      let pendingDropsAmount = 0;
-      let pendingDropsCount = 0;
-      try {
-        const dropRes = await c.query(
-          `select coalesce(sum(case when status = 'DEPOSITED' and deposit_date = current_date then amount else 0 end), 0)::float8 as "depositedToday",
-                  coalesce(sum(case when status = 'PENDING_APPROVAL' then amount else 0 end), 0)::float8 as "pendingAmount",
-                  count(*) filter (where status = 'PENDING_APPROVAL')::int as "pendingCount"
-           from cash_deposits
-           where tenant_id = $1 and property_id = $2`,
-          [user.tenantId, user.propertyId],
-        );
-        totalDepositedToday = Number(dropRes.rows[0]?.depositedToday ?? 0);
-        pendingDropsAmount = Number(dropRes.rows[0]?.pendingAmount ?? 0);
-        pendingDropsCount = Number(dropRes.rows[0]?.pendingCount ?? 0);
-      } catch (err: any) {
-        if (err?.code !== '42P01') throw err;
-      }
-
-      // 4. Category breakdown for current month (hidden from Receptionists!)
+      const m = await this.computeTodayDrawerMetrics(c, user.tenantId, user.propertyId);
       const isPrivileged = user.role === 'owner' || user.role === 'accountant' || user.role === 'manager';
+
       const monthBreakdown = isPrivileged
         ? (
             await c.query(
@@ -169,21 +235,480 @@ export class ExpensesController {
           ).rows
         : [];
 
-      const netDrawerCash = Math.round((totalCashIn - totalCashOut - totalDepositedToday) * 100) / 100;
+      // Option A Strict Blind Drawer: Front Desk NEVER sees totalCashIn, netDrawerCash, expectedClosingCash, or varianceAmount
+      const safeDrawer = m.drawerSession
+        ? {
+            id: m.drawerSession.id,
+            drawerDate: m.drawerSession.drawerDate,
+            openingFloat: m.drawerSession.openingFloat,
+            openedByName: m.drawerSession.openedByName,
+            openedAt: m.drawerSession.openedAt,
+            status: m.drawerSession.status,
+            closingCountedCash: m.drawerSession.closingCountedCash,
+            expectedClosingCash: isPrivileged ? m.drawerSession.expectedClosingCash : null,
+            varianceAmount: isPrivileged ? m.drawerSession.varianceAmount : null,
+            closingNotes: m.drawerSession.closingNotes,
+            closedByName: m.drawerSession.closedByName,
+            closedAt: m.drawerSession.closedAt,
+          }
+        : null;
 
-      // Receptionists can track shift payouts & drops without exposing total property cash revenue
       return {
         today: {
-          totalCashIn: isPrivileged ? totalCashIn : 0,
-          totalCashOut,
-          totalDepositedToday,
-          pendingDropsAmount,
-          pendingDropsCount,
-          netDrawerCash: isPrivileged ? netDrawerCash : 0,
-          voucherCount,
+          openingFloat: m.openingFloat,
+          floatAddedToday: m.floatAddedToday,
+          pendingFloatAmount: m.pendingFloatAmount,
+          pendingFloatCount: m.pendingFloatCount,
+          totalCashIn: isPrivileged ? m.totalCashIn : 0,
+          guestCashRefundsToday: m.guestCashRefundsToday,
+          totalCashOut: m.totalCashOut,
+          totalDepositedToday: m.totalDepositedToday,
+          pendingDropsAmount: m.pendingDropsAmount,
+          pendingDropsCount: m.pendingDropsCount,
+          netDrawerCash: isPrivileged ? m.netDrawerCash : 0,
+          voucherCount: m.voucherCount,
+          drawerStatus: m.drawerSession?.status ?? 'NOT_OPENED',
+          drawer: safeDrawer,
           isRestrictedShiftView: !isPrivileged,
         },
         categoryBreakdownMonth: monthBreakdown,
+      };
+    });
+  }
+
+  // =========================================================================
+  // DAILY CASH DRAWER OPENING FLOAT, TOP-UPS & BLIND SHIFT CLOSEOUT
+  // =========================================================================
+  @Get('drawer-movements')
+  @RequirePermission(PERMISSIONS.EXPENSES_VIEW)
+  async getDrawerMovements(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      try {
+        const res = await c.query(
+          `select id, drawer_date::text as "drawerDate", movement_type as "movementType",
+                  amount::float8 as amount, source, reference, notes, status,
+                  submitted_by_name as "submittedByName", approved_by_name as "approvedByName",
+                  approved_at as "approvedAt", rejection_reason as "rejectionReason",
+                  created_at as "createdAt"
+           from cash_drawer_movements
+           where tenant_id = $1 and property_id = $2
+             ${user.role === 'frontdesk' ? "and (drawer_date = current_date or status = 'PENDING_APPROVAL')" : ''}
+           order by (case when status = 'PENDING_APPROVAL' then 0 else 1 end), created_at desc
+           limit 60`,
+          [user.tenantId, user.propertyId],
+        );
+        return res.rows;
+      } catch (err: any) {
+        if (err?.code === '42P01') return [];
+        throw err;
+      }
+    });
+  }
+
+  @Get('drawer-audit')
+  @Roles('owner', 'accountant', 'manager')
+  @RequirePermission(PERMISSIONS.CASH_DEPOSIT_APPROVE)
+  async getDrawerAuditHistory(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      try {
+        const res = await c.query(
+          `select id, drawer_date::text as "drawerDate", opening_float::float8 as "openingFloat",
+                  closing_counted_cash::float8 as "closingCountedCash",
+                  expected_closing_cash::float8 as "expectedClosingCash",
+                  variance_amount::float8 as "varianceAmount",
+                  status, opened_by_name as "openedByName", closed_by_name as "closedByName",
+                  closing_notes as "closingNotes", opened_at as "openedAt", closed_at as "closedAt"
+           from frontdesk_cash_drawers
+           where tenant_id = $1 and property_id = $2
+           order by drawer_date desc
+           limit 14`,
+          [user.tenantId, user.propertyId],
+        );
+        return res.rows;
+      } catch (err: any) {
+        if (err?.code === '42P01') return [];
+        throw err;
+      }
+    });
+  }
+
+  @Post('drawer-open')
+  @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
+  async openDailyDrawer(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { openingFloat: number; source?: string; reference?: string; notes?: string },
+  ) {
+    const openingFloat = Math.round(Number(body?.openingFloat ?? 0) * 100) / 100;
+    if (!Number.isFinite(openingFloat) || openingFloat < 0) {
+      throw new BadRequestException('Opening float must be zero or a positive amount.');
+    }
+    const source =
+      body?.source === 'BANK_WITHDRAWAL' || body?.source === 'OWNER_SAFE' ? body.source : 'CARRY_FORWARD';
+    const isPrivileged = user.role === 'owner' || user.role === 'accountant' || user.role === 'manager';
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const existing = (
+        await c.query(
+          `select id, status, opening_float::float8 as "openingFloat"
+           from frontdesk_cash_drawers
+           where tenant_id = $1 and property_id = $2 and drawer_date = current_date
+           for update`,
+          [user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (existing?.status === 'OPEN') {
+        throw new BadRequestException("Today's cash drawer is already open. Use Float Top-Up to add more cash.");
+      }
+
+      const staffRow = (await c.query(`SELECT full_name FROM users WHERE id = $1`, [user.id])).rows[0];
+      const staffName = staffRow?.full_name || `Staff (${user.role})`;
+
+      const prevClosed = (
+        await c.query(
+          `select drawer_date::text as "drawerDate" from frontdesk_cash_drawers
+           where tenant_id = $1 and property_id = $2 and drawer_date < current_date
+           order by drawer_date desc limit 1`,
+          [user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+
+      // Immediate credit for CARRY_FORWARD (already in 1010) or privileged Manager/Accountant/Owner;
+      // Front desk adding fresh Safe/Bank cash needs verification via cash_drawer_movements
+      const immediateFloat = source === 'CARRY_FORWARD' || isPrivileged ? openingFloat : 0;
+
+      const drawerRow = (
+        await c.query(
+          `insert into frontdesk_cash_drawers (
+             tenant_id, property_id, drawer_date, opening_float, carried_from_date,
+             opened_by, opened_by_name, status, closing_counted_cash, expected_closing_cash, variance_amount, closed_by, closed_by_name, closed_at
+           ) values ($1, $2, current_date, $3, $4, $5, $6, 'OPEN', null, null, null, null, null, null)
+           on conflict (property_id, drawer_date)
+           do update set
+             opening_float = case when frontdesk_cash_drawers.status = 'CLOSED' and $3 > 0 then $3 else frontdesk_cash_drawers.opening_float end,
+             status = 'OPEN',
+             closing_counted_cash = null,
+             expected_closing_cash = null,
+             variance_amount = null,
+             closed_at = null
+           returning id, drawer_date::text as "drawerDate", opening_float::float8 as "openingFloat",
+                     status, opened_by_name as "openedByName", opened_at as "openedAt"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            immediateFloat,
+            source === 'CARRY_FORWARD' ? prevClosed?.drawerDate || null : null,
+            user.id,
+            staffName,
+          ],
+        )
+      ).rows[0];
+
+      let movement: any = null;
+      if (openingFloat > 0) {
+        const movStatus = source === 'CARRY_FORWARD' || isPrivileged ? 'APPROVED' : 'PENDING_APPROVAL';
+        movement = (
+          await c.query(
+            `insert into cash_drawer_movements (
+               tenant_id, property_id, drawer_date, movement_type, amount, source, reference, notes, status,
+               submitted_by, submitted_by_name, approved_by, approved_by_name, approved_at
+             ) values ($1, $2, current_date, 'OPENING_FLOAT', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             returning id, drawer_date::text as "drawerDate", movement_type as "movementType",
+                       amount::float8 as amount, source, reference, notes, status,
+                       submitted_by_name as "submittedByName", approved_by_name as "approvedByName", created_at as "createdAt"`,
+            [
+              user.tenantId,
+              user.propertyId,
+              openingFloat,
+              source,
+              body?.reference?.trim() || null,
+              body?.notes?.trim() || null,
+              movStatus,
+              user.id,
+              staffName,
+              movStatus === 'APPROVED' ? user.id : null,
+              movStatus === 'APPROVED' ? staffName : null,
+              movStatus === 'APPROVED' ? new Date().toISOString() : null,
+            ],
+          )
+        ).rows[0];
+
+        if (movStatus === 'APPROVED' && source !== 'CARRY_FORWARD') {
+          await postGlJournal(c, {
+            tenantId: user.tenantId,
+            propertyId: user.propertyId,
+            voucherPrefix: 'FLT',
+            sourceModule: 'CASH_FLOAT_TOPUP',
+            sourceReferenceId: movement.id,
+            narration: `Opening Cash Float Added (${source === 'BANK_WITHDRAWAL' ? 'Bank Withdrawal' : 'Owner Safe'}) by ${staffName}`,
+            userId: user.id,
+            lines: [
+              { accountCode: '1010', debit: openingFloat, narration: 'Front Desk Drawer Opening Float' },
+              {
+                accountCode: source === 'BANK_WITHDRAWAL' ? '1020' : '3010',
+                credit: openingFloat,
+                narration: source === 'BANK_WITHDRAWAL' ? 'Bank Cash Withdrawal for Drawer Float' : 'Owner Safe Cash Float',
+              },
+            ],
+          });
+        }
+      }
+
+      return {
+        success: true,
+        drawer: drawerRow,
+        movement,
+        message:
+          movement?.status === 'PENDING_APPROVAL'
+            ? `Drawer opened. Fresh opening float of ₹${openingFloat.toLocaleString('en-IN')} queued for Manager / Accounts verification.`
+            : `Cash drawer opened with ₹${openingFloat.toLocaleString('en-IN')} opening float.`,
+      };
+    });
+  }
+
+  @Post('drawer-topup')
+  @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
+  async addDrawerFloat(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { amount: number; source?: string; reference?: string; notes?: string },
+  ) {
+    const amount = Math.round(Number(body?.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Float top-up amount must be greater than zero.');
+    }
+    const source = body?.source === 'BANK_WITHDRAWAL' ? 'BANK_WITHDRAWAL' : 'OWNER_SAFE';
+    const isPrivileged = user.role === 'owner' || user.role === 'accountant' || user.role === 'manager';
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const staffRow = (await c.query(`SELECT full_name FROM users WHERE id = $1`, [user.id])).rows[0];
+      const staffName = staffRow?.full_name || `Staff (${user.role})`;
+
+      // Ensure today's drawer session exists
+      await c.query(
+        `insert into frontdesk_cash_drawers (tenant_id, property_id, drawer_date, opening_float, opened_by, opened_by_name, status)
+         values ($1, $2, current_date, 0, $3, $4, 'OPEN')
+         on conflict (property_id, drawer_date) do nothing`,
+        [user.tenantId, user.propertyId, user.id, staffName],
+      );
+
+      const status = isPrivileged ? 'APPROVED' : 'PENDING_APPROVAL';
+      const movement = (
+        await c.query(
+          `insert into cash_drawer_movements (
+             tenant_id, property_id, drawer_date, movement_type, amount, source, reference, notes, status,
+             submitted_by, submitted_by_name, approved_by, approved_by_name, approved_at
+           ) values ($1, $2, current_date, 'FLOAT_TOP_UP', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           returning id, drawer_date::text as "drawerDate", movement_type as "movementType",
+                     amount::float8 as amount, source, reference, notes, status,
+                     submitted_by_name as "submittedByName", approved_by_name as "approvedByName", created_at as "createdAt"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            amount,
+            source,
+            body?.reference?.trim() || null,
+            body?.notes?.trim() || null,
+            status,
+            user.id,
+            staffName,
+            isPrivileged ? user.id : null,
+            isPrivileged ? staffName : null,
+            isPrivileged ? new Date().toISOString() : null,
+          ],
+        )
+      ).rows[0];
+
+      if (isPrivileged) {
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'FLT',
+          sourceModule: 'CASH_FLOAT_TOPUP',
+          sourceReferenceId: movement.id,
+          narration: `Drawer Change Float Added (${source === 'BANK_WITHDRAWAL' ? 'Bank Withdrawal' : 'Owner Safe'}) by ${staffName}`,
+          userId: user.id,
+          lines: [
+            { accountCode: '1010', debit: amount, narration: 'Cash Drawer Change Float Top-Up' },
+            {
+              accountCode: source === 'BANK_WITHDRAWAL' ? '1020' : '3010',
+              credit: amount,
+              narration: source === 'BANK_WITHDRAWAL' ? 'Bank Cash Withdrawal' : 'Owner Safe Contribution',
+            },
+          ],
+        });
+      }
+
+      return {
+        success: true,
+        movement,
+        message: isPrivileged
+          ? `Added ₹${amount.toLocaleString('en-IN')} change float to Cash Drawer (1010).`
+          : `Float increase request of ₹${amount.toLocaleString('en-IN')} submitted for Manager / Accounts verification.`,
+      };
+    });
+  }
+
+  @Post('drawer-movements/:id/verify')
+  @Roles('owner', 'accountant', 'manager')
+  @RequirePermission(PERMISSIONS.CASH_DEPOSIT_APPROVE)
+  async verifyDrawerMovement(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { action: 'approve' | 'reject'; reason?: string },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const mov = (
+        await c.query(
+          `select id, drawer_date::text as "drawerDate", movement_type as "movementType",
+                  amount::float8 as amount, source, status, submitted_by_name as "submittedByName"
+           from cash_drawer_movements
+           where id = $1 and property_id = $2 for update`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!mov) throw new NotFoundException('Drawer float record not found.');
+      if (mov.status !== 'PENDING_APPROVAL') {
+        throw new BadRequestException(`This float movement is already ${mov.status.toLowerCase()}.`);
+      }
+
+      const staffRow = (await c.query(`SELECT full_name FROM users WHERE id = $1`, [user.id])).rows[0];
+      const approverName = staffRow?.full_name || user.role;
+
+      if (body?.action === 'reject') {
+        const updated = (
+          await c.query(
+            `update cash_drawer_movements
+             set status = 'REJECTED', approved_by = $2, approved_by_name = $3, approved_at = now(), rejection_reason = $4
+             where id = $1
+             returning id, status, approved_by_name as "approvedByName", rejection_reason as "rejectionReason"`,
+            [id, user.id, approverName, body?.reason?.trim() || 'Float verification declined'],
+          )
+        ).rows[0];
+        return { success: true, movement: updated, message: 'Float request rejected.' };
+      }
+
+      const updated = (
+        await c.query(
+          `update cash_drawer_movements
+           set status = 'APPROVED', approved_by = $2, approved_by_name = $3, approved_at = now()
+           where id = $1
+           returning id, movement_type as "movementType", amount::float8 as amount, source, status, approved_by_name as "approvedByName", approved_at as "approvedAt"`,
+          [id, user.id, approverName],
+        )
+      ).rows[0];
+
+      if (mov.movementType === 'OPENING_FLOAT') {
+        await c.query(
+          `insert into frontdesk_cash_drawers (tenant_id, property_id, drawer_date, opening_float, opened_by, opened_by_name, status)
+           values ($1, $2, $3::date, $4, $5, $6, 'OPEN')
+           on conflict (property_id, drawer_date)
+           do update set opening_float = frontdesk_cash_drawers.opening_float + $4`,
+          [user.tenantId, user.propertyId, mov.drawerDate, Number(mov.amount), user.id, approverName],
+        );
+      }
+
+      if (mov.source !== 'CARRY_FORWARD') {
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'FLT',
+          sourceModule: 'CASH_FLOAT_TOPUP',
+          sourceReferenceId: updated.id,
+          narration: `Verified Drawer Float (${mov.submittedByName}) from ${mov.source === 'BANK_WITHDRAWAL' ? 'Bank' : 'Owner Safe'}`,
+          userId: user.id,
+          lines: [
+            { accountCode: '1010', debit: Number(mov.amount), narration: 'Verified Cash Drawer Float Increase' },
+            {
+              accountCode: mov.source === 'BANK_WITHDRAWAL' ? '1020' : '3010',
+              credit: Number(mov.amount),
+              narration: mov.source === 'BANK_WITHDRAWAL' ? 'Bank Cash Withdrawal' : 'Owner Safe Contribution',
+            },
+          ],
+        });
+      }
+
+      return {
+        success: true,
+        movement: updated,
+        message: `Verified ₹${Number(mov.amount).toLocaleString('en-IN')} drawer float addition and updated General Ledger.`,
+      };
+    });
+  }
+
+  @Post('drawer-close')
+  @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
+  async closeDailyDrawer(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { countedCash: number; notes?: string },
+  ) {
+    const countedCash = Math.round(Number(body?.countedCash) * 100) / 100;
+    if (!Number.isFinite(countedCash) || countedCash < 0) {
+      throw new BadRequestException('Counted closing cash must be zero or positive.');
+    }
+    const isPrivileged = user.role === 'owner' || user.role === 'accountant' || user.role === 'manager';
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const m = await this.computeTodayDrawerMetrics(c, user.tenantId, user.propertyId);
+      const staffRow = (await c.query(`SELECT full_name FROM users WHERE id = $1`, [user.id])).rows[0];
+      const staffName = staffRow?.full_name || `Staff (${user.role})`;
+
+      const expectedClosing = m.netDrawerCash;
+      const variance = Math.round((countedCash - expectedClosing) * 100) / 100;
+
+      const closed = (
+        await c.query(
+          `insert into frontdesk_cash_drawers (
+             tenant_id, property_id, drawer_date, opening_float, opened_by, opened_by_name,
+             status, closing_counted_cash, expected_closing_cash, variance_amount, closing_notes,
+             closed_by, closed_by_name, closed_at
+           ) values ($1, $2, current_date, $3, $4, $5, 'CLOSED', $6, $7, $8, $9, $4, $5, now())
+           on conflict (property_id, drawer_date)
+           do update set
+             status = 'CLOSED',
+             closing_counted_cash = $6,
+             expected_closing_cash = $7,
+             variance_amount = $8,
+             closing_notes = $9,
+             closed_by = $4,
+             closed_by_name = $5,
+             closed_at = now()
+           returning id, drawer_date::text as "drawerDate", opening_float::float8 as "openingFloat",
+                     status, closing_counted_cash::float8 as "closingCountedCash",
+                     expected_closing_cash::float8 as "expectedClosingCash",
+                     variance_amount::float8 as "varianceAmount",
+                     closing_notes as "closingNotes", closed_by_name as "closedByName", closed_at as "closedAt"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            m.openingFloat,
+            user.id,
+            staffName,
+            countedCash,
+            expectedClosing,
+            variance,
+            body?.notes?.trim() || null,
+          ],
+        )
+      ).rows[0];
+
+      return {
+        success: true,
+        drawer: isPrivileged
+          ? closed
+          : {
+              id: closed.id,
+              drawerDate: closed.drawerDate,
+              openingFloat: closed.openingFloat,
+              status: closed.status,
+              closingCountedCash: closed.closingCountedCash,
+              expectedClosingCash: null,
+              varianceAmount: null,
+              closingNotes: closed.closingNotes,
+              closedByName: closed.closedByName,
+              closedAt: closed.closedAt,
+            },
+        message: isPrivileged
+          ? `Drawer closed. Counted ₹${countedCash.toLocaleString('en-IN')} vs Expected ₹${expectedClosing.toLocaleString('en-IN')} (Variance: ${variance >= 0 ? '+' : ''}₹${variance.toLocaleString('en-IN')}).`
+          : `Blind shift cash count of ₹${countedCash.toLocaleString('en-IN')} recorded. Manager / Accounts will verify variance.`,
       };
     });
   }
@@ -365,19 +890,43 @@ export class ExpensesController {
   }
 
   // =========================================================================
-  // EXPENSE CATEGORIES (CRUD)
+  // EXPENSE CATEGORIES (CRUD + TRANSFER BEFORE DELETE)
   // =========================================================================
+  private async ensureDefaultExpenseCategories(c: any, tenantId: string, propertyId: string) {
+    const cnt = await c.query(`select count(id)::int as count from expense_categories where property_id = $1`, [
+      propertyId,
+    ]);
+    if (Number(cnt.rows[0]?.count ?? 0) > 0) return;
+    await c.query(
+      `insert into expense_categories (tenant_id, property_id, code, name, icon, badge_color, gl_account_code, description, is_system)
+       values
+         ($1, $2, 'DIESEL_GENSET', 'GenSet Diesel & Fuel', '⛽', 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300', '5020', 'Diesel for power backup generator sets and maintenance oils.', false),
+         ($1, $2, 'KITCHEN_PERISHABLES', 'Milk, Bread & Perishables', '🥛', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300', '5010', 'Fresh cow milk, artisan breads, eggs, dairy and daily vegetables.', false),
+         ($1, $2, 'GUEST_LAUNDRY', 'Outsourced Guest Laundry', '🧺', 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300', '5050', 'Dry cleaning and urgent pressing outsourced to local partner laundries.', false),
+         ($1, $2, 'PROPERTY_REPAIRS', 'Plumbing & Electrical Spares', '🔧', 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300', '5030', 'Emergency pipe washers, taps, MCB switches, fuses and AC capacitors.', false),
+         ($1, $2, 'STAFF_WELFARE', 'Staff Tea & Welfare', '☕', 'bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-300', '5040', 'Duty staff evening tea, biscuits, pantry welfare and shift rations.', false),
+         ($1, $2, 'FRONT_DESK_SUPPLIES', 'Stationery & Key Sleeves', '📝', 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300', '5060', 'Thermal receipt rolls, RFID keycard jackets, registration pads.', false),
+         ($1, $2, 'MUNICIPAL_UTILITIES', 'Water Tanker & Municipal', '💧', 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-300', '5020', 'Commercial emergency water tankers, garbage cess and municipality refills.', false),
+         ($1, $2, 'OTHER', 'General Petty Cash Sundry', '📦', 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300', '5030', 'Unclassified emergency petty cash disbursements.', false)
+       on conflict (property_id, code) do nothing`,
+      [tenantId, propertyId],
+    );
+  }
+
   @Get('categories')
   @RequirePermission(PERMISSIONS.EXPENSES_VIEW)
   async getCategories(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      await this.ensureDefaultExpenseCategories(c, user.tenantId, user.propertyId);
       const res = await c.query(
-        `select id, code, name, icon, badge_color as "badgeColor",
-                coalesce(gl_account_code, '5030') as "glAccountCode",
-                description, is_system as "isSystem", created_at as "createdAt"
-         from expense_categories
-         where property_id = $1
-         order by is_system desc, name asc`,
+        `select ec.id, ec.code, ec.name, ec.icon, ec.badge_color as "badgeColor",
+                coalesce(ec.gl_account_code, '5030') as "glAccountCode",
+                ec.description, ec.is_system as "isSystem", ec.created_at as "createdAt",
+                (select count(*)::int from hotel_expenses he where he.property_id = ec.property_id and he.category = ec.code) as "vouchersCount",
+                (select count(*)::int from common_expense_items ci where ci.property_id = ec.property_id and ci.category_code = ec.code and ci.is_active = true) as "templatesCount"
+         from expense_categories ec
+         where ec.property_id = $1
+         order by ec.is_system desc, ec.name asc`,
         [user.propertyId],
       );
       return res.rows;
@@ -423,25 +972,124 @@ export class ExpensesController {
           body.description?.trim() || null,
         ],
       );
-      return { success: true, category: res.rows[0], message: `Category "${body.name}" created.` };
+      return { success: true, category: res.rows[0], message: `Category "${body.name}" saved.` };
+    });
+  }
+
+  @Patch('categories/:id')
+  @Roles('owner', 'manager', 'accountant')
+  @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
+  async updateCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { name?: string; icon?: string; description?: string; glAccountCode?: string },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const updates: string[] = [];
+      const params: any[] = [id, user.propertyId];
+      if (body.name?.trim()) {
+        params.push(body.name.trim());
+        updates.push(`name = $${params.length}`);
+      }
+      if (body.icon !== undefined) {
+        params.push(body.icon?.trim() || '📦');
+        updates.push(`icon = $${params.length}`);
+      }
+      if (body.description !== undefined) {
+        params.push(body.description?.trim() || null);
+        updates.push(`description = $${params.length}`);
+      }
+      if (body.glAccountCode?.trim()) {
+        params.push(body.glAccountCode.trim());
+        updates.push(`gl_account_code = $${params.length}`);
+      }
+      if (!updates.length) throw new BadRequestException('No category fields provided to update.');
+
+      const res = await c.query(
+        `update expense_categories set ${updates.join(', ')}
+         where id = $1 and property_id = $2
+         returning id, code, name, icon, badge_color as "badgeColor",
+                   coalesce(gl_account_code, '5030') as "glAccountCode", description, is_system as "isSystem"`,
+        params,
+      );
+      if (!res.rowCount) throw new NotFoundException('Expense category not found.');
+      return { success: true, category: res.rows[0], message: `Category "${res.rows[0].name}" updated.` };
     });
   }
 
   @Delete('categories/:id')
   @Roles('owner', 'manager', 'accountant')
   @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
-  async deleteCategory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async deleteCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('targetCategoryCode') targetQuery?: string,
+    @Body() body?: { targetCategoryCode?: string },
+  ) {
+    const targetCategoryCode = (body?.targetCategoryCode || targetQuery || '').trim();
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const res = await c.query(
-        `delete from expense_categories
-         where id = $1 and property_id = $2 and is_system = false
-         returning name`,
-        [id, user.propertyId],
-      );
-      if (!res.rowCount) {
-        throw new BadRequestException('Cannot delete default system category or category not found.');
+      const cat = (
+        await c.query(
+          `select id, code, name from expense_categories where id = $1 and property_id = $2 for update`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!cat) throw new NotFoundException('Expense category not found.');
+
+      const totalCats = (
+        await c.query(`select count(id)::int as count from expense_categories where property_id = $1`, [user.propertyId])
+      ).rows[0];
+      if (Number(totalCats?.count ?? 0) <= 1) {
+        throw new BadRequestException('Cannot delete the only remaining expense category.');
       }
-      return { success: true, message: `Category "${res.rows[0].name}" deleted.` };
+
+      const usage = (
+        await c.query(
+          `select
+             (select count(id)::int from hotel_expenses where property_id = $1 and category = $2) as vouchers,
+             (select count(id)::int from common_expense_items where property_id = $1 and category_code = $2 and is_active = true) as templates`,
+          [user.propertyId, cat.code],
+        )
+      ).rows[0];
+      const itemCount = Number(usage?.vouchers ?? 0) + Number(usage?.templates ?? 0);
+
+      let movedCount = 0;
+      if (itemCount > 0) {
+        if (!targetCategoryCode || targetCategoryCode === cat.code) {
+          throw new BadRequestException(
+            `This category has ${usage.vouchers} expense voucher(s) and ${usage.templates} recurring template(s). Select another category to transfer them before deleting.`,
+          );
+        }
+        const targetCat = (
+          await c.query(
+            `select code, name from expense_categories where property_id = $1 and code = $2`,
+            [user.propertyId, targetCategoryCode],
+          )
+        ).rows[0];
+        if (!targetCat) {
+          throw new BadRequestException('Target replacement category not found.');
+        }
+
+        const r1 = await c.query(
+          `update hotel_expenses set category = $3 where property_id = $1 and category = $2`,
+          [user.propertyId, cat.code, targetCat.code],
+        );
+        const r2 = await c.query(
+          `update common_expense_items set category_code = $3 where property_id = $1 and category_code = $2`,
+          [user.propertyId, cat.code, targetCat.code],
+        );
+        movedCount = (r1.rowCount || 0) + (r2.rowCount || 0);
+      }
+
+      await c.query(`delete from expense_categories where id = $1 and property_id = $2`, [id, user.propertyId]);
+      return {
+        success: true,
+        transferredCount: movedCount,
+        message:
+          movedCount > 0
+            ? `Category "${cat.name}" deleted and ${movedCount} item(s) transferred.`
+            : `Category "${cat.name}" deleted.`,
+      };
     });
   }
 

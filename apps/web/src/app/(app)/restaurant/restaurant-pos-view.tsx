@@ -8,6 +8,7 @@ import { formatDeterministicTime, formatDeterministicDate } from '@/lib/dates';
 import { KotPrintModal, type KotPrintData } from './kot-print-modal';
 import { BillPrintModal, type BillPrintData } from './bill-print-modal';
 import { BulkImporterModal } from '@/components/bulk-importer-modal';
+import { TransferDeleteModal } from '@/components/transfer-delete-modal';
 import { KitchenInventoryView } from './kitchen-inventory-view';
 import {
   createKotOrderAction,
@@ -25,6 +26,8 @@ import {
   updateRestaurantTableAction,
   deleteRestaurantTableAction,
   createMenuCategoryAction,
+  updateMenuCategoryAction,
+  deleteMenuCategoryAction,
   createMenuItemAction,
   deleteMenuItemAction,
   toggleMenuItemStockAction,
@@ -231,6 +234,9 @@ export function RestaurantPosView({
   // New Dish Station State
   const [newDishStation, setNewDishStation] = useState<'tandoor' | 'main_kitchen' | 'bar' | 'pantry' | 'bakery'>('main_kitchen');
   const [isMenuBulkImportOpen, setIsMenuBulkImportOpen] = useState(false);
+  const [posMenuCatToDelete, setPosMenuCatToDelete] = useState<MenuCategoryDto | null>(null);
+  const [posMenuCatToRename, setPosMenuCatToRename] = useState<{ id: string; name: string } | null>(null);
+  const [posCatError, setPosCatError] = useState<string | null>(null);
 
   // Active Outlet Selection: prefer dine_in outlets or first outlet that has tables
   const preferredOutlet =
@@ -4879,8 +4885,114 @@ export function RestaurantPosView({
                 </button>
               </div>
             </form>
+
+            {uniqueCategories.length > 0 && (
+              <div className="border-t border-slate-200 pt-3 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Existing Kitchen Categories ({uniqueCategories.length})
+                </p>
+                <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {uniqueCategories.map((cat) => (
+                    <div key={cat.id} className="p-2.5 flex items-center justify-between gap-2 text-xs">
+                      {posMenuCatToRename?.id === cat.id ? (
+                        <div className="flex items-center gap-1.5 flex-1">
+                          <input
+                            type="text"
+                            value={posMenuCatToRename.name}
+                            onChange={(e) => setPosMenuCatToRename({ id: cat.id, name: e.target.value })}
+                            className="flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900"
+                          />
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={async () => {
+                              setSubmitting(true);
+                              const res = await updateMenuCategoryAction(cat.id, { name: posMenuCatToRename.name });
+                              setSubmitting(false);
+                              if (res.ok) {
+                                setFeedbackMsg({ type: 'ok', text: `Category renamed to "${posMenuCatToRename.name}".` });
+                                setPosMenuCatToRename(null);
+                                router.refresh();
+                              } else {
+                                setFeedbackMsg({ type: 'err', text: res.error || 'Failed to rename category' });
+                              }
+                            }}
+                            className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground cursor-pointer"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{cat.name}</p>
+                            <p className="text-[10px] text-slate-500">{(cat.items || []).length} dishes</p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPosMenuCatToRename({ id: cat.id, name: cat.name })}
+                              className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                              ✏️ Edit
+                            </button>
+                            {uniqueCategories.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPosCatError(null);
+                                  setIsAddCategoryModalOpen(false);
+                                  setPosMenuCatToDelete(cat);
+                                }}
+                                className="rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                              >
+                                🗑️
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
+      )}
+
+      {posMenuCatToDelete && (
+        <TransferDeleteModal
+          isOpen={true}
+          onClose={() => setPosMenuCatToDelete(null)}
+          title={`Delete Menu Category: "${posMenuCatToDelete.name}"`}
+          entityName={posMenuCatToDelete.name}
+          itemLabel="dish"
+          targetLabel="Transfer all dishes to menu category"
+          currentItems={(posMenuCatToDelete.items || []).map((d) => ({
+            id: d.id,
+            label: d.name,
+            sub: `₹${d.price}`,
+          }))}
+          targetOptions={uniqueCategories
+            .filter((c) => c.id !== posMenuCatToDelete.id)
+            .map((c) => ({ value: c.id, label: `${c.name} (${(c.items || []).length} dishes)` }))}
+          busy={submitting}
+          error={posCatError}
+          onConfirm={async (targetCategoryId) => {
+            setSubmitting(true);
+            setPosCatError(null);
+            const res = await deleteMenuCategoryAction(posMenuCatToDelete.id, targetCategoryId || undefined, false);
+            setSubmitting(false);
+            if (!res.ok) {
+              setPosCatError(res.error || 'Could not transfer & delete category');
+              return;
+            }
+            setFeedbackMsg({ type: 'ok', text: res.data?.message || 'Menu category deleted safely.' });
+            setPosMenuCatToDelete(null);
+            router.refresh();
+          }}
+        />
       )}
 
       {/* ============================================================== */}

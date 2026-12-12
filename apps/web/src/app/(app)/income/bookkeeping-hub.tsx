@@ -16,8 +16,9 @@ import {
 import {
   createCashDepositAction,
   verifyCashDepositAction,
+  verifyDrawerMovementAction,
 } from '../expenses/actions';
-import type { CashDepositItem, CashSummary, ExpenseVoucher } from '../expenses/expense-client';
+import type { CashDepositItem, CashSummary, DrawerAuditItem, DrawerMovementItem, ExpenseVoucher } from '../expenses/expense-client';
 
 export interface ChartAccount {
   id: string;
@@ -55,11 +56,13 @@ export interface JournalEntryItem {
 const SOURCE_LABELS: Record<string, { label: string; tone: string }> = {
   ALL: { label: 'All Modules', tone: 'bg-muted text-foreground' },
   FOLIO_PAYMENT: { label: 'Guest Billing', tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  FOLIO_REFUND: { label: 'Guest Cash / Bank Refund', tone: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
   NIGHT_AUDIT: { label: 'Night Audit', tone: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300' },
   RESTAURANT_POS: { label: 'Restaurant POS', tone: 'bg-orange-500/10 text-orange-700 dark:text-orange-300' },
   PETTY_CASH: { label: 'Petty Cash Payout', tone: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
   PETTY_CASH_REVERSAL: { label: 'Expense Cancelled', tone: 'bg-slate-500/10 text-slate-600 dark:text-slate-300' },
   CASH_DEPOSIT: { label: 'Cash → Bank Drop', tone: 'bg-blue-500/10 text-blue-700 dark:text-blue-300' },
+  CASH_FLOAT_TOPUP: { label: 'Drawer Float Top-Up', tone: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300' },
   CORPORATE_SETTLEMENT: { label: 'City Ledger Receipt', tone: 'bg-purple-500/10 text-purple-700 dark:text-purple-300' },
   BANQUET_ADVANCE: { label: 'Banquet Advance', tone: 'bg-pink-500/10 text-pink-700 dark:text-pink-300' },
   BANQUET_COMPLETED: { label: 'Banquet Event', tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
@@ -544,19 +547,27 @@ export function CashAndPettyCashTab({
   cashSummary,
   deposits,
   expenses,
+  drawerMovements = [],
+  drawerAudit = [],
   currency,
 }: {
   accounts: ChartAccount[];
   cashSummary: CashSummary;
   deposits: CashDepositItem[];
   expenses: ExpenseVoucher[];
+  drawerMovements?: DrawerMovementItem[];
+  drawerAudit?: DrawerAuditItem[];
   currency: string;
 }) {
   const router = useRouter();
   const [dropList, setDropList] = useState<CashDepositItem[]>(deposits);
+  const [movementList, setMovementList] = useState<DrawerMovementItem[]>(drawerMovements);
   useEffect(() => {
     setDropList(deposits);
   }, [deposits]);
+  useEffect(() => {
+    setMovementList(drawerMovements);
+  }, [drawerMovements]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const cashAccount = accounts.find((a) => a.accountCode === '1010');
@@ -586,12 +597,31 @@ export function CashAndPettyCashTab({
     router.refresh();
   };
 
+  const handleVerifyMovement = async (id: string, action: 'approve' | 'reject') => {
+    setBusyId(id);
+    const res = await verifyDrawerMovementAction(id, action);
+    setBusyId(null);
+    if (!res.ok) {
+      alert(res.error || 'Could not update float request');
+      return;
+    }
+    setMovementList((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, status: action === 'approve' ? 'APPROVED' : 'REJECTED' } : m)),
+    );
+    router.refresh();
+  };
+
   return (
     <div className="space-y-6">
       {/* Live Asset Balances */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Front Desk Cash Drawer (1010)', val: cashAccount?.currentBalance ?? cashSummary.today.netDrawerCash, sub: `Today expected: ${formatMoney(cashSummary.today.netDrawerCash, currency)}`, color: 'text-emerald-600 dark:text-emerald-400' },
+          {
+            label: 'Front Desk Cash Drawer (1010)',
+            val: cashAccount?.currentBalance ?? cashSummary.today.netDrawerCash,
+            sub: `Open ₹${(cashSummary.today.openingFloat ?? 0).toLocaleString('en-IN')} + Float ₹${(cashSummary.today.floatAddedToday ?? 0).toLocaleString('en-IN')} · Exp today: ${formatMoney(cashSummary.today.netDrawerCash, currency)}`,
+            color: 'text-emerald-600 dark:text-emerald-400',
+          },
           { label: 'Bank & UPI Clearing (1020)', val: bankAccount?.currentBalance ?? 0, sub: 'UPI, POS Cards & Verified Drops', color: 'text-blue-600 dark:text-blue-400' },
           { label: 'Guest Ledger Due (1030)', val: guestLedger?.currentBalance ?? 0, sub: 'In-house / unsettled room folios', color: 'text-amber-600 dark:text-amber-400' },
           { label: 'Corporate City Ledger (1040)', val: corpLedger?.currentBalance ?? 0, sub: 'B2B receivables', color: 'text-purple-600 dark:text-purple-400' },
@@ -686,6 +716,104 @@ export function CashAndPettyCashTab({
               </div>
             ))}
             {expenses.length === 0 && <p className="py-6 text-center text-muted-foreground">No expense vouchers logged yet.</p>}
+          </div>
+        </div>
+      </div>
+
+      {/* Opening Float Requests & Daily Blind Closeout Variance */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Opening Cash Float &amp; Top-Up Approvals</h3>
+              <p className="text-[11px] text-muted-foreground">Verify cash added into Front Desk Cash Drawer (1010).</p>
+            </div>
+            <Link href="/expenses" className="text-xs font-bold text-primary hover:underline shrink-0">
+              Manage Drawer →
+            </Link>
+          </div>
+          <div className="divide-y divide-border text-xs max-h-72 overflow-y-auto">
+            {movementList.map((m) => (
+              <div key={m.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-foreground">+{formatMoney(m.amount, currency)}</span>
+                    <span className="text-[10px] rounded bg-muted px-2 py-0.5 font-bold">
+                      {m.movementType === 'OPENING_FLOAT' ? 'Opening Float' : 'Float Top-Up'}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      m.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' :
+                      m.status === 'REJECTED' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300' :
+                      'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                    }`}>{m.status === 'PENDING_APPROVAL' ? 'Pending Verification' : m.status}</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {m.submittedByName} · {m.drawerDate} · {m.source.replace('_', ' ')}
+                  </p>
+                </div>
+                {m.status === 'PENDING_APPROVAL' && (
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busyId === m.id}
+                      onClick={() => handleVerifyMovement(m.id, 'approve')}
+                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                    >
+                      ✓ Verify Float
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === m.id}
+                      onClick={() => handleVerifyMovement(m.id, 'reject')}
+                      className="rounded-lg border border-rose-300 px-2 py-1 text-[11px] font-bold text-rose-700 cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {movementList.length === 0 && <p className="py-6 text-center text-muted-foreground">No drawer float additions recorded yet.</p>}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3">
+          <div className="border-b border-border pb-3">
+            <h3 className="text-sm font-bold text-foreground">Blind Shift Closeout Audit Log</h3>
+            <p className="text-[11px] text-muted-foreground">Daily variance: Physical Cash Counted vs System Expected Cash.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-2 py-2">Date</th>
+                  <th className="px-2 py-2">Open</th>
+                  <th className="px-2 py-2">Expected</th>
+                  <th className="px-2 py-2">Counted</th>
+                  <th className="px-2 py-2">Variance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {drawerAudit.slice(0, 7).map((da) => (
+                  <tr key={da.id}>
+                    <td className="px-2 py-2 font-mono">{da.drawerDate}</td>
+                    <td className="px-2 py-2 font-mono">{formatMoney(da.openingFloat, currency)}</td>
+                    <td className="px-2 py-2 font-mono">{da.expectedClosingCash != null ? formatMoney(da.expectedClosingCash, currency) : '—'}</td>
+                    <td className="px-2 py-2 font-mono">{da.closingCountedCash != null ? formatMoney(da.closingCountedCash, currency) : 'Open'}</td>
+                    <td className={`px-2 py-2 font-mono font-bold ${
+                      da.varianceAmount == null ? 'text-muted-foreground' : Math.abs(da.varianceAmount) < 1 ? 'text-emerald-600' : 'text-rose-600'
+                    }`}>
+                      {da.varianceAmount == null ? '—' : `${da.varianceAmount >= 0 ? '+' : ''}${formatMoney(da.varianceAmount, currency)}`}
+                    </td>
+                  </tr>
+                ))}
+                {drawerAudit.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-muted-foreground">No shift drawer sessions opened yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

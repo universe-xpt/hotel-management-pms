@@ -22,12 +22,14 @@ import {
   IssueTaxInvoiceInput,
   PERMISSIONS,
   PostFolioChargeInput,
+  RefundFolioPaymentInput,
   UpdateUpiSettingsInput,
   collectFolioPaymentSchema,
   collectSplitPaymentSchema,
   createCorporateAccountSchema,
   issueTaxInvoiceSchema,
   postFolioChargeSchema,
+  refundFolioPaymentSchema,
   updateUpiSettingsSchema,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
@@ -111,7 +113,9 @@ export class BillingController {
 
       const payments = (
         await c.query(
-          `SELECT fp.id, fp.amount::float8, fp.method, fp.reference, fp.status, fp.pan_number AS "panNumber",
+          `SELECT fp.id, fp.amount::float8, fp.method, fp.reference, fp.status,
+                  coalesce(fp.transaction_type, 'payment') AS "transactionType",
+                  fp.pan_number AS "panNumber",
                   fp.notes, fp.card_brand AS "cardBrand", fp.card_last_four AS "cardLastFour",
                   fp.bank_rrn AS "bankRrn", fp.auth_code AS "authCode", fp.pos_slip_data AS "posSlipData",
                   fp.created_at AS "createdAt",
@@ -198,6 +202,7 @@ export class BillingController {
         .filter((p) => p.status === 'captured')
         .reduce((sum, p) => sum + Number(p.amount), 0);
       const balanceDue = Math.max(0, Math.round((Number(folio.total) - paidTotal) * 100) / 100);
+      const overpaymentAmount = Math.max(0, Math.round((paidTotal - Number(folio.total)) * 100) / 100);
 
       return {
         reservation,
@@ -209,6 +214,7 @@ export class BillingController {
           routings,
           paidTotal,
           balanceDue,
+          overpaymentAmount,
         },
         property: {
           name: property?.name ?? 'Hotel',
@@ -703,6 +709,132 @@ export class BillingController {
       });
 
       return payment;
+    });
+  }
+
+  @Post('folios/:folioId/refund')
+  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  async refundPayment(
+    @CurrentUser() user: AuthUser,
+    @Param('folioId', ParseUUIDPipe) folioId: string,
+    @Body(new ZodPipe(refundFolioPaymentSchema)) b: RefundFolioPaymentInput,
+  ) {
+    const refundAmt = Math.round(Number(b.amount) * 100) / 100;
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const folio = (
+        await c.query(`SELECT id, reservation_id, total, status FROM reservation_folios WHERE id = $1 FOR UPDATE`, [
+          folioId,
+        ])
+      ).rows[0];
+      if (!folio) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Folio not found' });
+      if (folio.status === 'void') {
+        throw new BadRequestException({ code: 'FOLIO_VOID', message: 'Cannot refund against a void folio' });
+      }
+
+      const paidRow = (
+        await c.query(
+          `SELECT coalesce(sum(amount), 0)::float8 AS paid FROM folio_payments WHERE folio_id = $1 AND status = 'captured'`,
+          [folioId],
+        )
+      ).rows[0];
+      const paidTotal = Number(paidRow?.paid ?? 0);
+      const folioTotal = Number(folio.total ?? 0);
+      const overpayment = Math.max(0, Math.round((paidTotal - folioTotal) * 100) / 100);
+
+      if (refundAmt > paidTotal + 0.01) {
+        throw new BadRequestException({
+          code: 'REFUND_EXCEEDS_PAID',
+          message: `Cannot refund ₹${refundAmt.toLocaleString('en-IN')} because net captured receipts are ₹${paidTotal.toLocaleString('en-IN')}.`,
+        });
+      }
+
+      const canIssueDiscretionaryRefund =
+        user.role === 'owner' || user.role === 'manager' || user.role === 'accountant';
+      if (!canIssueDiscretionaryRefund && refundAmt > overpayment + 0.01) {
+        throw new ForbiddenException({
+          code: 'OVERPAYMENT_LIMIT_EXCEEDED',
+          message:
+            overpayment > 0
+              ? `Front Desk can only return excess/overpaid guest cash up to ₹${overpayment.toLocaleString('en-IN')}. Larger refunds require Manager or Accounts approval.`
+              : 'This folio has no overpaid credit balance. Ask Manager or Accounts to authorize a discretionary refund.',
+        });
+      }
+
+      const refundRow = (
+        await c.query(
+          `INSERT INTO folio_payments (
+             tenant_id, property_id, folio_id, amount, method, transaction_type,
+             reference, payer_name, notes, status, received_by
+           )
+           VALUES ($1, $2, $3, $4, $5, 'refund', $6, $7, $8, 'captured', $9)
+           RETURNING id, amount::float8, method, transaction_type AS "transactionType",
+                     reference, notes, status, payer_name AS "payerName", created_at AS "createdAt"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            folioId,
+            -refundAmt,
+            b.method,
+            b.reference || null,
+            b.payerName || null,
+            `Refund (${b.method.toUpperCase()}): ${b.reason}`,
+            user.id,
+          ],
+        )
+      ).rows[0];
+
+      const synced = await recomputeFolioAndGroupStatus(c, folioId);
+      const currentBalanceDue = synced?.balanceDue ?? 0;
+
+      const creditAccount = b.method === 'cash' ? '1010' : '1020';
+      await postGlJournal(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        voucherPrefix: 'RFD',
+        sourceModule: 'FOLIO_REFUND',
+        sourceReferenceId: refundRow.id,
+        narration: `Guest refund / excess cash returned (${b.method}): ${b.reason}`,
+        userId: user.id,
+        lines: [
+          { accountCode: '1030', debit: refundAmt, narration: 'Guest Ledger Refund Adjustment' },
+          {
+            accountCode: creditAccount,
+            credit: refundAmt,
+            narration: b.method === 'cash' ? 'Cash Paid Back from Front Desk Drawer' : `Refund via ${b.method}`,
+          },
+        ],
+      });
+
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'folio.payment.refund',
+        entity: 'folio',
+        entityId: folioId,
+        meta: { amount: refundAmt, method: b.method, reason: b.reason },
+      });
+
+      this.paymentEvents.emitPayment({
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        folioId,
+        paymentId: refundRow.id,
+        amount: -refundAmt,
+        method: refundRow.method,
+        reference: refundRow.reference || undefined,
+        balanceDue: currentBalanceDue,
+        payerName: refundRow.payerName || undefined,
+        timestamp: new Date().toISOString(),
+      });
+
+      return {
+        success: true,
+        refund: refundRow,
+        paidTotal: synced?.paidTotal ?? Math.max(0, paidTotal - refundAmt),
+        balanceDue: currentBalanceDue,
+        overpaymentAmount: Math.max(0, Math.round(((synced?.paidTotal ?? 0) - folioTotal) * 100) / 100),
+        message: `Refunded ₹${refundAmt.toLocaleString('en-IN')} via ${b.method.toUpperCase()} and updated ${b.method === 'cash' ? 'Front Desk Cash Drawer' : 'Bank Ledger'}.`,
+      };
     });
   }
 

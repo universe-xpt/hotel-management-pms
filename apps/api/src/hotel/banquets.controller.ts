@@ -130,14 +130,70 @@ export class BanquetsController {
 
   @Delete('venues/:id')
   @RequirePermission(PERMISSIONS.BANQUET_MANAGE)
-  async deleteVenue(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async deleteVenue(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('targetVenueId') targetQuery?: string,
+    @Body() body?: { targetVenueId?: string },
+  ) {
+    const targetVenueId = (body?.targetVenueId || targetQuery || '').trim();
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const res = await c.query(
-        `update banquet_venues set is_active = false where id = $1 and property_id = $2 returning name`,
-        [id, user.propertyId],
-      );
-      if (!res.rowCount) throw new NotFoundException('Venue not found.');
-      return { success: true, message: `Venue "${res.rows[0].name}" deactivated.` };
+      const venue = (
+        await c.query(`select id, name from banquet_venues where id = $1 and property_id = $2 for update`, [
+          id,
+          user.propertyId,
+        ])
+      ).rows[0];
+      if (!venue) throw new NotFoundException('Venue not found.');
+
+      const upcoming = (
+        await c.query(
+          `select id, event_name as "eventName", event_date::text as "eventDate"
+           from banquet_bookings
+           where venue_id = $1 and property_id = $2
+             and status in ('TENTATIVE', 'CONFIRMED', 'IN_PROGRESS')
+             and event_date >= current_date`,
+          [id, user.propertyId],
+        )
+      ).rows;
+
+      let transferredCount = 0;
+      if (upcoming.length > 0 && targetVenueId) {
+        if (targetVenueId === id) {
+          throw new BadRequestException('Select a different target venue to transfer upcoming events.');
+        }
+        const target = (
+          await c.query(
+            `select id, name from banquet_venues where id = $1 and property_id = $2 and is_active = true`,
+            [targetVenueId, user.propertyId],
+          )
+        ).rows[0];
+        if (!target) throw new BadRequestException('Target active banquet venue not found.');
+
+        const upd = await c.query(
+          `update banquet_bookings
+           set venue_id = $3
+           where venue_id = $1 and property_id = $2
+             and status in ('TENTATIVE', 'CONFIRMED', 'IN_PROGRESS')
+             and event_date >= current_date`,
+          [id, user.propertyId, targetVenueId],
+        );
+        transferredCount = upd.rowCount || 0;
+      }
+
+      await c.query(`update banquet_venues set is_active = false where id = $1 and property_id = $2`, [
+        id,
+        user.propertyId,
+      ]);
+
+      return {
+        success: true,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Venue "${venue.name}" deactivated and ${transferredCount} upcoming event(s) transferred.`
+            : `Venue "${venue.name}" deactivated.`,
+      };
     });
   }
 

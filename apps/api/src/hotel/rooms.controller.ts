@@ -68,6 +68,123 @@ export class RoomsController {
     });
   }
 
+  @Delete('room-types/:id')
+  @RequirePermission(PERMISSIONS.ROOM_CONFIGURATION_WRITE)
+  async deleteRoomType(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body?: { targetRoomTypeId?: string },
+  ) {
+    const targetRoomTypeId = body?.targetRoomTypeId?.trim();
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const rt = (
+        await c.query(
+          `select id, name from room_types where id = $1 and tenant_id = $2 and property_id = $3 for update`,
+          [id, user.tenantId, user.propertyId],
+        )
+      ).rows[0];
+      if (!rt) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Room type not found' });
+
+      const countRes = await c.query(
+        `select count(*)::int as count from room_types where tenant_id = $1 and property_id = $2`,
+        [user.tenantId, user.propertyId],
+      );
+      if (Number(countRes.rows[0]?.count ?? 0) <= 1) {
+        throw new BadRequestException('Cannot delete the only remaining room type on this property.');
+      }
+
+      const assignedRooms = (
+        await c.query(
+          `select id, number from rooms where room_type_id = $1 and property_id = $2`,
+          [id, user.propertyId],
+        )
+      ).rows;
+
+      let transferredCount = 0;
+      if (assignedRooms.length > 0) {
+        if (!targetRoomTypeId || targetRoomTypeId === id) {
+          throw new BadRequestException(
+            `${assignedRooms.length} room(s) (${assignedRooms.map((r: any) => r.number).join(', ')}) belong to "${rt.name}". Select a target room type to transfer them first.`,
+          );
+        }
+        const target = (
+          await c.query(
+            `select id, name from room_types where id = $1 and tenant_id = $2 and property_id = $3`,
+            [targetRoomTypeId, user.tenantId, user.propertyId],
+          )
+        ).rows[0];
+        if (!target) throw new BadRequestException('Target room type not found.');
+
+        const upd = await c.query(
+          `update rooms set room_type_id = $2 where room_type_id = $1 and property_id = $3`,
+          [id, targetRoomTypeId, user.propertyId],
+        );
+        transferredCount = upd.rowCount || 0;
+      }
+
+      await c.query(`delete from room_types where id = $1 and tenant_id = $2 and property_id = $3`, [
+        id,
+        user.tenantId,
+        user.propertyId,
+      ]);
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'room_type.delete',
+        entity: 'room_type',
+        entityId: id,
+        meta: { transferredCount, targetRoomTypeId },
+      });
+
+      return {
+        success: true,
+        transferredCount,
+        message:
+          transferredCount > 0
+            ? `Room type "${rt.name}" deleted and ${transferredCount} room(s) transferred.`
+            : `Room type "${rt.name}" deleted.`,
+      };
+    });
+  }
+
+  @Post('rooms/floors/transfer')
+  @RequirePermission(PERMISSIONS.ROOM_CONFIGURATION_WRITE)
+  async transferRoomFloor(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { fromFloor: number; toFloor: number },
+  ) {
+    const fromFloor = Number(body?.fromFloor);
+    const toFloor = Number(body?.toFloor);
+    if (!Number.isInteger(fromFloor) || !Number.isInteger(toFloor)) {
+      throw new BadRequestException('Both fromFloor and toFloor must be valid floor numbers.');
+    }
+    if (fromFloor === toFloor) {
+      throw new BadRequestException('Target floor must be different from the current floor.');
+    }
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const upd = await c.query(
+        `update rooms set floor = $2 where tenant_id = $1 and property_id = $3 and floor = $4 returning id, number`,
+        [user.tenantId, toFloor, user.propertyId, fromFloor],
+      );
+      if (!upd.rowCount) {
+        throw new NotFoundException(`No rooms found on Floor ${fromFloor}.`);
+      }
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'rooms.floor_transfer',
+        entity: 'room',
+        entityId: user.propertyId,
+        meta: { fromFloor, toFloor, count: upd.rowCount },
+      });
+      return {
+        success: true,
+        transferredCount: upd.rowCount,
+        message: `Moved ${upd.rowCount} room(s) from Floor ${fromFloor} to Floor ${toFloor}.`,
+      };
+    });
+  }
+
   @Get('rooms')
   @RequirePermission(PERMISSIONS.ROOM_READ)
   rooms(@CurrentUser() user: AuthUser) {

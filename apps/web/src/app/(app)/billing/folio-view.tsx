@@ -20,6 +20,7 @@ import {
   collectSplitPaymentAction,
   dismissUnclaimedReceiptAction,
   issueInvoice,
+  refundFolioPaymentAction,
   simulateUnclaimedReceiptAction,
   type SplitTenderInput,
 } from './actions';
@@ -91,6 +92,7 @@ export interface FolioData {
     total: number;
     paidTotal: number;
     balanceDue: number;
+    overpaymentAmount?: number;
     items: {
       id: string;
       description: string;
@@ -110,6 +112,7 @@ export interface FolioData {
       id: string;
       amount: number;
       method: string;
+      transactionType?: 'payment' | 'refund' | string;
       reference?: string;
       status: string;
       panNumber?: string;
@@ -195,13 +198,28 @@ export function FolioView({
   const [viewingSlip, setViewingSlip] = useState<any | null>(null);
   const [showManageStay, setShowManageStay] = useState(false);
   const [manageStayTab, setManageStayTab] = useState<'stay' | 'guest' | 'room'>('stay');
+  const [cashTendered, setCashTendered] = useState<string>('');
+  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [refundMethod, setRefundMethod] = useState<'cash' | 'upi' | 'bank_transfer' | 'card'>('cash');
+  const [refundAmount, setRefundAmount] = useState<string>('');
+  const [refundReason, setRefundReason] = useState<string>('Excess booking cash returned to guest');
+  const [refundRef, setRefundRef] = useState<string>('');
+  const [refundSaving, setRefundSaving] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
 
   useEffect(() => {
     setPaymentAmount(folio.balanceDue > 0 ? folio.balanceDue : 0);
     setAllowExtraDeposit(false);
+    setCashTendered('');
     setUnclaimedReceipts(folioData.unclaimedReceipts ?? []);
   }, [folio.balanceDue, folioData.unclaimedReceipts]);
 
+  const overpaymentAmount = Math.max(
+    0,
+    Math.round((folio.overpaymentAmount ?? folio.paidTotal - folio.total) * 100) / 100,
+  );
+  const canDiscretionaryRefund =
+    userRole === 'owner' || userRole === 'manager' || userRole === 'accountant';
   const isSettled = folio.balanceDue <= 0.01;
   const primaryInvoice = folio.invoices.find((inv) => inv.invoiceType === 'B2C' || inv.invoiceType === 'B2B');
   const hasIssuedInvoice = Boolean(primaryInvoice);
@@ -254,6 +272,48 @@ export function FolioView({
     }
     setSplitMode(false);
     setAllowExtraDeposit(false);
+    router.refresh();
+  }
+
+  function openRefundModal(defaultAmt: number) {
+    setRefundError(null);
+    setRefundMethod('cash');
+    setRefundAmount(defaultAmt > 0 ? String(defaultAmt) : '');
+    setRefundReason(
+      overpaymentAmount > 0
+        ? 'Excess booking advance cash returned to guest'
+        : 'Guest refund / stay modification',
+    );
+    setRefundRef('');
+    setShowRefundModal(true);
+  }
+
+  async function handleSubmitRefund(e: React.FormEvent) {
+    e.preventDefault();
+    const amt = parseFloat(refundAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setRefundError('Enter a valid refund amount greater than zero.');
+      return;
+    }
+    if (!refundReason.trim() || refundReason.trim().length < 3) {
+      setRefundError('Enter a clear reason for returning cash / issuing refund.');
+      return;
+    }
+    setRefundSaving(true);
+    setRefundError(null);
+    const res = await refundFolioPaymentAction(folio.id, {
+      method: refundMethod,
+      amount: amt,
+      reason: refundReason.trim(),
+      reference: refundRef.trim() || undefined,
+      payerName: reservation.guestName,
+    });
+    setRefundSaving(false);
+    if (!res.ok) {
+      setRefundError(res.error);
+      return;
+    }
+    setShowRefundModal(false);
     router.refresh();
   }
 
@@ -742,31 +802,44 @@ export function FolioView({
               </div>
 
               {isSettled && !allowExtraDeposit ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white text-xs font-black">
-                      ✓
-                    </span>
-                    <p className="text-sm font-extrabold text-emerald-800 dark:text-emerald-200">
-                      Balance Completely Settled
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white text-xs font-black">
+                        ✓
+                      </span>
+                      <p className="text-sm font-extrabold text-emerald-800 dark:text-emerald-200">
+                        {overpaymentAmount > 0 ? 'Paid in Full (+ Excess Cash Refundable)' : 'Balance Completely Settled'}
+                      </p>
+                    </div>
+                    <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                      {money(folio.paidTotal, currency)} has already been collected against {money(folio.total, currency)} billed.{' '}
+                      {!hasIssuedInvoice
+                        ? 'Proceed to Step 3 to generate the final GST Tax Invoice.'
+                        : 'Proceed to Print Receipt or Check Out.'}
                     </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentAmount(500);
+                          setAllowExtraDeposit(true);
+                        }}
+                        className={`${btnGhostCls} min-h-[36px] px-3 py-1.5 text-xs`}
+                      >
+                        + Collect Additional Advance / Deposit
+                      </button>
+                      {(overpaymentAmount > 0 || (canDiscretionaryRefund && folio.paidTotal > 0)) && !readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => openRefundModal(overpaymentAmount > 0 ? overpaymentAmount : folio.paidTotal)}
+                          className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                        >
+                          ↩️ {overpaymentAmount > 0 ? `Return Extra Cash (${money(overpaymentAmount, currency)})` : 'Issue Refund / Return Cash'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                    {money(folio.paidTotal, currency)} has already been collected against {money(folio.total, currency)} billed.{' '}
-                    {!hasIssuedInvoice
-                      ? 'Proceed to Step 3 to generate the final GST Tax Invoice.'
-                      : 'Proceed to Print Receipt or Check Out.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentAmount(500);
-                      setAllowExtraDeposit(true);
-                    }}
-                    className={`${btnGhostCls} min-h-[36px] px-3 py-1.5 text-xs`}
-                  >
-                    + Collect Additional Advance / Deposit
-                  </button>
                 </div>
               ) : (
                 <>
@@ -1071,15 +1144,55 @@ export function FolioView({
                       )}
 
                       {paymentMethod === 'cash' && (
-                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-900 dark:text-amber-200 space-y-1">
-                          <p className="font-bold">Statutory Cash Limits (India):</p>
-                          <p>• Max single cash receipt is ₹1,99,999 (Sec 269ST). ₹2L+ must use UPI/Card.</p>
-                          <p>• Cash &gt; ₹50,000 requires PAN card number (Rule 114B).</p>
-                          {paymentAmount >= 200000 && (
-                            <p className="mt-1 rounded-lg border border-rose-500/40 bg-rose-500/15 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-                              Section 269ST Block: Split ₹2L+ into Cash (&lt; ₹2L) and UPI/Card.
+                        <div className="space-y-2.5">
+                          <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-[11px] font-bold text-foreground">
+                                Cash Tendered by Guest (Change Helper)
+                              </label>
+                              <span className="text-[10px] text-muted-foreground">Optional</span>
+                            </div>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={cashTendered}
+                              onChange={(e) => setCashTendered(e.target.value)}
+                              placeholder={`e.g. ${(Math.ceil((paymentAmount || 0) / 500) * 500) || 2000}`}
+                              className={inputCls}
+                            />
+                            {(() => {
+                              const given = parseFloat(cashTendered) || 0;
+                              const change = Math.round((given - (paymentAmount || 0)) * 100) / 100;
+                              if (given > 0 && change > 0) {
+                                return (
+                                  <div className="flex items-center justify-between rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs">
+                                    <span className="font-bold text-emerald-800 dark:text-emerald-200">
+                                      💵 Give Back Change to Guest:
+                                    </span>
+                                    <span className="font-mono font-black text-emerald-700 dark:text-emerald-300">
+                                      {money(change, currency)}
+                                    </span>
+                                  </div>
+                                );
+                              }
+                              return null;
+                            })()}
+                            <p className="text-[10px] text-muted-foreground">
+                              Net cash added to Front Desk Drawer: <strong className="font-mono">{money(paymentAmount, currency)}</strong>
                             </p>
-                          )}
+                          </div>
+
+                          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-900 dark:text-amber-200 space-y-1">
+                            <p className="font-bold">Statutory Cash Limits (India):</p>
+                            <p>• Max single cash receipt is ₹1,99,999 (Sec 269ST). ₹2L+ must use UPI/Card.</p>
+                            <p>• Cash &gt; ₹50,000 requires PAN card number (Rule 114B).</p>
+                            {paymentAmount >= 200000 && (
+                              <p className="mt-1 rounded-lg border border-rose-500/40 bg-rose-500/15 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
+                                Section 269ST Block: Split ₹2L+ into Cash (&lt; ₹2L) and UPI/Card.
+                              </p>
+                            )}
+                          </div>
                         </div>
                       )}
 
@@ -1278,10 +1391,17 @@ export function FolioView({
             <p className="py-4 text-xs text-muted-foreground">No payments recorded for this folio yet. Use Step 2 above to collect payment.</p>
           ) : (
             <div className="divide-y divide-border">
-              {folio.payments.map((p) => (
+              {folio.payments.map((p) => {
+                const isRefund = p.amount < 0 || p.transactionType === 'refund';
+                return (
                 <div key={p.id} className="py-3 flex items-center justify-between text-xs gap-3">
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      {isRefund && (
+                        <span className="inline-flex items-center rounded bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 text-[10px] font-black uppercase text-rose-700 dark:text-rose-300">
+                          ↩️ Refund Paid Out
+                        </span>
+                      )}
                       {p.method === 'pos_machine' ? (
                         <span className="inline-flex items-center gap-1 rounded bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 text-[10px] font-black uppercase text-indigo-700 dark:text-indigo-300">
                           <span>💳</span> POS Machine
@@ -1296,7 +1416,7 @@ export function FolioView({
                       )}
                       {p.payerName && (
                         <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                          Paid by: {p.payerName}
+                          {isRefund ? 'Refunded to:' : 'Paid by:'} {p.payerName}
                         </span>
                       )}
                     </div>
@@ -1308,6 +1428,7 @@ export function FolioView({
                       </p>
                     )}
                     {p.panNumber && <p className="font-mono text-[11px] text-rose-600 dark:text-rose-400">PAN: {p.panNumber}</p>}
+                    {p.notes && isRefund && <p className="text-[11px] text-rose-700 dark:text-rose-300">{p.notes}</p>}
                     {p.reference && !p.bankRrn && <p className="text-[11px] text-muted-foreground truncate">Ref: {p.reference}</p>}
 
                     {p.posSlipData && (
@@ -1321,15 +1442,20 @@ export function FolioView({
                     )}
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                    <p className={`font-mono font-bold text-sm ${isRefund ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                       {money(p.amount, currency)}
                     </p>
-                    <span className="inline-block mt-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase">
-                      {p.status}
+                    <span className={`inline-block mt-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                      isRefund
+                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    }`}>
+                      {isRefund ? 'refunded out' : p.status}
                     </span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -1479,6 +1605,104 @@ export function FolioView({
         initialTab={manageStayTab}
         onChanged={() => router.refresh()}
       />
+
+      {/* Return Extra Cash / Guest Refund Modal */}
+      {showRefundModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground">↩️ Return Extra Cash / Issue Refund</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Deducts cash from Front Desk Cash Drawer (1010) &amp; posts Guest Ledger GL adjustment.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRefundModal(false)}
+                className="text-muted-foreground hover:text-foreground font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {overpaymentAmount > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                Guest overpaid by <strong className="font-mono">{money(overpaymentAmount, currency)}</strong> (Paid{' '}
+                {money(folio.paidTotal, currency)} vs Billed {money(folio.total, currency)}).
+              </div>
+            )}
+            {refundError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                ⚠️ {refundError}
+              </div>
+            )}
+            <form onSubmit={handleSubmitRefund} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Refund Mode *</label>
+                <CustomDropdown
+                  value={refundMethod}
+                  onChange={(v) => setRefundMethod(v as 'cash' | 'upi' | 'bank_transfer' | 'card')}
+                  options={[
+                    { value: 'cash', label: 'Cash Returned from Front Desk Drawer (1010)' },
+                    { value: 'upi', label: 'UPI Refund from Bank Account (1020)' },
+                    { value: 'bank_transfer', label: 'NEFT / Bank Transfer Refund (1020)' },
+                    { value: 'card', label: 'Card Reversal (1020)' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Amount to Return ({currency}) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Reason *</label>
+                <input
+                  type="text"
+                  required
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="e.g. Early checkout / excess cash advance returned"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Reference / Slip (Optional)</label>
+                <input
+                  type="text"
+                  value={refundRef}
+                  onChange={(e) => setRefundRef(e.target.value)}
+                  placeholder="Optional UTR or cash voucher ref"
+                  className={`${inputCls} font-mono`}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowRefundModal(false)}
+                  className={`${btnGhostCls} px-4 py-2 text-xs`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={refundSaving}
+                  className={`${btnCls} px-4 py-2 text-xs disabled:opacity-50`}
+                >
+                  {refundSaving ? 'Processing…' : 'Confirm Cash Return / Refund'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

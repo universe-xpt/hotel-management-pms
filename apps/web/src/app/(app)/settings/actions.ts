@@ -254,11 +254,12 @@ export async function createExpenseCategorySetting(fd: FormData) {
   let error: string | null = null;
   const name = String(fd.get('name') ?? '').trim();
   const icon = String(fd.get('icon') ?? '📦').trim();
+  const glAccountCode = String(fd.get('glAccountCode') ?? '5030').trim();
   const description = String(fd.get('description') ?? '').trim();
   try {
     await api('/hotel/expenses/categories', {
       method: 'POST',
-      body: JSON.stringify({ name, icon, description: description || undefined }),
+      body: JSON.stringify({ name, icon, glAccountCode, description: description || undefined }),
     });
   } catch (e) {
     error = errorMessage(e);
@@ -269,6 +270,61 @@ export async function createExpenseCategorySetting(fd: FormData) {
     redirect(`/settings?tab=expenses&error=${encodeURIComponent(error)}`);
   }
   redirect('/settings?tab=expenses&ok=Expense+category+created+successfully');
+}
+
+export async function updateVendorSetting(
+  id: string,
+  input: {
+    name?: string;
+    category?: string;
+    contactPerson?: string;
+    phone?: string;
+    gstin?: string;
+    paymentTerms?: string;
+  },
+) {
+  try {
+    const res = await api<any>(`/hotel/expenses/vendors/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/expenses');
+    return { ok: true, vendor: res.vendor };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function deleteRoomTypeAction(id: string, targetRoomTypeId?: string) {
+  try {
+    const res = await api<any>(`/hotel/room-types/${id}`, {
+      method: 'DELETE',
+      body: targetRoomTypeId ? JSON.stringify({ targetRoomTypeId }) : undefined,
+    });
+    revalidatePath('/settings');
+    revalidatePath('/room-calendar');
+    revalidatePath('/reservations');
+    return { ok: true, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export async function transferRoomFloorAction(fromFloor: number, toFloor: number) {
+  try {
+    const res = await api<any>('/hotel/rooms/floors/transfer', {
+      method: 'POST',
+      body: JSON.stringify({ fromFloor, toFloor }),
+    });
+    revalidatePath('/settings');
+    revalidatePath('/room-calendar');
+    revalidatePath('/reservations');
+    revalidatePath('/rooms');
+    return { ok: true, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
 }
 
 export async function deleteExpenseCategorySetting(id: string) {
@@ -430,6 +486,20 @@ export async function deleteVenueSetting(id: string) {
     redirect(`/settings?tab=banquets&error=${encodeURIComponent(error)}`);
   }
   redirect('/settings?tab=banquets&ok=Venue+deactivated+successfully');
+}
+
+export async function deleteVenueTransferAction(id: string, targetVenueId?: string) {
+  try {
+    const res = await api<any>(`/hotel/banquets/venues/${id}`, {
+      method: 'DELETE',
+      body: targetVenueId ? JSON.stringify({ targetVenueId }) : undefined,
+    });
+    revalidatePath('/settings');
+    revalidatePath('/banquets');
+    return { ok: true, message: res.message };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
 }
 
 // --- Digital Concierge Actions ---

@@ -10,7 +10,42 @@ import {
   createCommonExpenseAction,
   createCashDepositAction,
   verifyCashDepositAction,
+  openCashDrawerAction,
+  addDrawerFloatAction,
+  verifyDrawerMovementAction,
+  closeCashDrawerAction,
 } from './actions';
+
+export interface DrawerMovementItem {
+  id: string;
+  drawerDate: string;
+  movementType: 'OPENING_FLOAT' | 'FLOAT_TOP_UP';
+  amount: number;
+  source: 'CARRY_FORWARD' | 'BANK_WITHDRAWAL' | 'OWNER_SAFE';
+  reference: string | null;
+  notes: string | null;
+  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  submittedByName: string;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+}
+
+export interface DrawerAuditItem {
+  id: string;
+  drawerDate: string;
+  openingFloat: number;
+  closingCountedCash: number | null;
+  expectedClosingCash: number | null;
+  varianceAmount: number | null;
+  status: 'OPEN' | 'CLOSED';
+  openedByName: string;
+  closedByName: string | null;
+  closingNotes: string | null;
+  openedAt: string;
+  closedAt: string | null;
+}
 
 export interface CashDepositItem {
   id: string;
@@ -77,13 +112,33 @@ export interface CommonExpenseItem {
 
 export interface CashSummary {
   today: {
+    openingFloat?: number;
+    floatAddedToday?: number;
+    pendingFloatAmount?: number;
+    pendingFloatCount?: number;
     totalCashIn: number;
+    guestCashRefundsToday?: number;
     totalCashOut: number;
     totalDepositedToday?: number;
     pendingDropsAmount?: number;
     pendingDropsCount?: number;
     netDrawerCash: number;
     voucherCount: number;
+    drawerStatus?: 'NOT_OPENED' | 'OPEN' | 'CLOSED';
+    drawer?: {
+      id: string;
+      drawerDate: string;
+      openingFloat: number;
+      openedByName: string;
+      openedAt: string;
+      status: 'OPEN' | 'CLOSED';
+      closingCountedCash: number | null;
+      expectedClosingCash: number | null;
+      varianceAmount: number | null;
+      closingNotes: string | null;
+      closedByName: string | null;
+      closedAt: string | null;
+    } | null;
     isRestrictedShiftView?: boolean;
   };
   categoryBreakdownMonth: {
@@ -111,6 +166,8 @@ export function ExpenseClient({
   initialVendors = [],
   initialCommonExpenses = [],
   initialDeposits = [],
+  initialDrawerMovements = [],
+  initialDrawerAudit = [],
   role = 'owner',
 }: {
   initialExpenses: ExpenseVoucher[];
@@ -119,6 +176,8 @@ export function ExpenseClient({
   initialVendors?: HotelVendor[];
   initialCommonExpenses?: CommonExpenseItem[];
   initialDeposits?: CashDepositItem[];
+  initialDrawerMovements?: DrawerMovementItem[];
+  initialDrawerAudit?: DrawerAuditItem[];
   role?: string;
 }) {
   const router = useRouter();
@@ -127,6 +186,8 @@ export function ExpenseClient({
   const canSeeBookkeepingHub = role === 'owner' || role === 'accountant';
   const [expenses, setExpenses] = useState<ExpenseVoucher[]>(initialExpenses);
   const [deposits, setDeposits] = useState<CashDepositItem[]>(initialDeposits);
+  const [drawerMovements, setDrawerMovements] = useState<DrawerMovementItem[]>(initialDrawerMovements);
+  const [drawerAudit, setDrawerAudit] = useState<DrawerAuditItem[]>(initialDrawerAudit);
   const [summary, setSummary] = useState<CashSummary>(initialSummary);
   useEffect(() => {
     setExpenses(initialExpenses);
@@ -135,13 +196,28 @@ export function ExpenseClient({
     setDeposits(initialDeposits);
   }, [initialDeposits]);
   useEffect(() => {
+    setDrawerMovements(initialDrawerMovements);
+  }, [initialDrawerMovements]);
+  useEffect(() => {
+    setDrawerAudit(initialDrawerAudit);
+  }, [initialDrawerAudit]);
+  useEffect(() => {
     setSummary(initialSummary);
   }, [initialSummary]);
-  const [categories] = useState<ExpenseCategory[]>(
+  const [categories, setCategories] = useState<ExpenseCategory[]>(
     initialCategories.length > 0 ? initialCategories : DEFAULT_CATEGORIES,
   );
   const [vendors, setVendors] = useState<HotelVendor[]>(initialVendors);
   const [commonExpenses, setCommonExpenses] = useState<CommonExpenseItem[]>(initialCommonExpenses);
+  useEffect(() => {
+    if (initialCategories.length > 0) setCategories(initialCategories);
+  }, [initialCategories]);
+  useEffect(() => {
+    setVendors(initialVendors);
+  }, [initialVendors]);
+  useEffect(() => {
+    setCommonExpenses(initialCommonExpenses);
+  }, [initialCommonExpenses]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -158,6 +234,26 @@ export function ExpenseClient({
   const [dropNotes, setDropNotes] = useState('');
   const [dropSaving, setDropSaving] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
+
+  // Daily Opening Float, Float Top-Up & Blind Closeout State
+  const [isOpenDrawerModal, setIsOpenDrawerModal] = useState(false);
+  const [openFloatAmt, setOpenFloatAmt] = useState('5000');
+  const [openFloatSource, setOpenFloatSource] = useState<'CARRY_FORWARD' | 'OWNER_SAFE' | 'BANK_WITHDRAWAL'>('CARRY_FORWARD');
+  const [openFloatRef, setOpenFloatRef] = useState('');
+  const [openFloatNotes, setOpenFloatNotes] = useState('');
+
+  const [isTopUpModal, setIsTopUpModal] = useState(false);
+  const [topUpAmt, setTopUpAmt] = useState('');
+  const [topUpSource, setTopUpSource] = useState<'OWNER_SAFE' | 'BANK_WITHDRAWAL'>('OWNER_SAFE');
+  const [topUpRef, setTopUpRef] = useState('');
+  const [topUpNotes, setTopUpNotes] = useState('');
+
+  const [isCloseDrawerModal, setIsCloseDrawerModal] = useState(false);
+  const [countedClosingCash, setCountedClosingCash] = useState('');
+  const [closeNotes, setCloseNotes] = useState('');
+  const [drawerBusy, setDrawerBusy] = useState(false);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [drawerToast, setDrawerToast] = useState<string | null>(null);
 
   // Form State
   const [selectedCommonItemId, setSelectedCommonItemId] = useState('');
@@ -436,6 +532,98 @@ export function ExpenseClient({
     router.refresh();
   };
 
+  const handleOpenDrawer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(openFloatAmt);
+    if (!Number.isFinite(amt) || amt < 0) {
+      setDrawerError('Enter zero or a positive opening cash amount.');
+      return;
+    }
+    setDrawerBusy(true);
+    setDrawerError(null);
+    const res = await openCashDrawerAction({
+      openingFloat: amt,
+      source: openFloatSource,
+      reference: openFloatRef.trim() || undefined,
+      notes: openFloatNotes.trim() || undefined,
+    });
+    setDrawerBusy(false);
+    if (!res.ok) {
+      setDrawerError(res.error || 'Could not open cash drawer');
+      return;
+    }
+    setIsOpenDrawerModal(false);
+    setOpenFloatRef('');
+    setOpenFloatNotes('');
+    setDrawerToast(res.message || 'Cash drawer opened.');
+    router.refresh();
+  };
+
+  const handleAddFloatTopUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(topUpAmt);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setDrawerError('Enter a valid amount greater than zero.');
+      return;
+    }
+    setDrawerBusy(true);
+    setDrawerError(null);
+    const res = await addDrawerFloatAction({
+      amount: amt,
+      source: topUpSource,
+      reference: topUpRef.trim() || undefined,
+      notes: topUpNotes.trim() || undefined,
+    });
+    setDrawerBusy(false);
+    if (!res.ok) {
+      setDrawerError(res.error || 'Failed to add drawer float');
+      return;
+    }
+    setIsTopUpModal(false);
+    setTopUpAmt('');
+    setTopUpRef('');
+    setTopUpNotes('');
+    setDrawerToast(res.message || 'Float top-up submitted.');
+    router.refresh();
+  };
+
+  const handleVerifyMovement = async (id: string, action: 'approve' | 'reject') => {
+    setDrawerBusy(true);
+    const res = await verifyDrawerMovementAction(id, action);
+    setDrawerBusy(false);
+    if (!res.ok) {
+      alert(res.error || 'Could not verify float movement');
+      return;
+    }
+    setDrawerToast(res.message || 'Drawer movement updated.');
+    router.refresh();
+  };
+
+  const handleCloseDrawer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const counted = parseFloat(countedClosingCash);
+    if (!Number.isFinite(counted) || counted < 0) {
+      setDrawerError('Enter counted physical cash (zero or more).');
+      return;
+    }
+    setDrawerBusy(true);
+    setDrawerError(null);
+    const res = await closeCashDrawerAction({
+      countedCash: counted,
+      notes: closeNotes.trim() || undefined,
+    });
+    setDrawerBusy(false);
+    if (!res.ok) {
+      setDrawerError(res.error || 'Failed to close cash drawer');
+      return;
+    }
+    setIsCloseDrawerModal(false);
+    setCountedClosingCash('');
+    setCloseNotes('');
+    setDrawerToast(res.message || 'Cash drawer closed.');
+    router.refresh();
+  };
+
   const exportCSV = () => {
     const headers = ['Voucher Number', 'Date', 'Category', 'Amount (INR)', 'Payment Mode', 'Paid To', 'Invoice Ref', 'Logged By', 'Notes'];
     const rows = filteredExpenses.map((e) => [
@@ -529,58 +717,157 @@ export function ExpenseClient({
         </div>
       </div>
 
-      {/* Cash Drawer Summary Cards (Role-Aware: Receptionists never see property-wide Cash In or monthly spending) */}
+      {/* Shift Status & Daily Opening Float Banner (Option A Strict Blind Mode for Front Desk) */}
+      {drawerToast && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+          <span>✅ {drawerToast}</span>
+          <button type="button" onClick={() => setDrawerToast(null)} className="text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
+
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-foreground">
+              {summary.today.drawerStatus === 'OPEN'
+                ? '🟢 Cash Drawer Open Today'
+                : summary.today.drawerStatus === 'CLOSED'
+                ? '🔒 Cash Drawer Closed (Handover Submitted)'
+                : '🟡 Daily Cash Drawer Not Opened Yet'}
+            </span>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+              Opening Float: ₹{(summary.today.openingFloat ?? 0).toLocaleString('en-IN')}
+              {(summary.today.floatAddedToday ?? 0) > 0
+                ? ` + Added Float: ₹${(summary.today.floatAddedToday ?? 0).toLocaleString('en-IN')}`
+                : ''}
+            </span>
+            {(summary.today.guestCashRefundsToday ?? 0) > 0 && (
+              <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                Guest Refunds Paid Out: −₹{(summary.today.guestCashRefundsToday ?? 0).toLocaleString('en-IN')}
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {summary.today.drawerStatus === 'NOT_OPENED'
+              ? 'Count the opening cash float in the drawer and open today’s shift before collecting or disbursing cash.'
+              : summary.today.drawerStatus === 'CLOSED'
+              ? canApproveDrops && summary.today.drawer?.varianceAmount != null
+                ? `Counted ₹${(summary.today.drawer.closingCountedCash ?? 0).toLocaleString('en-IN')} vs Expected ₹${(summary.today.drawer.expectedClosingCash ?? 0).toLocaleString('en-IN')} · Variance: ${summary.today.drawer.varianceAmount >= 0 ? '+' : ''}₹${summary.today.drawer.varianceAmount.toLocaleString('en-IN')}`
+                : `Blind shift closeout submitted (Counted: ₹${(summary.today.drawer?.closingCountedCash ?? 0).toLocaleString('en-IN')}). Variance is audited by Manager / Accounts.`
+              : isFrontDesk
+              ? 'Blind Drawer Active: Cash in, float top-ups, guest refunds & payouts are audited at shift closeout without exposing room revenue.'
+              : `Opened by ${summary.today.drawer?.openedByName || 'Staff'} · Add change float anytime or close & verify count at day end.`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {summary.today.drawerStatus !== 'OPEN' && (
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerError(null);
+                setOpenFloatAmt(summary.today.openingFloat ? String(summary.today.openingFloat) : '5000');
+                setIsOpenDrawerModal(true);
+              }}
+              className="rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 cursor-pointer"
+            >
+              {summary.today.drawerStatus === 'CLOSED' ? '🔓 Re-Open Drawer' : '🔓 Open Cash Drawer'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerError(null);
+              setIsTopUpModal(true);
+            }}
+            className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs font-bold text-foreground hover:bg-muted cursor-pointer"
+          >
+            ➕ Add Cash / Float Top-Up
+          </button>
+          {summary.today.drawerStatus !== 'CLOSED' && (
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerError(null);
+                setIsCloseDrawerModal(true);
+              }}
+              className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+            >
+              🔒 {isFrontDesk ? 'Blind Close Shift' : 'Close & Audit Drawer'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Cash Drawer Summary Cards (Option A Strict Blind Mode for Receptionists) */}
       {isFrontDesk ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
-            <span className="text-xs font-semibold text-muted-foreground">Shift Payouts Logged Today</span>
-            <p className="mt-1.5 text-2xl font-black text-rose-600 dark:text-rose-400">
-              ₹{summary.today.totalCashOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            <span className="text-xs font-semibold text-muted-foreground">Opening + Approved Float Today</span>
+            <p className="mt-1.5 text-2xl font-black text-primary">
+              ₹{((summary.today.openingFloat ?? 0) + (summary.today.floatAddedToday ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">{summary.today.voucherCount} vouchers today</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Open: ₹{(summary.today.openingFloat ?? 0).toLocaleString('en-IN')} · Top-ups: ₹{(summary.today.floatAddedToday ?? 0).toLocaleString('en-IN')}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">Petty Cash &amp; Guest Refunds Out</span>
+            <p className="mt-1.5 text-2xl font-black text-rose-600 dark:text-rose-400">
+              ₹{(summary.today.totalCashOut + (summary.today.guestCashRefundsToday ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {summary.today.voucherCount} vouchers · Refunds: ₹{(summary.today.guestCashRefundsToday ?? 0).toLocaleString('en-IN')}
+            </p>
           </div>
           <div className="rounded-2xl border border-amber-300/60 dark:border-amber-800/50 bg-card p-4 shadow-xs text-card-foreground">
-            <span className="text-xs font-semibold text-muted-foreground">Pending Cash Drops (Awaiting Manager)</span>
+            <span className="text-xs font-semibold text-muted-foreground">Pending Verifications (Manager)</span>
             <p className="mt-1.5 text-2xl font-black text-amber-600 dark:text-amber-400">
-              ₹{(summary.today.pendingDropsAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              ₹{((summary.today.pendingDropsAmount ?? 0) + (summary.today.pendingFloatAmount ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">{summary.today.pendingDropsCount ?? 0} awaiting verification</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {summary.today.pendingDropsCount ?? 0} drops · {summary.today.pendingFloatCount ?? 0} float requests
+            </p>
           </div>
           <div className="rounded-2xl border border-emerald-300/60 dark:border-emerald-800/50 bg-card p-4 shadow-xs text-card-foreground">
             <span className="text-xs font-semibold text-muted-foreground">Verified Bank / Safe Drops Today</span>
             <p className="mt-1.5 text-2xl font-black text-emerald-600 dark:text-emerald-400">
               ₹{(summary.today.totalDepositedToday ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">Signed off by Manager / Accounts</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">Blind mode: total sales hidden</p>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Cash Collected Today</span>
+              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Opening + Float + Cash In</span>
               <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold">
                 📥
               </span>
             </div>
             <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
-              ₹{summary.today.totalCashIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              ₹{((summary.today.openingFloat ?? 0) + (summary.today.floatAddedToday ?? 0) + summary.today.totalCashIn).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </p>
-            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Folios, POS &amp; Banquet cash</p>
+            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
+              Open: ₹{(summary.today.openingFloat ?? 0).toLocaleString('en-IN')} · Sales: ₹{summary.today.totalCashIn.toLocaleString('en-IN')}
+            </p>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Payouts &amp; Bank Drops</span>
+              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground truncate">Refunds, Payouts &amp; Drops</span>
               <span className="grid h-6 w-6 sm:h-7 sm:w-7 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 font-bold">
                 📤
               </span>
             </div>
             <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 truncate">
-              ₹{(summary.today.totalCashOut + (summary.today.totalDepositedToday ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              ₹{(summary.today.totalCashOut + (summary.today.guestCashRefundsToday ?? 0) + (summary.today.totalDepositedToday ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </p>
             <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
-              {summary.today.voucherCount} vouchers · ₹{(summary.today.totalDepositedToday ?? 0).toLocaleString('en-IN')} banked
+              Vouchers: ₹{summary.today.totalCashOut.toLocaleString('en-IN')} · Refunds: ₹{(summary.today.guestCashRefundsToday ?? 0).toLocaleString('en-IN')}
             </p>
           </div>
 
@@ -594,18 +881,18 @@ export function ExpenseClient({
             <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black tracking-tight text-primary truncate">
               ₹{summary.today.netDrawerCash.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </p>
-            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Cash In − Payouts − Banked</p>
+            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">Open + Float + In − Refunds − Payouts − Banked</p>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-xs text-card-foreground min-w-0">
-            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Pending Drop Approvals</span>
+            <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground block truncate">Pending Verifications</span>
             <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center justify-between gap-1">
               <div className="min-w-0">
                 <p className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-400 truncate">
-                  ₹{(summary.today.pendingDropsAmount ?? 0).toLocaleString('en-IN')}
+                  ₹{((summary.today.pendingDropsAmount ?? 0) + (summary.today.pendingFloatAmount ?? 0)).toLocaleString('en-IN')}
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
-                  {summary.today.pendingDropsCount ?? 0} awaiting verification · {vendors.length} vendors
+                  {summary.today.pendingDropsCount ?? 0} drops · {summary.today.pendingFloatCount ?? 0} float · {vendors.length} vendors
                 </p>
               </div>
               <Link
@@ -615,6 +902,114 @@ export function ExpenseClient({
                 Configure ›
               </Link>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer Float Top-Ups & Opening Float Audit Queue */}
+      {drawerMovements.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <span>➕</span> Opening Float &amp; Mid-Day Change Additions
+              </h2>
+              <p className="text-[11px] text-muted-foreground">
+                Carry-forward counts open immediately; fresh Safe / Bank cash additions sync GL (1010 Cash Drawer) once verified.
+              </p>
+            </div>
+          </div>
+          <div className="divide-y divide-border text-xs">
+            {drawerMovements.slice(0, 8).map((m) => (
+              <div key={m.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold text-foreground">+₹{m.amount.toLocaleString('en-IN')}</span>
+                    <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground">
+                      {m.movementType === 'OPENING_FLOAT' ? 'Opening Float' : 'Float Top-Up'} · {m.source === 'CARRY_FORWARD' ? 'Carry-Forward' : m.source === 'BANK_WITHDRAWAL' ? 'Bank Withdrawal' : 'Owner Safe'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        m.status === 'APPROVED'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : m.status === 'REJECTED'
+                          ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}
+                    >
+                      {m.status === 'PENDING_APPROVAL' ? 'Pending Verification' : m.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {m.submittedByName} · {m.drawerDate}
+                    {m.reference ? ` · Ref: ${m.reference}` : ''}
+                    {m.approvedByName ? ` · Verified by ${m.approvedByName}` : ''}
+                  </p>
+                </div>
+                {m.status === 'PENDING_APPROVAL' && canApproveDrops && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={drawerBusy}
+                      onClick={() => handleVerifyMovement(m.id, 'approve')}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                    >
+                      ✓ Verify Float
+                    </button>
+                    <button
+                      type="button"
+                      disabled={drawerBusy}
+                      onClick={() => handleVerifyMovement(m.id, 'reject')}
+                      className="rounded-lg border border-rose-300 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Privileged-Only Blind Closeout Variance Audit */}
+      {canApproveDrops && drawerAudit.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs text-card-foreground space-y-2.5">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">🔍 Daily Blind Closeout Variance Audit (Manager / Accounts)</h2>
+            <p className="text-[11px] text-muted-foreground">
+              Compares Front Desk blind cash count against expected system drawer cash.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-2.5 py-2">Date</th>
+                  <th className="px-2.5 py-2">Opening Float</th>
+                  <th className="px-2.5 py-2">Expected Close</th>
+                  <th className="px-2.5 py-2">Blind Count</th>
+                  <th className="px-2.5 py-2">Variance</th>
+                  <th className="px-2.5 py-2">Closed By</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {drawerAudit.slice(0, 7).map((da) => (
+                  <tr key={da.id} className="hover:bg-muted/20">
+                    <td className="px-2.5 py-2 font-mono">{da.drawerDate}</td>
+                    <td className="px-2.5 py-2 font-mono">₹{da.openingFloat.toLocaleString('en-IN')}</td>
+                    <td className="px-2.5 py-2 font-mono">{da.expectedClosingCash != null ? `₹${da.expectedClosingCash.toLocaleString('en-IN')}` : '—'}</td>
+                    <td className="px-2.5 py-2 font-mono">{da.closingCountedCash != null ? `₹${da.closingCountedCash.toLocaleString('en-IN')}` : 'Open'}</td>
+                    <td className={`px-2.5 py-2 font-mono font-bold ${
+                      da.varianceAmount == null ? 'text-muted-foreground' : Math.abs(da.varianceAmount) < 1 ? 'text-emerald-600' : 'text-rose-600'
+                    }`}>
+                      {da.varianceAmount == null ? '—' : `${da.varianceAmount >= 0 ? '+' : ''}₹${da.varianceAmount.toLocaleString('en-IN')}`}
+                    </td>
+                    <td className="px-2.5 py-2 text-muted-foreground">{da.closedByName || da.openedByName}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -1103,8 +1498,16 @@ export function ExpenseClient({
               {!isFrontDesk && (
                 <div className="space-y-1.5">
                   <div className="flex justify-between font-semibold">
+                    <span>Opening Cash Float + Approved Top-Ups:</span>
+                    <span>+ ₹{((summary.today.openingFloat ?? 0) + (summary.today.floatAddedToday ?? 0)).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold">
                     <span>Total Cash Collected from Guests:</span>
                     <span>+ ₹{summary.today.totalCashIn.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-rose-600">
+                    <span>Less Guest Cash Refunds Returned Today:</span>
+                    <span>- ₹{(summary.today.guestCashRefundsToday ?? 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between font-semibold text-rose-600">
                     <span>Less Petty Cash Drawer Payouts Today:</span>
@@ -1122,6 +1525,14 @@ export function ExpenseClient({
               )}
               {isFrontDesk && (
                 <div className="space-y-1.5">
+                  <div className="flex justify-between font-semibold">
+                    <span>Declared Opening Cash Float + Top-Ups:</span>
+                    <span>₹{((summary.today.openingFloat ?? 0) + (summary.today.floatAddedToday ?? 0)).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-rose-600">
+                    <span>Guest Cash Refunds Returned Today:</span>
+                    <span>₹{(summary.today.guestCashRefundsToday ?? 0).toFixed(2)}</span>
+                  </div>
                   <div className="flex justify-between font-semibold text-rose-600">
                     <span>Shift Petty Cash Payouts Today:</span>
                     <span>₹{summary.today.totalCashOut.toFixed(2)}</span>
@@ -1252,6 +1663,197 @@ export function ExpenseClient({
                     : isFrontDesk
                     ? 'Submit Cash Drop'
                     : 'Verify & Deposit to Bank'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 1: Open Daily Cash Drawer / Set Opening Float */}
+      {isOpenDrawerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-base font-bold text-foreground">🔓 Open Today&apos;s Front Desk Cash Drawer</h2>
+              <button type="button" onClick={() => setIsOpenDrawerModal(false)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Count physical cash inside the reception drawer at shift start. Fresh Safe / Bank cash added by Front Desk is queued for Manager verification.
+            </p>
+            {drawerError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                ⚠️ {drawerError}
+              </div>
+            )}
+            <form onSubmit={handleOpenDrawer} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Opening Cash Count (₹ INR) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={openFloatAmt}
+                  onChange={(e) => setOpenFloatAmt(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono font-bold text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Source of Opening Cash</label>
+                <CustomDropdown
+                  value={openFloatSource}
+                  onChange={(v) => setOpenFloatSource(v as 'CARRY_FORWARD' | 'OWNER_SAFE' | 'BANK_WITHDRAWAL')}
+                  options={[
+                    { value: 'CARRY_FORWARD', label: 'Carry-Forward Cash Already in Drawer' },
+                    { value: 'OWNER_SAFE', label: 'Fresh Cash from Owner Safe (3010)' },
+                    { value: 'BANK_WITHDRAWAL', label: 'Fresh Bank Cash Withdrawal (1020)' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Reference / Notes</label>
+                <input
+                  type="text"
+                  value={openFloatRef}
+                  onChange={(e) => setOpenFloatRef(e.target.value)}
+                  placeholder="Optional morning shift note"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setIsOpenDrawerModal(false)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={drawerBusy} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                  {drawerBusy ? 'Opening…' : 'Open Drawer Shift'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Increase Cash in Drawer (Float Top-Up / Change Added) */}
+      {isTopUpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-base font-bold text-foreground">➕ Increase Cash in Drawer (Float Top-Up)</h2>
+              <button type="button" onClick={() => setIsTopUpModal(false)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Add change notes or petty cash top-up to the reception drawer without inflating Room Revenue.
+            </p>
+            {drawerError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                ⚠️ {drawerError}
+              </div>
+            )}
+            <form onSubmit={handleAddFloatTopUp} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Amount to Add (₹ INR) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  required
+                  placeholder="e.g. 3000"
+                  value={topUpAmt}
+                  onChange={(e) => setTopUpAmt(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono font-bold text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Cash Source</label>
+                <CustomDropdown
+                  value={topUpSource}
+                  onChange={(v) => setTopUpSource(v as 'OWNER_SAFE' | 'BANK_WITHDRAWAL')}
+                  options={[
+                    { value: 'OWNER_SAFE', label: 'Owner Safe / Cash Vault (3010)' },
+                    { value: 'BANK_WITHDRAWAL', label: 'Hotel Bank Account (1020)' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Slip / Reference</label>
+                <input
+                  type="text"
+                  value={topUpRef}
+                  onChange={(e) => setTopUpRef(e.target.value)}
+                  placeholder="Optional ATM / safe slip ref"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setIsTopUpModal(false)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={drawerBusy} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                  {drawerBusy ? 'Submitting…' : isFrontDesk ? 'Request Float Increase' : 'Add Float & Post GL'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 3: Strict Blind Shift Closeout */}
+      {isCloseDrawerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl border border-border text-card-foreground space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-base font-bold text-foreground">
+                🔒 {isFrontDesk ? 'Blind Shift Cash Closeout' : 'Close & Audit Cash Drawer'}
+              </h2>
+              <button type="button" onClick={() => setIsCloseDrawerModal(false)} className="text-muted-foreground hover:text-foreground font-bold cursor-pointer">
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isFrontDesk
+                ? 'Count all physical currency remaining in the drawer (after change given back, payouts, and drops). System compares your blind count with sales privately for Manager / Accounts.'
+                : `Expected system cash in drawer: ₹${summary.today.netDrawerCash.toLocaleString('en-IN')}. Enter physical cash counted to finalize audit variance.`}
+            </p>
+            {drawerError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                ⚠️ {drawerError}
+              </div>
+            )}
+            <form onSubmit={handleCloseDrawer} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Physical Cash Counted in Drawer (₹ INR) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  placeholder="e.g. 12450"
+                  value={countedClosingCash}
+                  onChange={(e) => setCountedClosingCash(e.target.value)}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 font-mono font-bold text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Handover / Closing Notes</label>
+                <input
+                  type="text"
+                  value={closeNotes}
+                  onChange={(e) => setCloseNotes(e.target.value)}
+                  placeholder="Optional denomination or handover notes"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setIsCloseDrawerModal(false)} className="rounded-xl px-4 py-2 font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={drawerBusy} className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                  {drawerBusy ? 'Submitting…' : isFrontDesk ? 'Submit Blind Count' : 'Finalize & Audit Closeout'}
                 </button>
               </div>
             </form>
