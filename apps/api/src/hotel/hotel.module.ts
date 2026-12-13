@@ -3,7 +3,7 @@ import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import { InvoiceSequenceService } from './invoice-sequence.service';
 import { BillingController } from './billing.controller';
-import { ChannelManagerController } from './channel-manager.controller';
+import { ChannelManagerController, PublicChannelWebhooksController } from './channel-manager.controller';
 import { ComplianceController } from './compliance.controller';
 import { DashboardController } from './dashboard.controller';
 import { GuestsController } from './guests.controller';
@@ -39,6 +39,7 @@ import { HotelConfigController } from './hotel-config.controller';
     ComplianceController,
     RoomCalendarController,
     ChannelManagerController,
+    PublicChannelWebhooksController,
     MarketingController,
     IncomeController,
     PublicBookingController,
