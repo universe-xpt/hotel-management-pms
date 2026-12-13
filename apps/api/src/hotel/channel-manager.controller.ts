@@ -651,15 +651,18 @@ export class PublicChannelWebhooksController {
     @Body() body: Record<string, any>,
   ) {
     const event = String(body?.event || 'unknown');
-    const payload = (body?.payload && typeof body.payload === 'object' ? body.payload : body) as Record<string, any>;
+    const rawPayload = body?.payload;
+    let payload = (
+      rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload) ? rawPayload : body
+    ) as Record<string, any>;
 
     return this.db.withTenant(tenantId, propertyId, async (c) => {
-      if (event === 'test' || (!payload?.arrival_date && !payload?.checkin_date)) {
+      if (event === 'test' || (!payload?.booking_id && !payload?.arrival_date && !payload?.checkin_date)) {
         await c.query(
           `INSERT INTO ota_sync_logs (
              tenant_id, property_id, channel_key, direction, event_type, status, summary, payload
            )
-           VALUES ($1, $2, 'makemytrip', 'inbound', 'webhook_test', 'success', $3, $4)`,
+           VALUES ($1, $2, 'makemytrip', 'inbound', 'test_connection', 'success', $3, $4)`,
           [
             tenantId,
             propertyId,
@@ -670,6 +673,52 @@ export class PublicChannelWebhooksController {
         return { ok: true, event, message: 'Channex webhook test received' };
       }
 
+      if (payload?.booking_id && !payload?.arrival_date && !payload?.checkin_date) {
+        const chRow = (
+          await c.query(
+            `SELECT api_key_encrypted AS "apiKeyEncrypted"
+             FROM ota_channels
+             WHERE tenant_id = $1 AND property_id = $2
+               AND (hotel_code = $3 OR channel_key = 'makemytrip')
+               AND api_key_encrypted IS NOT NULL
+             ORDER BY (CASE WHEN hotel_code = $3 THEN 0 ELSE 1 END)
+             LIMIT 1`,
+            [tenantId, propertyId, String(payload.property_id || '')],
+          )
+        ).rows[0];
+
+        const apiKey = decryptSecretFromTextColumn(chRow?.apiKeyEncrypted);
+        if (!apiKey) {
+          throw new BadRequestException('Channex API key not configured for this property.');
+        }
+
+        const resp = await fetch(`https://staging.channex.io/api/v1/bookings/${payload.booking_id}`, {
+          headers: { 'user-api-key': apiKey },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!resp.ok) {
+          throw new BadRequestException(`Failed to fetch Channex booking ${payload.booking_id}: HTTP ${resp.status}`);
+        }
+        const bookingJson = (await resp.json()) as { data?: { id?: string; attributes?: Record<string, any> } };
+        payload = (bookingJson.data?.attributes ?? bookingJson.data ?? payload) as Record<string, any>;
+      }
+
+      const externalBookingId =
+        String(payload.unique_id || payload.booking_id || payload.ota_reservation_code || '').trim() || undefined;
+
+      if (externalBookingId) {
+        const existing = (
+          await c.query(
+            `SELECT id FROM reservations
+             WHERE tenant_id = $1 AND property_id = $2 AND ota_booking_id = $3 LIMIT 1`,
+            [tenantId, propertyId, externalBookingId],
+          )
+        ).rows[0];
+        if (existing) {
+          return { ok: true, duplicate: true, otaBookingId: externalBookingId, reservationId: existing.id };
+        }
+      }
+
       const customer = (payload.customer && typeof payload.customer === 'object' ? payload.customer : {}) as Record<string, any>;
       const guestName =
         [customer.name, customer.surname].filter(Boolean).join(' ').trim() ||
@@ -678,7 +727,6 @@ export class PublicChannelWebhooksController {
       const checkOut = String(payload.departure_date || payload.checkout_date).slice(0, 10);
       const totalAmount = Number(payload.amount ?? payload.rooms?.[0]?.amount ?? 5000) || 5000;
       const channelKey = mapChannexOtaToChannelKey(payload.ota_name || body?.ota_name);
-      const externalBookingId = String(payload.unique_id || payload.booking_id || payload.ota_reservation_code || '').trim() || undefined;
 
       this.logger.log(`Ingesting Channex webhook booking (${event}) for ${guestName} [${channelKey}]`);
 
