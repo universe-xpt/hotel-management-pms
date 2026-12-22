@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { API_URL, TOKEN_COOKIE } from '@/lib/api';
+import { formatAuthUpstreamError } from '../_helpers';
 
 export async function POST(req: Request) {
   try {
@@ -38,7 +39,11 @@ export async function POST(req: Request) {
     const body = await res.json().catch(() => null);
 
     if (!res.ok || !body?.token) {
-      const errorMsg = body?.message || 'Invalid organization code, email, or password.';
+      const errorMsg = formatAuthUpstreamError(
+        res.status,
+        body,
+        'Invalid organization code, email, or password.',
+      );
       if (!contentType.includes('application/json')) {
         return NextResponse.redirect(
           new URL(`/login?error=${encodeURIComponent(errorMsg)}`, req.url),

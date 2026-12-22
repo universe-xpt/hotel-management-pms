@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { API_URL, TOKEN_COOKIE } from '@/lib/api';
+import { formatAuthUpstreamError } from '../../_helpers';
 
 export async function POST(req: Request) {
   try {
@@ -26,7 +27,10 @@ export async function POST(req: Request) {
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.token) {
       return NextResponse.json(
-        { ok: false, error: body?.message || 'Invalid or expired code.' },
+        {
+          ok: false,
+          error: formatAuthUpstreamError(res.status, body, 'Invalid or expired code.'),
+        },
         { status: res.status || 401 },
       );
     }

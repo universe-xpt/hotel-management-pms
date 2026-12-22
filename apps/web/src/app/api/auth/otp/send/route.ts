@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_URL } from '@/lib/api';
+import { formatAuthUpstreamError } from '../../_helpers';
 
 export async function POST(req: Request) {
   try {
@@ -24,7 +25,10 @@ export async function POST(req: Request) {
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       return NextResponse.json(
-        { ok: false, error: body?.message || 'Could not send verification code.' },
+        {
+          ok: false,
+          error: formatAuthUpstreamError(res.status, body, 'Could not send verification code.'),
+        },
         { status: res.status || 400 },
       );
     }

@@ -67,7 +67,12 @@ export function LoginForm() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
-          setOtpError(data.error || 'Failed to send verification code.');
+          setOtpError(
+            data.error ||
+              (res.status >= 500
+                ? 'Server or database connection error. Please check your internet/DNS and try again.'
+                : 'Failed to send verification code.'),
+          );
           return;
         }
         setOtpSuccess(data.message || 'Verification code sent to your email.');
@@ -101,7 +106,12 @@ export function LoginForm() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
-          setOtpError(data.error || 'Invalid or expired code.');
+          setOtpError(
+            data.error ||
+              (res.status >= 500
+                ? 'Server or database connection error. Please check your internet/DNS and try again.'
+                : 'Invalid or expired code.'),
+          );
           return;
         }
         if (data.redirectUrl) {
@@ -134,7 +144,12 @@ export function LoginForm() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.ok) {
-        setPasswordError(data.error || 'Invalid organization code, email, or password.');
+        setPasswordError(
+          data.error ||
+            (res.status >= 500
+              ? 'Server or database connection error. Please check your internet/DNS and try again.'
+              : 'Invalid organization code, email, or password.'),
+        );
         setIsSubmittingPassword(false);
         return;
       }
