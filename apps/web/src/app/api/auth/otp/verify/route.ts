@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { API_URL, TOKEN_COOKIE } from '@/lib/api';
-import { formatAuthUpstreamError } from '../../_helpers';
+import { API_URL } from '@/lib/api';
+import {
+  fetchAuthUpstream,
+  formatAuthUpstreamError,
+  resolvePostLoginRedirect,
+  storeAuthSessionCookie,
+} from '../../_helpers';
 
 export async function POST(req: Request) {
   try {
@@ -17,10 +21,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const res = await fetch(`${API_URL}/auth/email-otp/verify`, {
+    const res = await fetchAuthUpstream(`${API_URL}/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      cache: 'no-store',
       body: JSON.stringify({ tenant: cleanTenant, email: cleanEmail, otp: cleanOtp }),
     });
 
@@ -35,24 +38,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const cookieStore = await cookies();
-    cookieStore.delete('erp_role_preview');
-    cookieStore.set(TOKEN_COOKIE, body.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 8,
-    });
-
-    const tenantSlug = cleanTenant.toLowerCase();
-    const emailVal = cleanEmail.toLowerCase();
-    const redirectUrl =
-      tenantSlug === 'platform-hq' ||
-      emailVal === 'founder@antigravity-erp.com' ||
-      emailVal === 'ops@antigravity-erp.com'
-        ? '/platform-admin'
-        : '/dashboard';
+    await storeAuthSessionCookie(body.token);
+    const redirectUrl = resolvePostLoginRedirect(cleanTenant, cleanEmail);
 
     return NextResponse.json({ ok: true, redirectUrl });
   } catch (err) {

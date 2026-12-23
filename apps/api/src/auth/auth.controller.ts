@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   changePasswordSchema,
   loginSchema,
@@ -27,6 +27,13 @@ import { Public } from './public';
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
+
+  @Public()
+  @SkipThrottle()
+  @Get('health')
+  health() {
+    return { ok: true, status: 'up' };
+  }
 
   @Public()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })

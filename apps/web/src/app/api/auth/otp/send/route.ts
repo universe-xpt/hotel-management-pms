@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_URL } from '@/lib/api';
-import { formatAuthUpstreamError } from '../../_helpers';
+import { fetchAuthUpstream, formatAuthUpstreamError } from '../../_helpers';
 
 export async function POST(req: Request) {
   try {
@@ -15,10 +15,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const res = await fetch(`${API_URL}/auth/email-otp/send`, {
+    const res = await fetchAuthUpstream(`${API_URL}/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      cache: 'no-store',
       body: JSON.stringify({ tenant: cleanTenant, email: cleanEmail }),
     });
 

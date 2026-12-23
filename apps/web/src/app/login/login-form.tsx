@@ -26,6 +26,11 @@ export function LoginForm() {
 
   const otpInputRef = useRef<HTMLInputElement>(null);
 
+  // Pre-warm the backend API on mount so cold-starting instances wake up while the user types
+  useEffect(() => {
+    fetch('/api/auth/health', { cache: 'no-store' }).catch(() => {});
+  }, []);
+
   // Cooldown countdown
   useEffect(() => {
     if (cooldown <= 0) return;
