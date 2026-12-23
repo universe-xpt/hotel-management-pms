@@ -67,7 +67,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, redirectUrl });
   } catch (err: unknown) {
     console.error('[API Auth Login Error]:', err);
-    const errorMsg = 'API server (:4000) is unreachable. Check that API and database are running.';
+    const errorMsg =
+      'Sorry for the inconvenience — we are having trouble connecting right now. Please try again in a moment.';
     const contentType = req.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
       return NextResponse.redirect(

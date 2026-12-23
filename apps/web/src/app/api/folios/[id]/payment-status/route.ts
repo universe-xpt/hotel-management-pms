@@ -17,7 +17,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Status check failed' }, { status: 502 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — payment status is temporarily unavailable.' },
+      { status: 502 },
+    );
   }
 }

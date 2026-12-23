@@ -14,7 +14,7 @@ export async function GET() {
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data || { properties: [] }, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ properties: [], error: err?.message }, { status: 200 });
+  } catch {
+    return NextResponse.json({ properties: [] }, { status: 200 });
   }
 }

@@ -62,7 +62,7 @@ export async function selfOnboardAction(fd: FormData) {
     }
   } catch (err: any) {
     console.error('Registration failed:', err);
-    error = 'API server is currently unreachable. Please try again in a moment.';
+    error = 'Sorry for the inconvenience — our registration service is temporarily unavailable. Please try again in a moment.';
   }
 
   if (token) {

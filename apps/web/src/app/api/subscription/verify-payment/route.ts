@@ -19,7 +19,10 @@ export async function POST(request: Request) {
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Payment verification failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — payment verification could not be completed right now.' },
+      { status: 500 },
+    );
   }
 }

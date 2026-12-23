@@ -33,7 +33,10 @@ export async function GET(request: Request) {
         'Content-Disposition': `attachment; filename="tally_sales_vouchers.xml"`,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Tally XML export failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — Tally XML export could not be completed right now.' },
+      { status: 500 },
+    );
   }
 }

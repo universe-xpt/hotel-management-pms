@@ -21,7 +21,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Simulation failed' }, { status: 502 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — payment simulation is temporarily unavailable.' },
+      { status: 502 },
+    );
   }
 }

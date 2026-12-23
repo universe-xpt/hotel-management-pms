@@ -19,7 +19,10 @@ export async function POST(request: Request) {
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Simulation failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — subscription simulation is temporarily unavailable.' },
+      { status: 500 },
+    );
   }
 }

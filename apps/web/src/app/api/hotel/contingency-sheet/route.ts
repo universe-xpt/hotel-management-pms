@@ -14,7 +14,10 @@ export async function GET() {
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Failed to fetch contingency register' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — the contingency register is temporarily unavailable.' },
+      { status: 500 },
+    );
   }
 }

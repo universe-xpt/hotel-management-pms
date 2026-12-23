@@ -39,17 +39,15 @@ export function formatAuthUpstreamError(
 ): string {
   const rawMessage = typeof body?.message === 'string' ? body.message.trim() : '';
 
-  if (TRANSIENT_UPSTREAM_STATUSES.has(status) || (status >= 500 && !rawMessage)) {
-    return 'Authentication service is waking up or temporarily unavailable. Please try again in a few seconds.';
-  }
-
   if (status >= 500) {
     if (
-      /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket|database|neon/i.test(rawMessage) ||
-      rawMessage === 'Something went wrong on our side' ||
-      rawMessage === 'Internal server error'
+      TRANSIENT_UPSTREAM_STATUSES.has(status) ||
+      !rawMessage ||
+      /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket|database|neon|postgres|sql|internal server error|something went wrong/i.test(
+        rawMessage,
+      )
     ) {
-      return 'Unable to reach the hotel database right now. Please try again in a few seconds.';
+      return 'Sorry for the inconvenience — our sign-in service is temporarily unavailable. Please try again in a few seconds.';
     }
     return rawMessage;
   }

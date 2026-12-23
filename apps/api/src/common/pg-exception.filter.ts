@@ -30,6 +30,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     this.log.error(err?.stack ?? String(err));
-    return res.status(500).json({ statusCode: 500, code: 'INTERNAL', message: 'Something went wrong on our side' });
+    return res.status(500).json({
+      statusCode: 500,
+      code: 'INTERNAL',
+      message: 'Sorry for the inconvenience — something went wrong on our side. Please try again in a moment.',
+    });
   }
 }

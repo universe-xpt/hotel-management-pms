@@ -19,7 +19,10 @@ export async function POST(request: Request) {
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Bulk import failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — room bulk import could not be completed right now.' },
+      { status: 500 },
+    );
   }
 }

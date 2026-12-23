@@ -45,7 +45,11 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error('[/api/auth/otp/verify] Error:', err);
     return NextResponse.json(
-      { ok: false, error: 'API server (:4000) is unreachable. Check that API is running.' },
+      {
+        ok: false,
+        error:
+          'Sorry for the inconvenience — we are having trouble connecting right now. Please try again in a moment.',
+      },
       { status: 502 },
     );
   }

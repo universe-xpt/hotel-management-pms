@@ -140,13 +140,12 @@ export class SentryExceptionFilter implements ExceptionFilter {
     }
 
     if (!response.headersSent) {
-      if (status >= 500 && env.isProd) {
+      if (status >= 500) {
         return response.status(status).json({
           statusCode: status,
           code: 'INTERNAL',
-          message: 'Something went wrong on our side',
+          message: 'Sorry for the inconvenience — something went wrong on our side. Please try again in a moment.',
           timestamp: errorContext.timestamp,
-          path: request.url,
         });
       }
       if (typeof message === 'object' && message !== null) {

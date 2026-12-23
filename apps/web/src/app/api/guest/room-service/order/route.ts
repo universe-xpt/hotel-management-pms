@@ -14,7 +14,10 @@ export async function POST(request: Request) {
 
     const data = await upstream.json().catch(() => null);
     return NextResponse.json(data, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'Room order failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — your order could not be placed right now. Please try again.' },
+      { status: 500 },
+    );
   }
 }

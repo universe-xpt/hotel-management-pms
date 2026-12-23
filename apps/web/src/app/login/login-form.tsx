@@ -75,7 +75,7 @@ export function LoginForm() {
           setOtpError(
             data.error ||
               (res.status >= 500
-                ? 'Server or database connection error. Please check your internet/DNS and try again.'
+                ? 'Sorry for the inconvenience — our service is temporarily unavailable. Please try again in a moment.'
                 : 'Failed to send verification code.'),
           );
           return;
@@ -87,7 +87,7 @@ export function LoginForm() {
         setOtpStep('verify');
         setCooldown(60);
       } catch {
-        setOtpError('API server is unreachable. Check your connection.');
+        setOtpError('Sorry for the inconvenience — we could not reach the sign-in service. Please try again.');
       }
     });
   };
@@ -114,7 +114,7 @@ export function LoginForm() {
           setOtpError(
             data.error ||
               (res.status >= 500
-                ? 'Server or database connection error. Please check your internet/DNS and try again.'
+                ? 'Sorry for the inconvenience — our service is temporarily unavailable. Please try again in a moment.'
                 : 'Invalid or expired code.'),
           );
           return;
@@ -125,7 +125,7 @@ export function LoginForm() {
           router.push('/dashboard');
         }
       } catch {
-        setOtpError('Unable to connect to authentication service. Please check your connection.');
+        setOtpError('Sorry for the inconvenience — we could not reach the sign-in service. Please try again.');
       }
     });
   };
@@ -152,7 +152,7 @@ export function LoginForm() {
         setPasswordError(
           data.error ||
             (res.status >= 500
-              ? 'Server or database connection error. Please check your internet/DNS and try again.'
+              ? 'Sorry for the inconvenience — our service is temporarily unavailable. Please try again in a moment.'
               : 'Invalid organization code, email, or password.'),
         );
         setIsSubmittingPassword(false);
@@ -161,7 +161,7 @@ export function LoginForm() {
 
       window.location.href = data.redirectUrl || '/dashboard';
     } catch {
-      setPasswordError('Unable to connect to authentication service. Please check your connection.');
+      setPasswordError('Sorry for the inconvenience — we could not reach the sign-in service. Please try again.');
       setIsSubmittingPassword(false);
     }
   };

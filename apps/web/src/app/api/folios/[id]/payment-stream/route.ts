@@ -27,7 +27,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         Connection: 'keep-alive',
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'SSE connection failed' }, { status: 502 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — live payment updates are temporarily unavailable.' },
+      { status: 502 },
+    );
   }
 }

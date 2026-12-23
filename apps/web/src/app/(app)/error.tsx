@@ -11,6 +11,7 @@ export default function AppError({
 }) {
   const isNetwork =
     error.message?.includes('unreachable') ||
+    error.message?.includes('temporarily unavailable') ||
     error.message?.includes('ECONNREFUSED') ||
     error.message?.includes('fetch failed');
 
@@ -28,7 +29,7 @@ export default function AppError({
         <div className="flex items-center gap-2">
           <span className={`flex h-2.5 w-2.5 rounded-full ${isStaleAction ? 'bg-amber-500' : 'bg-rose-500'} animate-pulse`} />
           <p className={`text-[11px] font-bold uppercase tracking-wider ${isStaleAction ? 'text-amber-600' : 'text-rose-600'}`}>
-            {isStaleAction ? 'Workspace Sync Required' : isNetwork ? 'Connection Alert' : 'System Exception'}
+            {isStaleAction ? 'Workspace Sync Required' : isNetwork ? 'Service Unavailable' : 'Something Went Wrong'}
           </p>
         </div>
 
@@ -36,21 +37,19 @@ export default function AppError({
           {isStaleAction
             ? 'Application Updated — Refresh Required'
             : isNetwork
-            ? 'API Service Temporarily Unreachable'
-            : 'We Couldn’t Load This Workspace Page'}
+            ? 'Temporarily Unable to Connect'
+            : 'We Couldn’t Load This Page'}
         </h1>
 
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           {isStaleAction
-            ? 'The application server recently updated while this browser tab was open. Refreshing the page will immediately sync your workspace with the latest actions.'
-            : isNetwork
-            ? 'The web application could not establish an active connection to the ERP API server on port 4000. Your operational database remains safe.'
-            : error.message || 'An unexpected operational error occurred while rendering this interface. Your data was not modified.'}
+            ? 'The application recently updated while this browser tab was open. Refreshing the page will sync your workspace.'
+            : 'Sorry for the inconvenience — we are having trouble loading this page right now. Your data is safe; please try again in a moment.'}
         </p>
 
         {error.digest && !isStaleAction && (
           <p className="mt-3 rounded-lg bg-slate-50 p-2 font-mono text-[11px] text-slate-500">
-            Reference digest: {error.digest}
+            Reference ID: {error.digest}
           </p>
         )}
 

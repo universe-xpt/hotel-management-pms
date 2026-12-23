@@ -1,6 +1,6 @@
 'use server';
 
-import { API_URL } from '@/lib/api';
+import { API_URL, sanitizeUserFacingError } from '@/lib/api';
 
 export async function createDirectBookingAction(payload: {
   tenantSlug: string;
@@ -23,10 +23,10 @@ export async function createDirectBookingAction(payload: {
 
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      return { ok: false, error: body?.message ?? 'Failed to complete direct booking' };
+      return { ok: false, error: sanitizeUserFacingError(body?.message, 'Failed to complete direct booking') };
     }
     return { ok: true, data: body };
-  } catch (err: any) {
-    return { ok: false, error: err?.message ?? 'Booking service unreachable' };
+  } catch {
+    return { ok: false, error: 'Sorry for the inconvenience — booking is temporarily unavailable. Please try again in a moment.' };
   }
 }

@@ -34,7 +34,10 @@ export async function GET(request: Request) {
         'Content-Disposition': `attachment; filename="GSTR1_${data.gstin || 'GST'}_${data.fp || 'MTH'}.json"`,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'GSTR-1 export failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { message: 'Sorry for the inconvenience — GSTR-1 export could not be completed right now.' },
+      { status: 500 },
+    );
   }
 }

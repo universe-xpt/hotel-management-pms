@@ -15,7 +15,7 @@ export async function GET() {
     const data = await upstream.json().catch(() => null);
     const list = data?.items || data?.announcements || [];
     return NextResponse.json({ items: list, announcements: list }, { status: upstream.status });
-  } catch (err: any) {
-    return NextResponse.json({ announcements: [], error: err?.message }, { status: 200 });
+  } catch {
+    return NextResponse.json({ announcements: [] }, { status: 200 });
   }
 }

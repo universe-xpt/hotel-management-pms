@@ -10,16 +10,40 @@ const rawApiUrl = process.env.API_URL ?? 'http://127.0.0.1:4000';
 export const API_URL = rawApiUrl.replace('://localhost:', '://127.0.0.1:');
 export const TOKEN_COOKIE = 'erp_token';
 
+const INTERNAL_ERROR_RE =
+  /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ECONNRESET|fetch failed|socket|database|postgres|neon|prisma|sql|port\s*4000|:4000|stack|exception/i;
+
+export const FRIENDLY_SERVICE_ERROR =
+  'Sorry for the inconvenience — our service is temporarily unavailable. Please try again in a moment.';
+
+export const FRIENDLY_GENERIC_ERROR =
+  'Sorry for the inconvenience — something went wrong on our side. Please try again in a moment.';
+
+export function sanitizeUserFacingError(raw: unknown, fallback = FRIENDLY_GENERIC_ERROR): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed || INTERNAL_ERROR_RE.test(trimmed)) return fallback;
+  return trimmed;
+}
+
 function extractApiErrorMessage(body: any): string {
-  if (!body) return 'Request failed';
-  if (typeof body.message === 'string' && body.message.trim()) return body.message;
-  if (Array.isArray(body.message) && typeof body.message[0] === 'string') return body.message[0];
-  if (typeof body.error === 'string' && body.error.trim()) return body.error;
-  if (body.error && typeof body.error.message === 'string' && body.error.message.trim()) return body.error.message;
-  if (body.error && Array.isArray(body.error.message) && typeof body.error.message[0] === 'string') {
-    return body.error.message[0];
+  if (!body) return FRIENDLY_GENERIC_ERROR;
+  if (typeof body.message === 'string' && body.message.trim()) {
+    return sanitizeUserFacingError(body.message);
   }
-  return 'Request failed';
+  if (Array.isArray(body.message) && typeof body.message[0] === 'string') {
+    return sanitizeUserFacingError(body.message[0]);
+  }
+  if (typeof body.error === 'string' && body.error.trim()) {
+    return sanitizeUserFacingError(body.error);
+  }
+  if (body.error && typeof body.error.message === 'string' && body.error.message.trim()) {
+    return sanitizeUserFacingError(body.error.message);
+  }
+  if (body.error && Array.isArray(body.error.message) && typeof body.error.message[0] === 'string') {
+    return sanitizeUserFacingError(body.error.message[0]);
+  }
+  return FRIENDLY_GENERIC_ERROR;
 }
 
 export class ApiError extends Error {
@@ -61,8 +85,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       redirect('/login?error=' + encodeURIComponent('Your session has ended. Please sign in again.'));
     }
     throw new ApiError(503, {
-      message: 'API backend (:4000) is unreachable. Check that the backend service and database are running.',
-      details: err?.message,
+      message: FRIENDLY_SERVICE_ERROR,
     });
   }
 
