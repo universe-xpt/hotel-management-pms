@@ -190,13 +190,7 @@ export function PhoneCountryInput({
             setTouched(true);
             setPhoneError(validatePhone(localNumber.trim(), required, selectedCountry.code));
           }}
-          placeholder={
-            selectedCountry.code === 'IN'
-              ? '98765 43210'
-              : selectedCountry.code === 'US' || selectedCountry.code === 'CA'
-                ? '(555) 012-3456'
-                : placeholder
-          }
+          placeholder={selectedCountry.phoneExample || placeholder}
           maxLength={18}
           className="w-full min-w-0 bg-transparent px-3 py-2 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
         />

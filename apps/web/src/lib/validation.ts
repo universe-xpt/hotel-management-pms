@@ -1,5 +1,7 @@
 'use client';
 
+import { COUNTRIES, findCountry, type CountryInfo } from './countries';
+
 /**
  * Production-ready field validation helpers for all PMS forms and interactive inputs.
  * Aligned with @erp/shared Zod schemas (Indian GST/PAN/FSSAI/Sec 269ST + global KYC).
@@ -21,25 +23,21 @@ export const AADHAAR_LAST4_REGEX = /^\d{4}$/;
 export const SAC_CODE_REGEX = /^\d{4,6}$/;
 export const CODE_REGEX = /^[A-Za-z0-9._-]{2,32}$/;
 
-const DIAL_TO_COUNTRY_PREFIX: Array<{ dial: string; code: string }> = [
-  { dial: '+971', code: 'AE' },
-  { dial: '+966', code: 'SA' },
-  { dial: '+968', code: 'OM' },
-  { dial: '+974', code: 'QA' },
-  { dial: '+965', code: 'KW' },
-  { dial: '+973', code: 'BH' },
-  { dial: '+977', code: 'NP' },
-  { dial: '+880', code: 'BD' },
-  { dial: '+94', code: 'LK' },
-  { dial: '+91', code: 'IN' },
-  { dial: '+65', code: 'SG' },
-  { dial: '+61', code: 'AU' },
-  { dial: '+44', code: 'GB' },
-  { dial: '+49', code: 'DE' },
-  { dial: '+33', code: 'FR' },
-  { dial: '+81', code: 'JP' },
-  { dial: '+1', code: 'US' },
-];
+const COUNTRIES_BY_DIAL_DESC: CountryInfo[] = [...COUNTRIES].sort(
+  (a, b) => b.dialCode.length - a.dialCode.length,
+);
+
+function formatCountryPhoneError(country: CountryInfo): string {
+  const lenText =
+    country.phoneMin === country.phoneMax
+      ? `${country.phoneMin} digits`
+      : `${country.phoneMin}–${country.phoneMax} digits`;
+  const exampleText = country.phoneExample ? ` (e.g. ${country.phoneExample})` : '';
+  if (country.code === 'IN') {
+    return `India (+91) mobile number must be 10 digits starting with 6–9${exampleText}.`;
+  }
+  return `${country.name} (${country.dialCode}) phone number must be ${lenText}${exampleText}.`;
+}
 
 export function validateEmail(value: string, required = false): string | null {
   const v = value.trim();
@@ -60,55 +58,49 @@ export function validatePhone(
     return 'Phone number may only contain digits, spaces, +, -, and parentheses.';
   }
 
-  let resolvedCountry = countryCode?.toUpperCase();
+  let matchedCountry: CountryInfo | undefined = countryCode
+    ? COUNTRIES.find((item) => item.code.toUpperCase() === countryCode.toUpperCase())
+    : undefined;
   let localDigits = v.replace(/\D/g, '');
 
-  if (resolvedCountry) {
-    // Strip matching dial prefix if present in the input value
-    const matchedDial = DIAL_TO_COUNTRY_PREFIX.find((d) => d.code === resolvedCountry)?.dial.slice(1);
-    if (v.startsWith('+') && matchedDial && localDigits.startsWith(matchedDial)) {
-      localDigits = localDigits.slice(matchedDial.length);
+  if (matchedCountry) {
+    const dialDigits = matchedCountry.dialCode.replace(/\D/g, '');
+    if (v.startsWith('+') && dialDigits && localDigits.startsWith(dialDigits)) {
+      localDigits = localDigits.slice(dialDigits.length);
     }
   } else if (v.startsWith('+')) {
-    const matched = DIAL_TO_COUNTRY_PREFIX.find((d) => v.startsWith(d.dial));
-    if (matched) {
-      resolvedCountry = matched.code;
-      localDigits = localDigits.slice(matched.dial.length - 1);
+    matchedCountry = COUNTRIES_BY_DIAL_DESC.find((item) => v.startsWith(item.dialCode));
+    if (matchedCountry) {
+      const dialDigits = matchedCountry.dialCode.replace(/\D/g, '');
+      localDigits = localDigits.slice(dialDigits.length);
     }
   }
 
   const totalDigits = v.replace(/\D/g, '');
 
-  if (resolvedCountry === 'IN') {
-    if (!/^[6-9]\d{9}$/.test(localDigits)) {
-      return 'Enter a valid 10-digit Indian mobile number starting with 6–9 (e.g. 98765 43210).';
+  if (matchedCountry) {
+    if (
+      localDigits.length < matchedCountry.phoneMin ||
+      localDigits.length > matchedCountry.phoneMax ||
+      totalDigits.length > 15
+    ) {
+      return formatCountryPhoneError(matchedCountry);
     }
-    if (/^(\d)\1{9}$/.test(localDigits)) {
-      return 'Enter a real mobile number (cannot be all identical digits).';
+    if (/^0+$/.test(localDigits) || /^0{3,}/.test(localDigits) || /^(\d)\1{4,}$/.test(localDigits)) {
+      return formatCountryPhoneError(matchedCountry);
     }
-    return null;
-  }
-
-  if (resolvedCountry === 'US' || resolvedCountry === 'CA') {
-    if (!/^[2-9]\d{2}[2-9]\d{6}$/.test(localDigits)) {
-      return 'Enter a valid 10-digit US/Canada phone number (e.g. 555 234 5678).';
-    }
-    return null;
-  }
-
-  if (resolvedCountry) {
-    if (localDigits.length < 6 || localDigits.length > 13 || totalDigits.length > 15) {
-      return 'Enter a valid phone number (6–13 local digits for the selected country).';
-    }
-    if (/^0+$/.test(localDigits) || /^0{3,}/.test(localDigits) || /^(\d)\1{5,}$/.test(localDigits)) {
-      return 'Enter a valid phone number (invalid leading zeroes or repeated digits).';
+    if (matchedCountry.phonePattern) {
+      const re = new RegExp(matchedCountry.phonePattern);
+      if (!re.test(localDigits)) {
+        return formatCountryPhoneError(matchedCountry);
+      }
     }
     return null;
   }
 
   // Standalone phone field without explicit country code
   if (totalDigits.length < 7 || totalDigits.length > 15) {
-    return 'Phone number must contain 7 to 15 digits (or 10 digits with 6–9 for India).';
+    return 'Phone number must be 7 to 15 digits (10 digits starting with 6–9 for India).';
   }
   if (/^0+$/.test(totalDigits) || /^0{3,}/.test(totalDigits) || /^(\d)\1{6,}$/.test(totalDigits)) {
     return 'Enter a valid phone number (cannot start with 000 or repeat one digit).';
@@ -126,25 +118,35 @@ export function validatePersonName(
   if (v.length < 2) return `${label} must be at least 2 characters.`;
   if (v.length > 120) return `${label} cannot exceed 120 characters.`;
   if (/\d/.test(v)) {
-    return `${label} cannot contain numbers (e.g. Aarav Mehta).`;
+    return `${label} cannot contain numbers (use letters and spaces only).`;
+  }
+  if (/[^\p{L}\s]/u.test(v)) {
+    return `${label} cannot contain special characters (use letters and spaces only).`;
   }
   if (!/\p{L}/u.test(v)) {
-    return `Enter a valid ${label.toLowerCase()} with letters.`;
-  }
-  if (!/^[\p{L}\s.'’-]+$/u.test(v)) {
-    return `${label} may only contain letters, spaces, dots, hyphens, and apostrophes.`;
+    return `Enter a valid ${label.toLowerCase()} using letters only.`;
   }
   return null;
 }
 
-export function validateNationality(value: string, required = false): string | null {
+export function validateNationality(
+  value: string,
+  required = false,
+  requireListed = true,
+): string | null {
   const v = value.trim();
   if (!v) return required ? 'Nationality is required.' : null;
   if (/\d/.test(v) || v.startsWith('+')) {
-    return 'Select a valid country or nationality from the list (no digits or dial codes).';
+    return 'Nationality cannot contain numbers or dial codes. Select a country from the list.';
   }
-  if (v.length < 2 || !/\p{L}/u.test(v) || !/^[\p{L}\s.'()-]{2,80}$/u.test(v)) {
-    return 'Enter a valid country or nationality name (letters only).';
+  if (/[^\p{L}\s.'()-]/u.test(v)) {
+    return 'Nationality cannot contain special characters. Select a country from the list.';
+  }
+  if (requireListed && !findCountry(v)) {
+    return 'Select a valid country or nationality from the list (e.g. India, United States, United Kingdom).';
+  }
+  if (v.length < 2 || !/\p{L}/u.test(v)) {
+    return 'Enter a valid country or nationality name.';
   }
   return null;
 }

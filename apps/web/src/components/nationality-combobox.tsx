@@ -48,13 +48,25 @@ export function NationalityCombobox({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const latestValRef = useRef<string>(selectedNationality);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    latestValRef.current = selectedNationality;
+  }, [selectedNationality]);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, []);
 
   // Sync controlled value if changed
   useEffect(() => {
     if (controlledValue !== undefined && controlledValue !== selectedNationality) {
       setSelectedNationality(controlledValue);
       if (touched || controlledValue.trim() !== '') {
-        setNatError(validateNationality(controlledValue, required));
+        setNatError(validateNationality(controlledValue, required, touched));
       } else {
         setNatError(null);
       }
@@ -96,6 +108,11 @@ export function NationalityCombobox({
   const filteredCountries = searchCountries(searchQuery);
 
   const handleSelectCountry = (country: CountryInfo) => {
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+    latestValRef.current = country.name;
     setSelectedNationality(country.name);
     setSearchQuery('');
     setIsOpen(false);
@@ -106,13 +123,14 @@ export function NationalityCombobox({
   };
 
   const handleCustomInputChange = (text: string) => {
+    latestValRef.current = text;
     setSearchQuery(text);
     setSelectedNationality(text);
     onChange?.(text);
-    // Do not yell while actively typing a dial code search (e.g. "+91"), validate non-search values or once touched
+    // Validate characters live while allowing incremental typing before exact country match on blur/submit
     if (touched || (text.trim() !== '' && !text.trim().startsWith('+'))) {
       setNatError(
-        text.trim().startsWith('+') ? null : validateNationality(text, required),
+        text.trim().startsWith('+') ? null : validateNationality(text, required, false),
       );
     }
     if (!isOpen) setIsOpen(true);
@@ -148,9 +166,11 @@ export function NationalityCombobox({
             setSearchQuery(selectedNationality);
           }}
           onBlur={() => {
-            setTimeout(() => {
+            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = setTimeout(() => {
+              blurTimerRef.current = null;
               setTouched(true);
-              setNatError(validateNationality(selectedNationality, required));
+              setNatError(validateNationality(latestValRef.current, required, true));
             }, 120);
           }}
           onChange={(e) => handleCustomInputChange(e.target.value)}
@@ -209,6 +229,7 @@ export function NationalityCombobox({
                   <li key={c.code}>
                     <button
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleSelectCountry(c)}
                       className={`w-full flex items-center justify-between px-3 py-2 text-left rounded-lg transition cursor-pointer ${
                         isSelected
