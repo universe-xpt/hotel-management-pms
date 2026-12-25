@@ -4,12 +4,12 @@ import { TOKEN_COOKIE } from '@/lib/api';
 const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504]);
 
 export async function fetchAuthUpstream(url: string, init: RequestInit): Promise<Response> {
-  const maxAttempts = 3;
+  const maxAttempts = 2;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25_000);
+    const timeout = setTimeout(() => controller.abort(), 35_000);
     try {
       const res = await fetch(url, {
         ...init,
@@ -17,6 +17,7 @@ export async function fetchAuthUpstream(url: string, init: RequestInit): Promise
         signal: controller.signal,
       });
       clearTimeout(timeout);
+      // Do not retry 429 (e.g. Render hibernate-rate-limited) immediately, as extra requests extend the limit.
       if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || attempt === maxAttempts) {
         return res;
       }
@@ -26,7 +27,7 @@ export async function fetchAuthUpstream(url: string, init: RequestInit): Promise
       if (attempt === maxAttempts) throw err;
     }
 
-    await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    await new Promise((resolve) => setTimeout(resolve, 4000));
   }
 
   throw lastError ?? new Error('Authentication service unreachable');
@@ -38,6 +39,10 @@ export function formatAuthUpstreamError(
   fallbackAuthMessage: string,
 ): string {
   const rawMessage = typeof body?.message === 'string' ? body.message.trim() : '';
+
+  if (status === 429) {
+    return 'Sorry for the inconvenience — our sign-in service is busy waking up right now. Please wait 15–30 seconds and try again.';
+  }
 
   if (status >= 500) {
     if (
