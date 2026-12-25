@@ -132,14 +132,18 @@ export function CustomTimePicker({
     }
   }, [isOpen, direction, align]);
 
-  // Scroll selected hour and minute into center when opened
+  // Scroll selected hour and minute into center and focus active Hour when opened
   useEffect(() => {
     if (!isOpen) return;
     const raf = requestAnimationFrame(() => {
-      const activeHourEl = hourListRef.current?.querySelector<HTMLElement>('[data-active="true"]');
-      const activeMinEl = minuteListRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+      const activeHourEl =
+        hourListRef.current?.querySelector<HTMLButtonElement>('[data-active="true"]') ??
+        hourListRef.current?.querySelector<HTMLButtonElement>('button');
+      const activeMinEl =
+        minuteListRef.current?.querySelector<HTMLButtonElement>('[data-active="true"]');
       activeHourEl?.scrollIntoView({ block: 'center' });
       activeMinEl?.scrollIntoView({ block: 'center' });
+      activeHourEl?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);
   }, [isOpen]);
@@ -191,12 +195,26 @@ export function CustomTimePicker({
     triggerRef.current?.focus();
   }
 
+  function focusColumnOption(listEl: HTMLDivElement | null, targetVal?: string) {
+    const btn =
+      (targetVal
+        ? listEl?.querySelector<HTMLButtonElement>(`button[data-val="${targetVal}"]`)
+        : null) ??
+      listEl?.querySelector<HTMLButtonElement>('[data-active="true"]') ??
+      listEl?.querySelector<HTMLButtonElement>('button');
+    if (btn) {
+      btn.scrollIntoView({ block: 'nearest' });
+      btn.focus({ preventScroll: true });
+    }
+  }
+
   function handleColumnKeyDown(
     e: ReactKeyboardEvent<HTMLButtonElement>,
     items: string[],
     currentVal: string,
     listEl: HTMLDivElement | null,
     onStep: (nextVal: string) => void,
+    cross?: { onLeft?: () => void; onRight?: () => void },
   ) {
     const idx = Math.max(0, items.indexOf(currentVal));
     let nextIdx = -1;
@@ -207,6 +225,18 @@ export function CustomTimePicker({
       case 'ArrowUp':
         nextIdx = (idx - 1 + items.length) % items.length;
         break;
+      case 'ArrowRight':
+        if (cross?.onRight) {
+          e.preventDefault();
+          cross.onRight();
+        }
+        return;
+      case 'ArrowLeft':
+        if (cross?.onLeft) {
+          e.preventDefault();
+          cross.onLeft();
+        }
+        return;
       case 'PageDown':
         nextIdx = Math.min(items.length - 1, idx + 4);
         break;
@@ -362,13 +392,26 @@ export function CustomTimePicker({
 
           {/* Quick Minute Pills */}
           <div className="grid grid-cols-4 gap-1 mb-2.5">
-            {QUICK_MINUTES.map((qm) => {
+            {QUICK_MINUTES.map((qm, qIdx) => {
               const isActiveQuick = parsed?.minute === qm;
               return (
                 <button
                   key={qm}
                   type="button"
                   onClick={() => commitTime(selectedHour, qm, false)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      focusColumnOption(hourListRef.current, selectedHour);
+                    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      const pills = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button');
+                      if (!pills || pills.length === 0) return;
+                      const delta = e.key === 'ArrowRight' ? 1 : -1;
+                      const next = pills[(qIdx + delta + pills.length) % pills.length];
+                      next?.focus();
+                    }
+                  }}
                   className={`rounded-lg py-1 text-[11px] font-bold tabular-nums transition-colors cursor-pointer ${
                     isActiveQuick
                       ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
@@ -412,8 +455,13 @@ export function CustomTimePicker({
                     data-active={isSelected ? 'true' : undefined}
                     onClick={() => commitTime(hr, selectedMinute, false)}
                     onKeyDown={(e) =>
-                      handleColumnKeyDown(e, HOURS, hr, hourListRef.current, (nextHr) =>
-                        commitTime(nextHr, selectedMinute, false),
+                      handleColumnKeyDown(
+                        e,
+                        HOURS,
+                        hr,
+                        hourListRef.current,
+                        (nextHr) => commitTime(nextHr, selectedMinute, false),
+                        { onRight: () => focusColumnOption(minuteListRef.current, selectedMinute) },
                       )
                     }
                     className={`w-full rounded-lg py-1.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
@@ -447,8 +495,13 @@ export function CustomTimePicker({
                     data-active={isSelected ? 'true' : undefined}
                     onClick={() => commitTime(selectedHour, min, false)}
                     onKeyDown={(e) =>
-                      handleColumnKeyDown(e, minutes, min, minuteListRef.current, (nextMin) =>
-                        commitTime(selectedHour, nextMin, false),
+                      handleColumnKeyDown(
+                        e,
+                        minutes,
+                        min,
+                        minuteListRef.current,
+                        (nextMin) => commitTime(selectedHour, nextMin, false),
+                        { onLeft: () => focusColumnOption(hourListRef.current, selectedHour) },
                       )
                     }
                     className={`w-full rounded-lg py-1.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${

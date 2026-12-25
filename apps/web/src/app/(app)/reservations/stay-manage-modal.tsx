@@ -1158,6 +1158,14 @@ export function StayManageModal({
                       <div className="space-y-2 rounded-xl border border-border bg-card p-3">
                         <input
                           type="search"
+                          name="__pms_companion_search"
+                          autoComplete="one-time-code"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          data-lpignore="true"
+                          data-1p-ignore="true"
+                          data-form-type="other"
                           role="combobox"
                           aria-autocomplete="list"
                           aria-expanded={companionResults.length > 0}

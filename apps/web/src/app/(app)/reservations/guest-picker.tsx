@@ -444,18 +444,26 @@ function GuestSearch({
 
       <input
         id={inputId}
+        type="search"
+        name={`__pms_guest_search_${inputId}`}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        autoComplete="off"
+        autoComplete="one-time-code"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-form-type="other"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={filteredResults.length > 0}
         aria-controls={filteredResults.length > 0 ? listboxId : undefined}
         aria-activedescendant={activeGuest ? `${listboxId}-opt-${activeGuest.id}` : undefined}
         aria-describedby={liveRegionId}
-        className={`${inputCls} mt-1`}
+        className={`${inputCls} mt-1 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
       />
 
       {/* Screen reader live region */}

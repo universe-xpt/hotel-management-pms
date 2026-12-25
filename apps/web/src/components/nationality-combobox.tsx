@@ -43,6 +43,7 @@ export function NationalityCombobox({
     controlledValue !== undefined ? controlledValue : defaultValue || '',
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [isFiltering, setIsFiltering] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [touched, setTouched] = useState(false);
@@ -97,6 +98,7 @@ export function NationalityCombobox({
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
+        setIsFiltering(false);
       }
     };
     if (isOpen) {
@@ -108,7 +110,7 @@ export function NationalityCombobox({
   }, [isOpen]);
 
   const activeCountry = findCountry(selectedNationality);
-  const filteredCountries = searchCountries(searchQuery);
+  const filteredCountries = searchCountries(isFiltering ? searchQuery : '');
 
   // Keep activeIndex valid & scrolled into view when list changes
   useEffect(() => {
@@ -122,7 +124,7 @@ export function NationalityCombobox({
         c.demonym.toLowerCase() === selectedNationality.toLowerCase(),
     );
     setActiveIndex(matchedIdx >= 0 ? matchedIdx : filteredCountries.length > 0 ? 0 : -1);
-  }, [isOpen, searchQuery, filteredCountries.length, selectedNationality]);
+  }, [isOpen, isFiltering, searchQuery, filteredCountries.length, selectedNationality]);
 
   useEffect(() => {
     if (isOpen && activeIndex >= 0 && listboxRef.current) {
@@ -138,7 +140,8 @@ export function NationalityCombobox({
         e.preventDefault();
         if (!isOpen) {
           setIsOpen(true);
-          setSearchQuery(selectedNationality);
+          setIsFiltering(false);
+          setSearchQuery('');
         } else if (count > 0) {
           setActiveIndex((prev) => (prev + 1) % count);
         }
@@ -148,7 +151,8 @@ export function NationalityCombobox({
         e.preventDefault();
         if (!isOpen) {
           setIsOpen(true);
-          setSearchQuery(selectedNationality);
+          setIsFiltering(false);
+          setSearchQuery('');
         } else if (count > 0) {
           setActiveIndex((prev) => (prev - 1 + count) % count);
         }
@@ -219,6 +223,7 @@ export function NationalityCombobox({
     latestValRef.current = country.name;
     setSelectedNationality(country.name);
     setSearchQuery('');
+    setIsFiltering(false);
     setIsOpen(false);
     setTouched(true);
     setNatError(null);
@@ -228,6 +233,7 @@ export function NationalityCombobox({
 
   const handleCustomInputChange = (text: string) => {
     latestValRef.current = text;
+    setIsFiltering(true);
     setSearchQuery(text);
     setSelectedNationality(text);
     onChange?.(text);
@@ -259,7 +265,8 @@ export function NationalityCombobox({
         <input
           id={inputId}
           ref={inputRef}
-          type="text"
+          type="search"
+          name={`__pms_nat_search_${autoId}`}
           role="combobox"
           aria-autocomplete="list"
           aria-haspopup="listbox"
@@ -271,13 +278,17 @@ export function NationalityCombobox({
               : undefined
           }
           data-error-managed="true"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-form-type="other"
           aria-invalid={Boolean(natError)}
           disabled={disabled}
           required={required}
-          value={isOpen ? searchQuery : selectedNationality}
+          value={isOpen && isFiltering ? searchQuery : selectedNationality}
           onFocus={() => {
             setIsOpen(true);
-            setSearchQuery(selectedNationality);
+            setIsFiltering(false);
+            setSearchQuery('');
           }}
           onBlur={() => {
             if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
@@ -290,8 +301,11 @@ export function NationalityCombobox({
           onKeyDown={handleInputKeyDown}
           onChange={(e) => handleCustomInputChange(e.target.value)}
           placeholder={placeholder}
-          autoComplete="off"
-          className={`min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141417] py-2.5 text-sm font-medium text-slate-900 dark:text-white shadow-2xs placeholder:text-slate-400 transition duration-150 focus-visible:border-slate-900 dark:focus-visible:border-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-white focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-white/5 disabled:text-slate-400 dark:disabled:text-slate-500 ${
+          autoComplete="one-time-code"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className={`min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141417] py-2.5 text-sm font-medium text-slate-900 dark:text-white shadow-2xs placeholder:text-slate-400 transition duration-150 focus-visible:border-slate-900 dark:focus-visible:border-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-white focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-white/5 disabled:text-slate-400 dark:disabled:text-slate-500 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none ${
             activeCountry && !isOpen ? 'pl-9 pr-9' : 'px-4 pr-9'
           }`}
         />
@@ -306,9 +320,11 @@ export function NationalityCombobox({
           onClick={() => {
             if (isOpen) {
               setIsOpen(false);
+              setIsFiltering(false);
             } else {
               setIsOpen(true);
-              setSearchQuery(selectedNationality);
+              setIsFiltering(false);
+              setSearchQuery('');
               inputRef.current?.focus();
             }
           }}
@@ -316,11 +332,13 @@ export function NationalityCombobox({
             if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               setIsOpen(true);
-              setSearchQuery(selectedNationality);
+              setIsFiltering(false);
+              setSearchQuery('');
               inputRef.current?.focus();
             } else if (e.key === 'Escape' && isOpen) {
               e.preventDefault();
               setIsOpen(false);
+              setIsFiltering(false);
               inputRef.current?.focus();
             }
           }}

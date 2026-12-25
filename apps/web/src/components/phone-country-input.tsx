@@ -277,6 +277,7 @@ export function PhoneCountryInput({
           ref={numberInputRef}
           id={inputId}
           type="tel"
+          autoComplete="tel-national"
           data-error-managed="true"
           data-label="Phone number"
           aria-invalid={Boolean(phoneError)}
@@ -284,9 +285,19 @@ export function PhoneCountryInput({
           disabled={disabled}
           value={localNumber}
           onChange={(e) => handleNumberChange(e.target.value)}
-          onBlur={() => {
+          onInput={(e) => {
+            const val = e.currentTarget.value;
+            if (val !== localNumber) {
+              handleNumberChange(val);
+            }
+          }}
+          onBlur={(e) => {
+            const domVal = e.currentTarget.value;
+            if (domVal !== localNumber) {
+              handleNumberChange(domVal);
+            }
             setTouched(true);
-            setPhoneError(validatePhone(localNumber.trim(), required, selectedCountry.code));
+            setPhoneError(validatePhone(domVal.trim(), required, selectedCountry.code));
           }}
           placeholder={selectedCountry.phoneExample || placeholder}
           maxLength={18}
@@ -302,7 +313,15 @@ export function PhoneCountryInput({
           <div className="p-2 border-b border-slate-100 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02]">
             <input
               ref={searchInputRef}
-              type="text"
+              type="search"
+              name={`__pms_country_search_${autoId}`}
+              autoComplete="one-time-code"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={isOpen}
@@ -317,7 +336,7 @@ export function PhoneCountryInput({
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleCountrySearchKeyDown}
               placeholder="Search country or code (+91, US, India)..."
-              className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-white"
+              className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-white [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
           </div>
 
