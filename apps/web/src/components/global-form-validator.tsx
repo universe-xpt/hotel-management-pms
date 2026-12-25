@@ -259,16 +259,211 @@ export function GlobalFormValidator() {
       }
     };
 
-    // Ensure all existing forms have noValidate enabled cleanly without waiting for interaction
-    const markForms = () => {
+    let a11ySeq = 0;
+    const trackedModals = new Map<HTMLElement, HTMLElement | null>();
+
+    const getFocusable = (root: HTMLElement): HTMLElement[] =>
+      Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((node) => {
+        const cs = window.getComputedStyle(node);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && node.offsetParent !== null;
+      });
+
+    const getTopmostModalPanel = (): HTMLElement | null => {
+      const overlays = Array.from(document.querySelectorAll<HTMLElement>('div.fixed.inset-0')).filter(
+        (ov) => {
+          if (ov.getAttribute('aria-hidden') === 'true') return false;
+          const cs = window.getComputedStyle(ov);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+          return ov.querySelectorAll('button, input, textarea, select, a[href]').length > 0;
+        },
+      );
+      const topOverlay = overlays[overlays.length - 1];
+      if (!topOverlay) return null;
+      return (
+        topOverlay.querySelector<HTMLElement>('[role="dialog"]') ||
+        (topOverlay.firstElementChild instanceof HTMLElement ? topOverlay.firstElementChild : topOverlay)
+      );
+    };
+
+    // Global Form Label, Error ARIA-DescribedBy & Modal Dialog Accessibility Enhancer
+    const enhanceAccessibility = () => {
+      // 1. Form noValidate, aria-required, and unlinked sibling <label htmlFor>
       document.querySelectorAll('form').forEach((f) => {
         if (!f.hasAttribute('data-skip-validation')) {
           f.noValidate = true;
         }
+        Array.from(f.elements).forEach((node) => {
+          if (!isFieldElement(node) || node.disabled) return;
+          const isPickerHidden =
+            node instanceof HTMLInputElement &&
+            node.type === 'hidden' &&
+            node.hasAttribute('data-pms-picker-input');
+          if (node instanceof HTMLInputElement && node.type === 'hidden' && !isPickerHidden) return;
+
+          const wrapper = node.closest<HTMLElement>('[data-pms-field-wrapper="true"]');
+          const visualTarget: HTMLElement =
+            (isPickerHidden
+              ? wrapper?.querySelector<HTMLElement>('[data-pms-picker-trigger="true"]')
+              : null) || node;
+
+          if (node.required && !visualTarget.hasAttribute('aria-required')) {
+            visualTarget.setAttribute('aria-required', 'true');
+          }
+
+          if (
+            !visualTarget.closest('label') &&
+            !visualTarget.hasAttribute('aria-label') &&
+            !visualTarget.hasAttribute('aria-labelledby')
+          ) {
+            const existingId = visualTarget.getAttribute('id');
+            const alreadyLinked = existingId
+              ? Boolean(f.querySelector(`label[for="${CSS.escape(existingId)}"]`))
+              : false;
+            if (!alreadyLinked) {
+              const searchContainers = [
+                visualTarget.parentElement,
+                wrapper?.parentElement,
+                visualTarget.closest('[data-pms-input-group="true"]')?.parentElement,
+              ].filter((c): c is HTMLElement => Boolean(c && c.tagName !== 'FORM'));
+
+              for (const container of searchContainers) {
+                const candidateLabels = Array.from(container.children).filter(
+                  (c): c is HTMLLabelElement => c instanceof HTMLLabelElement && !c.htmlFor,
+                );
+                if (candidateLabels.length === 1) {
+                  const lbl = candidateLabels[0];
+                  const assignedId = existingId || `pms-fld-${++a11ySeq}`;
+                  if (!existingId) visualTarget.id = assignedId;
+                  lbl.htmlFor = assignedId;
+                  break;
+                }
+              }
+            }
+          }
+        });
       });
+
+      // 2. Connect [data-pms-error] alerts via aria-describedby for screen readers
+      document.querySelectorAll<HTMLElement>('[data-pms-error="true"]').forEach((errEl) => {
+        if (!errEl.id) errEl.id = `pms-err-${++a11ySeq}`;
+        const prev = errEl.previousElementSibling as HTMLElement | null;
+        if (!prev) return;
+        const target =
+          (prev.matches('input:not([type="hidden"]), textarea, select, [data-pms-picker-trigger="true"]')
+            ? prev
+            : prev.querySelector<HTMLElement>(
+                '[data-pms-picker-trigger="true"], input:not([type="hidden"]), textarea, select',
+              )) || null;
+        if (target) {
+          const existing = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+          if (!existing.includes(errEl.id)) {
+            target.setAttribute('aria-describedby', [...existing, errEl.id].join(' '));
+          }
+        }
+      });
+
+      // 3. Modal overlays: ensure role="dialog", aria-modal, aria-labelledby, initial focus & restore
+      const visiblePanels = new Set<HTMLElement>();
+      document.querySelectorAll<HTMLElement>('div.fixed.inset-0').forEach((ov) => {
+        if (ov.getAttribute('aria-hidden') === 'true') return;
+        const cs = window.getComputedStyle(ov);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+        if (ov.querySelectorAll('button, input, textarea, select, a[href]').length === 0) return;
+
+        const panel =
+          ov.querySelector<HTMLElement>('[role="dialog"]') ||
+          (ov.firstElementChild instanceof HTMLElement ? ov.firstElementChild : ov);
+        visiblePanels.add(panel);
+
+        if (!panel.getAttribute('role')) panel.setAttribute('role', 'dialog');
+        if (!panel.getAttribute('aria-modal')) panel.setAttribute('aria-modal', 'true');
+        if (!panel.hasAttribute('aria-labelledby') && !panel.hasAttribute('aria-label')) {
+          const heading = panel.querySelector<HTMLElement>('h1, h2, h3, h4');
+          if (heading) {
+            if (!heading.id) heading.id = `pms-dlg-title-${++a11ySeq}`;
+            panel.setAttribute('aria-labelledby', heading.id);
+          }
+        }
+
+        if (!trackedModals.has(panel)) {
+          const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          trackedModals.set(panel, opener);
+          if (!opener || !panel.contains(opener)) {
+            const firstField =
+              panel.querySelector<HTMLElement>(
+                'input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), [data-pms-picker-trigger="true"]:not(:disabled), button:not(:disabled)',
+              ) || panel;
+            if (!firstField.hasAttribute('tabindex') && firstField === panel) {
+              panel.tabIndex = -1;
+            }
+            requestAnimationFrame(() => firstField.focus({ preventScroll: true }));
+          }
+        }
+      });
+
+      // Restore focus when a tracked modal closes
+      for (const [panel, opener] of Array.from(trackedModals.entries())) {
+        if (!visiblePanels.has(panel) || !document.body.contains(panel)) {
+          trackedModals.delete(panel);
+          if (opener && document.body.contains(opener)) {
+            requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+          }
+        }
+      }
     };
-    markForms();
-    const observer = new MutationObserver(markForms);
+
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      const panel = getTopmostModalPanel();
+      if (!panel) return;
+
+      if (e.key === 'Tab') {
+        const focusables = getFocusable(panel);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !panel.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      } else if (e.key === 'Escape') {
+        // Bubble phase: ignore if an inner dropdown/picker already prevented default or is visibly open inside the modal
+        if (e.defaultPrevented) return;
+        if (panel.querySelector('[data-pms-field-wrapper] [role="listbox"], [data-pms-field-wrapper] [role="dialog"]')) {
+          return;
+        }
+        const closeBtn = Array.from(panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).find(
+          (btn) => {
+            const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
+            const txt = (btn.textContent || '').trim();
+            return (
+              aria.includes('close') ||
+              txt === '✕' ||
+              txt === '×' ||
+              txt === 'Cancel' ||
+              txt === 'Close'
+            );
+          },
+        );
+        if (closeBtn) {
+          e.preventDefault();
+          closeBtn.click();
+        }
+      }
+    };
+
+    enhanceAccessibility();
+    const observer = new MutationObserver(enhanceAccessibility);
     observer.observe(document.body, { childList: true, subtree: true });
 
     document.addEventListener('input', onInput, true);
@@ -276,6 +471,7 @@ export function GlobalFormValidator() {
     document.addEventListener('blur', onBlurOrChange, true);
     document.addEventListener('pms:field-change', onPickerChange, true);
     document.addEventListener('submit', onSubmit, true);
+    document.addEventListener('keydown', onGlobalKeyDown, false);
 
     return () => {
       observer.disconnect();
@@ -284,6 +480,7 @@ export function GlobalFormValidator() {
       document.removeEventListener('blur', onBlurOrChange, true);
       document.removeEventListener('pms:field-change', onPickerChange, true);
       document.removeEventListener('submit', onSubmit, true);
+      document.removeEventListener('keydown', onGlobalKeyDown, false);
     };
   }, []);
 

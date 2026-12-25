@@ -12,6 +12,7 @@ export function PaletteSelector({ className = '' }: { className?: string }) {
   const [activeAccent, setActiveAccent] = useState<string>('crimson');
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setActiveAccent(getActiveAccentColor());
@@ -25,16 +26,27 @@ export function PaletteSelector({ className = '' }: { className?: string }) {
     return () => window.removeEventListener('pms-accent-change', onAccentChange);
   }, []);
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (isOpen && event.key === 'Escape') {
+        event.preventDefault();
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   const selectedPreset = ACCENT_COLORS.find((c) => c.id === activeAccent);
   const currentHex = selectedPreset ? selectedPreset.hex : (activeAccent.startsWith('#') ? activeAccent : '#dc2626');
@@ -43,13 +55,22 @@ export function PaletteSelector({ className = '' }: { className?: string }) {
     setActiveAccent(id);
     setActiveAccentColor(id);
     setIsOpen(false);
+    triggerRef.current?.focus();
   };
 
   return (
     <div className={`relative inline-block ${className}`} ref={dropdownRef}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setIsOpen(true);
+          }
+        }}
+        aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label={`Current Accent: ${selectedPreset?.name || activeAccent}. Click to change accent color.`}
         title={`Accent Color: ${selectedPreset?.name || activeAccent}. Click to switch button and highlight accent.`}
@@ -63,7 +84,12 @@ export function PaletteSelector({ className = '' }: { className?: string }) {
 
       {/* Floating Accent Color Picker Popover */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-border bg-card p-3 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 text-card-foreground">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Accent color selector"
+          className="absolute right-0 mt-2 w-72 rounded-2xl border border-border bg-card p-3 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 text-card-foreground"
+        >
           <div className="border-b border-border pb-2.5 mb-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
@@ -79,13 +105,34 @@ export function PaletteSelector({ className = '' }: { className?: string }) {
             </p>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 pt-1 pb-2">
+          <div
+            role="radiogroup"
+            aria-label="Preset accent colors"
+            onKeyDown={(e) => {
+              const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+              const cur = buttons.indexOf(document.activeElement as HTMLButtonElement);
+              if (cur < 0) return;
+              const move: Record<string, number> = {
+                ArrowRight: cur + 1,
+                ArrowLeft: cur - 1,
+                ArrowDown: cur + 4,
+                ArrowUp: cur - 4,
+              };
+              if (e.key in move) {
+                e.preventDefault();
+                buttons[(move[e.key] + buttons.length) % buttons.length]?.focus();
+              }
+            }}
+            className="grid grid-cols-4 gap-2 pt-1 pb-2"
+          >
             {ACCENT_COLORS.slice(0, 8).map((accent) => {
               const isSelected = accent.id === activeAccent;
               return (
                 <button
                   key={accent.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   onClick={() => handleSelect(accent.id)}
                   className={`flex flex-col items-center gap-1 rounded-xl p-2 transition-all cursor-pointer border ${
                     isSelected

@@ -166,6 +166,7 @@ export function StayManageModal({
   const [companionResults, setCompanionResults] = useState<
     { id: string; fullName: string; phone: string | null; email: string | null; vip: boolean }[]
   >([]);
+  const [companionActiveIdx, setCompanionActiveIdx] = useState(-1);
   const [searchingCompanions, setSearchingCompanions] = useState(false);
   const [newCompName, setNewCompName] = useState('');
   const [newCompPhone, setNewCompPhone] = useState('');
@@ -401,9 +402,12 @@ export function StayManageModal({
     try {
       const list = await searchGuestProfiles(q);
       const linked = new Set((detail?.guests ?? []).map((g) => g.id));
-      setCompanionResults(list.filter((g) => !linked.has(g.id)));
+      const filtered = list.filter((g) => !linked.has(g.id));
+      setCompanionResults(filtered);
+      setCompanionActiveIdx(filtered.length > 0 ? 0 : -1);
     } catch {
       setCompanionResults([]);
+      setCompanionActiveIdx(-1);
     } finally {
       setSearchingCompanions(false);
     }
@@ -585,6 +589,9 @@ export function StayManageModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Manage reservation stay and guest details"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-xs"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -1151,16 +1158,61 @@ export function StayManageModal({
                       <div className="space-y-2 rounded-xl border border-border bg-card p-3">
                         <input
                           type="search"
+                          role="combobox"
+                          aria-autocomplete="list"
+                          aria-expanded={companionResults.length > 0}
+                          aria-controls="inline-companion-results"
+                          aria-activedescendant={
+                            companionActiveIdx >= 0 && companionResults[companionActiveIdx]
+                              ? `inline-companion-opt-${companionResults[companionActiveIdx].id}`
+                              : undefined
+                          }
+                          aria-label="Search existing guest to add as companion"
                           placeholder="Search existing guest by phone, name, or email…"
                           value={companionQuery}
                           onChange={(e) => void handleSearchCompanions(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (companionResults.length === 0) return;
+                            if (e.key === 'ArrowDown') {
+                              e.preventDefault();
+                              setCompanionActiveIdx((prev) => (prev + 1) % companionResults.length);
+                            } else if (e.key === 'ArrowUp') {
+                              e.preventDefault();
+                              setCompanionActiveIdx(
+                                (prev) => (prev - 1 + companionResults.length) % companionResults.length,
+                              );
+                            } else if (e.key === 'Enter' && companionActiveIdx >= 0) {
+                              const picked = companionResults[companionActiveIdx];
+                              if (picked) {
+                                e.preventDefault();
+                                void handleAttachExistingCompanion(picked.id);
+                              }
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setCompanionResults([]);
+                              setCompanionActiveIdx(-1);
+                            }
+                          }}
                           className={inputCls}
                         />
                         {searchingCompanions && <p className="text-xs text-muted-foreground">Searching…</p>}
                         {companionResults.length > 0 && (
-                          <div className="divide-y divide-border rounded-lg border border-border">
-                            {companionResults.map((g) => (
-                              <div key={g.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                          <div
+                            id="inline-companion-results"
+                            role="listbox"
+                            aria-label="Matching guest profiles"
+                            className="divide-y divide-border rounded-lg border border-border"
+                          >
+                            {companionResults.map((g, idx) => (
+                              <div
+                                key={g.id}
+                                id={`inline-companion-opt-${g.id}`}
+                                role="option"
+                                aria-selected={idx === companionActiveIdx}
+                                className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
+                                  idx === companionActiveIdx ? 'bg-muted/70' : ''
+                                }`}
+                              >
                                 <span className="font-bold text-foreground">
                                   {g.fullName} {g.phone ? `(${g.phone})` : ''}
                                 </span>

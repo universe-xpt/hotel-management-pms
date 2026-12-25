@@ -273,14 +273,44 @@ export function BookingView({ profile }: { profile: HotelBookingProfile }) {
                 </span>
               </div>
 
-              <div className="space-y-4">
-                {profile.roomTypes.map((room) => {
+              <div
+                role="radiogroup"
+                aria-label="Select room or suite category"
+                className="space-y-4"
+              >
+                {profile.roomTypes.map((room, idx) => {
                   const isSelected = room.id === selectedRoomTypeId;
                   return (
                     <div
                       key={room.id}
+                      role="radio"
+                      aria-checked={isSelected}
+                      tabIndex={isSelected || (idx === 0 && !selectedRoomTypeId) ? 0 : -1}
                       onClick={() => setSelectedRoomTypeId(room.id)}
-                      className={`relative cursor-pointer rounded-2xl border p-5 transition-all duration-200 ${
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedRoomTypeId(room.id);
+                        } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                          e.preventDefault();
+                          const next = profile.roomTypes[(idx + 1) % profile.roomTypes.length];
+                          if (next) {
+                            setSelectedRoomTypeId(next.id);
+                            (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                          }
+                        } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                          e.preventDefault();
+                          const prev =
+                            profile.roomTypes[
+                              (idx - 1 + profile.roomTypes.length) % profile.roomTypes.length
+                            ];
+                          if (prev) {
+                            setSelectedRoomTypeId(prev.id);
+                            (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                          }
+                        }
+                      }}
+                      className={`relative cursor-pointer rounded-2xl border p-5 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isSelected
                           ? 'border-amber-400 bg-amber-950/20 shadow-lg ring-1 ring-amber-400/50'
                           : 'border-white/10 bg-slate-950/60 hover:border-white/25 hover:bg-slate-950'
@@ -320,16 +350,16 @@ export function BookingView({ profile }: { profile: HotelBookingProfile }) {
                             {money(room.baseRate, profile.tenant.currency)}
                           </p>
                           <p className="text-[10px] text-slate-400">+ GST 18%</p>
-                          <button
-                            type="button"
-                            className={`mt-3 w-full rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                          <span
+                            aria-hidden="true"
+                            className={`mt-3 block text-center w-full rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
                               isSelected
                                 ? 'bg-amber-400 text-slate-950 shadow-md'
                                 : 'border border-white/20 bg-white/5 text-white hover:bg-white/10'
                             }`}
                           >
                             {isSelected ? '✓ Selected' : 'Choose Room'}
-                          </button>
+                          </span>
                         </div>
                       </div>
                     </div>

@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useState, useRef, useEffect, useId } from 'react';
+import { useState, useRef, useEffect, useId, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   COUNTRIES,
   searchCountries,
@@ -37,17 +37,20 @@ export function NationalityCombobox({
 }: NationalityComboboxProps) {
   const autoId = useId();
   const inputId = externalId || `nationality-${autoId}`;
+  const listboxId = `${inputId}-listbox`;
 
   const [selectedNationality, setSelectedNationality] = useState<string>(
     controlledValue !== undefined ? controlledValue : defaultValue || '',
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [touched, setTouched] = useState(false);
   const [natError, setNatError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listboxRef = useRef<HTMLUListElement>(null);
   const latestValRef = useRef<string>(selectedNationality);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,6 +110,107 @@ export function NationalityCombobox({
   const activeCountry = findCountry(selectedNationality);
   const filteredCountries = searchCountries(searchQuery);
 
+  // Keep activeIndex valid & scrolled into view when list changes
+  useEffect(() => {
+    if (!isOpen) {
+      setActiveIndex(-1);
+      return;
+    }
+    const matchedIdx = filteredCountries.findIndex(
+      (c) =>
+        c.name.toLowerCase() === selectedNationality.toLowerCase() ||
+        c.demonym.toLowerCase() === selectedNationality.toLowerCase(),
+    );
+    setActiveIndex(matchedIdx >= 0 ? matchedIdx : filteredCountries.length > 0 ? 0 : -1);
+  }, [isOpen, searchQuery, filteredCountries.length, selectedNationality]);
+
+  useEffect(() => {
+    if (isOpen && activeIndex >= 0 && listboxRef.current) {
+      const item = listboxRef.current.children[activeIndex] as HTMLElement | undefined;
+      item?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [isOpen, activeIndex]);
+
+  const handleInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    const count = filteredCountries.length;
+    switch (e.key) {
+      case 'ArrowDown': {
+        e.preventDefault();
+        if (!isOpen) {
+          setIsOpen(true);
+          setSearchQuery(selectedNationality);
+        } else if (count > 0) {
+          setActiveIndex((prev) => (prev + 1) % count);
+        }
+        break;
+      }
+      case 'ArrowUp': {
+        e.preventDefault();
+        if (!isOpen) {
+          setIsOpen(true);
+          setSearchQuery(selectedNationality);
+        } else if (count > 0) {
+          setActiveIndex((prev) => (prev - 1 + count) % count);
+        }
+        break;
+      }
+      case 'PageDown': {
+        if (isOpen && count > 0) {
+          e.preventDefault();
+          setActiveIndex((prev) => Math.min(count - 1, Math.max(0, prev) + 10));
+        }
+        break;
+      }
+      case 'PageUp': {
+        if (isOpen && count > 0) {
+          e.preventDefault();
+          setActiveIndex((prev) => Math.max(0, (prev < 0 ? 0 : prev) - 10));
+        }
+        break;
+      }
+      case 'Home': {
+        if (isOpen && count > 0 && e.altKey) {
+          e.preventDefault();
+          setActiveIndex(0);
+        }
+        break;
+      }
+      case 'End': {
+        if (isOpen && count > 0 && e.altKey) {
+          e.preventDefault();
+          setActiveIndex(count - 1);
+        }
+        break;
+      }
+      case 'Enter': {
+        if (isOpen) {
+          const picked =
+            (activeIndex >= 0 ? filteredCountries[activeIndex] : undefined) ||
+            (filteredCountries.length === 1 ? filteredCountries[0] : undefined);
+          if (picked) {
+            e.preventDefault();
+            handleSelectCountry(picked);
+          }
+        }
+        break;
+      }
+      case 'Escape': {
+        if (isOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsOpen(false);
+        }
+        break;
+      }
+      case 'Tab': {
+        if (isOpen) {
+          setIsOpen(false);
+        }
+        break;
+      }
+    }
+  };
+
   const handleSelectCountry = (country: CountryInfo) => {
     if (blurTimerRef.current) {
       clearTimeout(blurTimerRef.current);
@@ -156,6 +260,16 @@ export function NationalityCombobox({
           id={inputId}
           ref={inputRef}
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={
+            isOpen && activeIndex >= 0 && filteredCountries[activeIndex]
+              ? `${listboxId}-opt-${filteredCountries[activeIndex].code}`
+              : undefined
+          }
           data-error-managed="true"
           aria-invalid={Boolean(natError)}
           disabled={disabled}
@@ -173,6 +287,7 @@ export function NationalityCombobox({
               setNatError(validateNationality(latestValRef.current, required, true));
             }, 120);
           }}
+          onKeyDown={handleInputKeyDown}
           onChange={(e) => handleCustomInputChange(e.target.value)}
           placeholder={placeholder}
           autoComplete="off"
@@ -181,11 +296,13 @@ export function NationalityCombobox({
           }`}
         />
 
-        {/* Dropdown toggle arrow / clear button */}
+        {/* Dropdown toggle arrow button */}
         <button
           type="button"
-          tabIndex={-1}
           disabled={disabled}
+          aria-label="Toggle nationality country list"
+          aria-expanded={isOpen}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (isOpen) {
               setIsOpen(false);
@@ -195,7 +312,19 @@ export function NationalityCombobox({
               inputRef.current?.focus();
             }
           }}
-          className="absolute right-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer p-1"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsOpen(true);
+              setSearchQuery(selectedNationality);
+              inputRef.current?.focus();
+            } else if (e.key === 'Escape' && isOpen) {
+              e.preventDefault();
+              setIsOpen(false);
+              inputRef.current?.focus();
+            }
+          }}
+          className="absolute right-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           title="Toggle country search"
         >
           {isOpen ? '▲' : '▼'}
@@ -212,28 +341,39 @@ export function NationalityCombobox({
           </div>
 
           <ul
+            ref={listboxRef}
+            id={listboxId}
             role="listbox"
+            aria-label="Nationalities and countries"
             className="max-h-64 overflow-y-auto p-1 text-xs divide-y divide-slate-100/50 dark:divide-white/[0.03]"
           >
             {filteredCountries.length === 0 ? (
-              <li className="px-3 py-3 text-center text-xs text-slate-400">
-                No matching country. Press enter to keep &quot;{searchQuery}&quot;.
+              <li role="presentation" className="px-3 py-3 text-center text-xs text-slate-400">
+                No matching country found for &quot;{searchQuery}&quot;.
               </li>
             ) : (
-              filteredCountries.map((c) => {
+              filteredCountries.map((c, idx) => {
                 const isSelected =
                   c.name.toLowerCase() === selectedNationality.toLowerCase() ||
                   c.demonym.toLowerCase() === selectedNationality.toLowerCase();
+                const isHighlighted = idx === activeIndex;
 
                 return (
-                  <li key={c.code}>
+                  <li key={c.code} role="presentation">
                     <button
                       type="button"
+                      id={`${listboxId}-opt-${c.code}`}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setActiveIndex(idx)}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleSelectCountry(c)}
                       className={`w-full flex items-center justify-between px-3 py-2 text-left rounded-lg transition cursor-pointer ${
                         isSelected
                           ? 'bg-slate-100 dark:bg-white/10 font-bold text-slate-900 dark:text-white'
+                          : isHighlighted
+                          ? 'bg-slate-100/80 dark:bg-white/10 text-slate-900 dark:text-white ring-1 ring-inset ring-primary/40'
                           : 'hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300'
                       }`}
                     >

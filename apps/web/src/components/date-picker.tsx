@@ -635,7 +635,29 @@ export function CustomDatePicker({
           </div>
 
           {viewMode === 'years' && (
-            <div className="grid grid-cols-3 gap-1.5 py-1">
+            <div
+              role="grid"
+              aria-label="Years"
+              onKeyDown={(e) => {
+                const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+                const curIdx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                if (curIdx < 0) return;
+                const moveMap: Record<string, number> = {
+                  ArrowRight: curIdx + 1,
+                  ArrowLeft: curIdx - 1,
+                  ArrowDown: curIdx + 3,
+                  ArrowUp: curIdx - 3,
+                  Home: 0,
+                  End: buttons.length - 1,
+                };
+                if (e.key in moveMap) {
+                  e.preventDefault();
+                  const targetIdx = Math.max(0, Math.min(buttons.length - 1, moveMap[e.key]));
+                  buttons[targetIdx]?.focus();
+                }
+              }}
+              className="grid grid-cols-3 gap-1.5 py-1"
+            >
               {Array.from({ length: 12 }, (_, idx) => {
                 const yr = yearPageStart + idx;
                 const disabledYr = (minYear !== null && yr < minYear) || (maxYear !== null && yr > maxYear);
@@ -665,7 +687,29 @@ export function CustomDatePicker({
           )}
 
           {viewMode === 'months' && (
-            <div className="grid grid-cols-3 gap-1.5 py-1">
+            <div
+              role="grid"
+              aria-label="Months"
+              onKeyDown={(e) => {
+                const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+                const curIdx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                if (curIdx < 0) return;
+                const moveMap: Record<string, number> = {
+                  ArrowRight: curIdx + 1,
+                  ArrowLeft: curIdx - 1,
+                  ArrowDown: curIdx + 3,
+                  ArrowUp: curIdx - 3,
+                  Home: 0,
+                  End: buttons.length - 1,
+                };
+                if (e.key in moveMap) {
+                  e.preventDefault();
+                  const targetIdx = Math.max(0, Math.min(buttons.length - 1, moveMap[e.key]));
+                  buttons[targetIdx]?.focus();
+                }
+              }}
+              className="grid grid-cols-3 gap-1.5 py-1"
+            >
               {SHORT_MONTH_NAMES.map((label, mIdx) => {
                 const monthKey = `${viewYear}-${String(mIdx + 1).padStart(2, '0')}`;
                 const disabledMo =

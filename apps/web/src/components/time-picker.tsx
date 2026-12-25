@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 export interface CustomTimePickerProps {
   id?: string;
@@ -191,6 +191,53 @@ export function CustomTimePicker({
     triggerRef.current?.focus();
   }
 
+  function handleColumnKeyDown(
+    e: ReactKeyboardEvent<HTMLButtonElement>,
+    items: string[],
+    currentVal: string,
+    listEl: HTMLDivElement | null,
+    onStep: (nextVal: string) => void,
+  ) {
+    const idx = Math.max(0, items.indexOf(currentVal));
+    let nextIdx = -1;
+    switch (e.key) {
+      case 'ArrowDown':
+        nextIdx = (idx + 1) % items.length;
+        break;
+      case 'ArrowUp':
+        nextIdx = (idx - 1 + items.length) % items.length;
+        break;
+      case 'PageDown':
+        nextIdx = Math.min(items.length - 1, idx + 4);
+        break;
+      case 'PageUp':
+        nextIdx = Math.max(0, idx - 4);
+        break;
+      case 'Home':
+        nextIdx = 0;
+        break;
+      case 'End':
+        nextIdx = items.length - 1;
+        break;
+      case 'Enter':
+      case ' ': {
+        e.preventDefault();
+        commitTime(selectedHour, selectedMinute, true);
+        return;
+      }
+      default:
+        return;
+    }
+    e.preventDefault();
+    const nextVal = items[nextIdx];
+    if (!nextVal) return;
+    onStep(nextVal);
+    requestAnimationFrame(() => {
+      const btn = listEl?.querySelector<HTMLButtonElement>(`button[data-val="${nextVal}"]`);
+      btn?.focus();
+    });
+  }
+
   const isSmall = size === 'sm';
   const twelveHourHint = internalValue ? format12HourHint(internalValue) : '';
 
@@ -359,9 +406,16 @@ export function CustomTimePicker({
                     key={hr}
                     type="button"
                     role="option"
+                    data-val={hr}
+                    tabIndex={isSelected ? 0 : -1}
                     aria-selected={parsed?.hour === hr}
                     data-active={isSelected ? 'true' : undefined}
                     onClick={() => commitTime(hr, selectedMinute, false)}
+                    onKeyDown={(e) =>
+                      handleColumnKeyDown(e, HOURS, hr, hourListRef.current, (nextHr) =>
+                        commitTime(nextHr, selectedMinute, false),
+                      )
+                    }
                     className={`w-full rounded-lg py-1.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                       parsed?.hour === hr
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-bold shadow-xs'
@@ -387,9 +441,16 @@ export function CustomTimePicker({
                     key={min}
                     type="button"
                     role="option"
+                    data-val={min}
+                    tabIndex={isSelected ? 0 : -1}
                     aria-selected={parsed?.minute === min}
                     data-active={isSelected ? 'true' : undefined}
                     onClick={() => commitTime(selectedHour, min, false)}
+                    onKeyDown={(e) =>
+                      handleColumnKeyDown(e, minutes, min, minuteListRef.current, (nextMin) =>
+                        commitTime(selectedHour, nextMin, false),
+                      )
+                    }
                     className={`w-full rounded-lg py-1.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                       parsed?.minute === min
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-bold shadow-xs'

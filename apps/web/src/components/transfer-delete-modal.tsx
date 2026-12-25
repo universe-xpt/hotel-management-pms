@@ -57,11 +57,21 @@ export function TransferDeleteModal({
   const mustPickTarget = hasItems && targetOptions.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl text-card-foreground space-y-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="transfer-delete-title"
+        className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl text-card-foreground space-y-4"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
           <div>
-            <h3 className="text-base font-bold text-foreground">{title}</h3>
+            <h3 id="transfer-delete-title" className="text-base font-bold text-foreground">{title}</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               {hasItems
                 ? `Found ${currentItems.length} ${itemLabel}${currentItems.length === 1 ? '' : 's'} currently inside "${entityName}". Move them safely before removing.`
@@ -70,6 +80,7 @@ export function TransferDeleteModal({
           </div>
           <button
             type="button"
+            aria-label="Close dialog"
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground font-bold text-base cursor-pointer"
           >

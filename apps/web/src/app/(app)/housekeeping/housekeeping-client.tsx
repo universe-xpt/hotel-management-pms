@@ -1099,16 +1099,20 @@ export function HousekeepingClient({
 
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">Category *</label>
-                <select
+                <CustomDropdown
                   name="category"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/40 text-xs font-medium text-foreground outline-none cursor-pointer"
-                >
-                  <option value="electronics">Electronics (Phones, Chargers, Laptops)</option>
-                  <option value="valuables">Valuables (Jewelry, Cash, Watches)</option>
-                  <option value="clothing">Clothing &amp; Footwear</option>
-                  <option value="documents">Documents (Passports, IDs, Wallets)</option>
-                  <option value="other">Other Sundry Items</option>
-                </select>
+                  required
+                  defaultValue="electronics"
+                  size="sm"
+                  options={[
+                    { value: 'electronics', label: 'Electronics (Phones, Chargers, Laptops)' },
+                    { value: 'valuables', label: 'Valuables (Jewelry, Cash, Watches)' },
+                    { value: 'clothing', label: 'Clothing & Footwear' },
+                    { value: 'documents', label: 'Documents (Passports, IDs, Wallets)' },
+                    { value: 'other', label: 'Other Sundry Items' },
+                  ]}
+                  aria-label="Lost and found category"
+                />
               </div>
 
               <div>

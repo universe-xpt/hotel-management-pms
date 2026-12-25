@@ -231,6 +231,34 @@ export function CustomDropdown({
         break;
       }
 
+      case 'PageDown': {
+        if (isOpen) {
+          e.preventDefault();
+          let next = activeIndex < 0 ? 0 : activeIndex;
+          for (let step = 0; step < 10; step++) {
+            const candidate = findNextEnabledIndex(next, 1);
+            if (candidate < 0 || candidate <= next) break;
+            next = candidate;
+          }
+          setActiveIndex(next);
+        }
+        break;
+      }
+
+      case 'PageUp': {
+        if (isOpen) {
+          e.preventDefault();
+          let prev = activeIndex < 0 ? options.length - 1 : activeIndex;
+          for (let step = 0; step < 10; step++) {
+            const candidate = findNextEnabledIndex(prev, -1);
+            if (candidate < 0 || candidate >= prev) break;
+            prev = candidate;
+          }
+          setActiveIndex(prev);
+        }
+        break;
+      }
+
       case 'Enter':
       case ' ': {
         e.preventDefault();
@@ -249,6 +277,7 @@ export function CustomDropdown({
       case 'Escape': {
         if (isOpen) {
           e.preventDefault();
+          e.stopPropagation();
           setIsOpen(false);
           triggerRef.current?.focus();
         }
@@ -326,7 +355,7 @@ export function CustomDropdown({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
-        aria-activedescendant={isOpen && activeOption ? `${listboxId}-opt-${activeOption.value}` : undefined}
+        aria-activedescendant={isOpen && activeIndex >= 0 && activeOption ? `${listboxId}-opt-${activeIndex}` : undefined}
         aria-label={ariaLabel || (selectedOption ? `${selectedOption.label}` : placeholder)}
         title={selectedOption ? selectedOption.label : placeholder}
         aria-describedby={ariaDescribedby}
@@ -389,6 +418,7 @@ export function CustomDropdown({
           role="listbox"
           tabIndex={-1}
           aria-label={ariaLabel || placeholder}
+          onKeyDown={(e) => handleKeyDown(e as unknown as ReactKeyboardEvent<HTMLButtonElement>)}
           className={`absolute ${
             align === 'right' || autoAlignRight
               ? 'right-0 left-auto'
@@ -401,11 +431,11 @@ export function CustomDropdown({
             {options.map((opt, idx) => {
               const isSelected = opt.value === internalValue;
               const isHighlighted = idx === activeIndex;
-              const optionId = `${listboxId}-opt-${opt.value}`;
+              const optionId = `${listboxId}-opt-${idx}`;
 
               return (
                 <button
-                  key={opt.value}
+                  key={`${opt.value}-${idx}`}
                   id={optionId}
                   type="button"
                   role="option"
@@ -466,12 +496,18 @@ export function CustomDropdown({
             <div className="mt-1 pt-1 border-t border-slate-100 dark:border-white/10">
               <button
                 type="button"
-                tabIndex={-1}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                   setIsOpen(false);
                   footerAction.onClick();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsOpen(false);
+                    triggerRef.current?.focus();
+                  }
                 }}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
               >

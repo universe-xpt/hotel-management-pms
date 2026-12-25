@@ -95,17 +95,33 @@ export function CommandSearchModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Global quick search and navigation"
         className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 p-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <span className="text-lg">🔍</span>
+          <span className="text-lg" aria-hidden="true">🔍</span>
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={filteredItems.length > 0}
+            aria-controls="cmd-search-listbox"
+            aria-activedescendant={
+              filteredItems[selectedIndex] ? `cmd-opt-${filteredItems[selectedIndex].id}` : undefined
+            }
+            aria-label="Search PMS pages, guests, rooms, or quick actions"
             placeholder="Type a page, guest, room #, or action (e.g. 'walk-in', '101', 'billing')..."
             value={query}
             onChange={(e) => {
@@ -120,7 +136,12 @@ export function CommandSearchModal({
         </div>
 
         {/* Results List */}
-        <div className="flex-1 overflow-y-auto p-2 divide-y divide-slate-100 dark:divide-slate-800/60">
+        <div
+          id="cmd-search-listbox"
+          role="listbox"
+          aria-label="Command search results"
+          className="flex-1 overflow-y-auto p-2 divide-y divide-slate-100 dark:divide-slate-800/60"
+        >
           {filteredItems.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
               No matching pages or actions found for &ldquo;{query}&rdquo;.
@@ -131,6 +152,11 @@ export function CommandSearchModal({
               return (
                 <button
                   key={item.id}
+                  id={`cmd-opt-${item.id}`}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={isSelected}
                   onClick={() => {
                     router.push(item.href);
                     onClose();
