@@ -60,6 +60,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           ok: false,
+          code: data?.code || null,
           error: formatAuthUpstreamError(
             res.status,
             data,

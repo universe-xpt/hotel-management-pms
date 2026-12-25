@@ -640,6 +640,91 @@ export class AuthService {
     };
   }
 
+  async requestGoogleStaffAccess(idToken: string, tenantSlug: string, note?: string) {
+    if (!env.googleClientId) {
+      throw new ServiceUnavailableException({
+        code: 'GOOGLE_AUTH_NOT_CONFIGURED',
+        message: 'Google 1-Click Sign-In is not configured on this server.',
+      });
+    }
+
+    const claims = await verifyGoogleIdToken(idToken, env.googleClientId);
+    const cleanSlug = tenantSlug.toLowerCase().trim();
+    const tenant = (
+      await this.db.query(`select id, slug, name, status from tenants where slug = $1`, [cleanSlug])
+    ).rows[0];
+
+    if (!tenant || tenant.status !== 'active') {
+      throw new BadRequestException({
+        code: 'HOTEL_NOT_FOUND',
+        message: `No active hotel workspace found with code "${cleanSlug}". Double-check the Property Organization Code with your manager.`,
+      });
+    }
+
+    return this.db.withTenant(tenant.id, null, async (c) => {
+      const prop = (
+        await c.query(
+          `select id, name from properties where tenant_id = $1 and status = 'active' order by is_default desc, created_at asc limit 1`,
+          [tenant.id],
+        )
+      ).rows[0];
+
+      if (!prop) {
+        throw new BadRequestException({
+          code: 'NO_ACTIVE_PROPERTY',
+          message: `Hotel "${tenant.name}" has no active property accepting staff requests right now.`,
+        });
+      }
+
+      await c.query(`select set_config('app.property_id', $1, true)`, [prop.id]);
+
+      const alreadyMember = (
+        await c.query(
+          `select u.id, u.is_active
+           from users u
+           join property_users pu on pu.tenant_id = u.tenant_id and pu.user_id = u.id and pu.property_id = $2
+           where lower(trim(u.email)) = $1`,
+          [claims.email, prop.id],
+        )
+      ).rows[0];
+
+      if (alreadyMember) {
+        if (!alreadyMember.is_active) {
+          throw new BadRequestException({
+            code: 'ACCOUNT_SUSPENDED',
+            message: `Your account for ${claims.email} at ${tenant.name} is currently suspended. Contact the Property Owner or Manager.`,
+          });
+        }
+        throw new BadRequestException({
+          code: 'ALREADY_STAFF',
+          message: `${claims.email} is already linked to ${tenant.name}. Click "Continue with Google" to sign in.`,
+        });
+      }
+
+      const reqRow = (
+        await c.query(
+          `insert into staff_access_requests (tenant_id, property_id, email, full_name, google_sub, requested_note, status)
+           values ($1, $2, $3, $4, $5, $6, 'pending')
+           on conflict (tenant_id, property_id, lower(email)) where status = 'pending'
+           do update set full_name = excluded.full_name,
+                         google_sub = excluded.google_sub,
+                         requested_note = coalesce(excluded.requested_note, staff_access_requests.requested_note),
+                         created_at = now()
+           returning id, created_at as "createdAt"`,
+          [tenant.id, prop.id, claims.email, claims.fullName, claims.sub, note?.trim() || null],
+        )
+      ).rows[0];
+
+      return {
+        success: true,
+        requestId: reqRow.id,
+        hotelName: tenant.name,
+        email: claims.email,
+        message: `Access request sent to ${tenant.name}. An Owner or Manager will assign your role and approve you shortly.`,
+      };
+    });
+  }
+
   private issueToken(userId: string, tenantId: string, propertyId: string, authVersion: number) {
     return this.jwt.signAsync({ sub: userId, tid: tenantId, pid: propertyId, ver: authVersion });
   }

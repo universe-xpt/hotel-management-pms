@@ -111,6 +111,7 @@ import {
   updateDiningZoneAction,
   deleteDiningZoneAction,
 } from '../restaurant/actions';
+import { approveStaffRequestAction, rejectStaffRequestAction } from '../staff/actions';
 
 export interface RoomTypeRecord {
   id: string;
@@ -232,6 +233,14 @@ interface SettingsViewProps {
     stats: { otaBookingsCount: number };
   };
   users: any[];
+  pendingStaffRequests?: {
+    id: string;
+    email: string;
+    fullName: string;
+    requestedNote?: string | null;
+    createdAt: string;
+  }[];
+  allowedStaffRoles?: string[];
   keycards: any[];
   keySystemSettings?: {
     keySystemMode: 'brass_only' | 'rfid_only' | 'hybrid';
@@ -467,6 +476,8 @@ export function SettingsView({
   terminals,
   channelData,
   users,
+  pendingStaffRequests = [],
+  allowedStaffRoles,
   keycards,
   keySystemSettings,
   complianceSettings = {
@@ -4191,7 +4202,10 @@ export function SettingsView({
                       { value: 'frontdesk', label: 'Front Desk Operator (Front Office only)' },
                       { value: 'housekeeping', label: 'Housekeeper (Room Status & Cleaning)' },
                       ...(isOwner
-                        ? [{ value: 'manager', label: 'General Manager (Full Management Hub)' }]
+                        ? [
+                            { value: 'accountant', label: 'Accountant / Finance Officer' },
+                            { value: 'manager', label: 'General Manager (Full Management Hub)' },
+                          ]
                         : []),
                     ]}
                     aria-label="Staff role selection"
@@ -4241,14 +4255,15 @@ export function SettingsView({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-foreground/80 mb-1">Initial Password (Min 10 Characters)</label>
+                  <label className="block text-xs font-bold text-foreground/80 mb-1">
+                    Initial Password (Optional — leave blank for Google 1-Click / OTP)
+                  </label>
                   <input
                     name="password"
                     type="password"
-                    required
-                    minLength={10}
-                    data-validate="min-password:10"
-                    defaultValue="ChangeMe-123!"
+                    minLength={8}
+                    data-validate="min-password:8"
+                    placeholder="Leave blank so staff can sign in via Google 1-Click"
                     className={inputCls}
                   />
                 </div>
@@ -4306,6 +4321,94 @@ export function SettingsView({
             </div>
           </div>
 
+          {/* Pending Google 1-Click Staff Access Requests */}
+          {pendingStaffRequests.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-foreground">
+                  📩 Pending Google 1-Click Staff Access Requests ({pendingStaffRequests.length})
+                </h3>
+                <Link href="/staff" className="text-xs font-bold text-primary hover:underline">
+                  Manage in Staff Directory &rarr;
+                </Link>
+              </div>
+              <div className="space-y-2">
+                {pendingStaffRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/50 dark:bg-amber-950/20 p-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-foreground">{req.fullName}</div>
+                      <div className="font-mono text-[11px] text-muted-foreground">{req.email}</div>
+                      {req.requestedNote && <div className="text-[11px] text-foreground/80 mt-0.5">{req.requestedNote}</div>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={async () => {
+                          const res = await approveStaffRequestAction(req.id, {
+                            role: 'frontdesk',
+                            department: 'Front Office',
+                            shift: 'General',
+                          });
+                          if (res.ok) {
+                            setMsg({ type: 'ok', text: res.message || `Approved ${req.fullName}` }, 'staff');
+                            router.refresh();
+                          } else {
+                            setMsg({ type: 'error', text: res.error || 'Could not approve request' }, 'staff');
+                          }
+                        }}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        Quick Approve (Front Desk)
+                      </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={async () => {
+                            const res = await approveStaffRequestAction(req.id, {
+                              role: 'manager',
+                              department: 'Management',
+                              shift: 'General',
+                            });
+                            if (res.ok) {
+                              setMsg({ type: 'ok', text: res.message || `Approved ${req.fullName} as Manager` }, 'staff');
+                              router.refresh();
+                            } else {
+                              setMsg({ type: 'error', text: res.error || 'Could not approve request' }, 'staff');
+                            }
+                          }}
+                          className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-[11px] font-bold text-primary hover:bg-primary/20 cursor-pointer"
+                        >
+                          Approve as GM
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={async () => {
+                          const res = await rejectStaffRequestAction(req.id);
+                          if (res.ok) {
+                            setMsg({ type: 'ok', text: res.message || 'Request rejected' }, 'staff');
+                            router.refresh();
+                          } else {
+                            setMsg({ type: 'error', text: res.error || 'Failed to reject' }, 'staff');
+                          }
+                        }}
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Configured Team Members & Quick Access Toggles */}
           {safeUsers.length > 0 && (
             <div className="space-y-3 pt-4 border-t border-border">
@@ -4315,7 +4418,7 @@ export function SettingsView({
               </div>
               <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
                 {safeUsers.map((u: any) => {
-                  const canManageMember = isOwner || (u.role !== 'owner' && u.role !== 'manager');
+                  const canManageMember = isOwner || (u.role === 'frontdesk' || u.role === 'housekeeping');
                   return (
                     <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition">
                       <div className="min-w-0">

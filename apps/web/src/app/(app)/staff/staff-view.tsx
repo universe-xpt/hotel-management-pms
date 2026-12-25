@@ -2,7 +2,23 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { CustomDropdown } from '@/components/dropdown';
-import { createStaff, updateStaffAction, toggleStaffStatus, removeStaff, type ActionState } from './actions';
+import {
+  createStaff,
+  updateStaffAction,
+  toggleStaffStatus,
+  removeStaff,
+  approveStaffRequestAction,
+  rejectStaffRequestAction,
+  type ActionState,
+} from './actions';
+
+interface StaffAccessRequest {
+  id: string;
+  email: string;
+  fullName: string;
+  requestedNote?: string | null;
+  createdAt: string;
+}
 
 interface StaffUser {
   id: string;
@@ -18,6 +34,7 @@ interface StaffUser {
 
 interface StaffData {
   staff: StaffUser[];
+  pendingRequests?: StaffAccessRequest[];
   hierarchy: {
     owners: StaffUser[];
     managers: StaffUser[];
@@ -31,6 +48,7 @@ interface StaffData {
     total: number;
     active: number;
     inactive: number;
+    pendingRequests?: number;
   };
 }
 
@@ -88,6 +106,56 @@ export function StaffView({
     shift: string;
   } | null>(null);
   const [editErr, setEditErr] = useState<string | null>(null);
+  const [reqSelections, setReqSelections] = useState<Record<string, { role: string; department: string; shift: string }>>({});
+  const [reqMessage, setReqMessage] = useState<{ ok?: string; error?: string } | null>(null);
+
+  const canManageStaffRow = (targetRole: string) => {
+    if (targetRole === 'owner') return false;
+    if (data.callerRole === 'owner') return true;
+    if (data.callerRole === 'manager') return targetRole === 'frontdesk' || targetRole === 'housekeeping';
+    return false;
+  };
+
+  const getReqSelection = (reqId: string) =>
+    reqSelections[reqId] || {
+      role: data.allowedRoles.includes('frontdesk') ? 'frontdesk' : data.allowedRoles[0] || 'frontdesk',
+      department: departmentOptions[0]?.value || 'Front Office',
+      shift: shiftOptions[0]?.value || 'General Shift (10:00 - 19:00)',
+    };
+
+  const handleApproveRequest = (reqId: string) => {
+    const sel = getReqSelection(reqId);
+    setReqMessage(null);
+    startTransition(async () => {
+      const res = await approveStaffRequestAction(reqId, sel);
+      if (res.ok) {
+        setReqMessage({ ok: res.message });
+        setData((prev) => ({
+          ...prev,
+          pendingRequests: (prev.pendingRequests || []).filter((r) => r.id !== reqId),
+        }));
+        window.location.reload();
+      } else {
+        setReqMessage({ error: res.error });
+      }
+    });
+  };
+
+  const handleRejectRequest = (reqId: string) => {
+    setReqMessage(null);
+    startTransition(async () => {
+      const res = await rejectStaffRequestAction(reqId);
+      if (res.ok) {
+        setReqMessage({ ok: res.message });
+        setData((prev) => ({
+          ...prev,
+          pendingRequests: (prev.pendingRequests || []).filter((r) => r.id !== reqId),
+        }));
+      } else {
+        setReqMessage({ error: res.error });
+      }
+    });
+  };
 
   const handleSaveEditStaff = (e: React.FormEvent) => {
     e.preventDefault();
@@ -262,13 +330,104 @@ export function StaffView({
               Enterprise Delegation Rules Enforced ({data.callerRole === 'owner' ? 'Logged in as Property Owner' : 'Logged in as General Manager'})
             </h4>
             <p className="text-muted-foreground leading-relaxed font-normal">
-              • <strong>Property Owners</strong> have full authority to appoint General Managers (GM) and all departmental staff.<br />
-              • <strong>General Managers (GM)</strong> are strictly restricted to provisioning Front Desk and Housekeeping staff. GMs cannot promote users to Owner or Manager.<br />
-              • <strong>Front Desk &amp; Housekeeping</strong> accounts have no user provisioning access and only execute operational tasks.
+              • <strong>Property Owners</strong> have full authority to appoint General Managers (GM), Accountants, and all departmental staff.<br />
+              • <strong>General Managers (GM)</strong> are strictly restricted to provisioning and approving Front Desk and Housekeeping staff. GMs cannot appoint, edit, or suspend Owners, Accountants, or Managers.<br />
+              • <strong>Google 1-Click Staff Requests:</strong> Any staff member who tries Google 1-Click Login with your Hotel Code can send an access request below for you to assign their role.
             </p>
           </div>
         </div>
       </div>
+
+      {/* Pending Google 1-Click Staff Access Requests */}
+      {((data.pendingRequests && data.pendingRequests.length > 0) || reqMessage) && (
+        <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 p-5 space-y-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+                <span>📩 Pending Staff Access Requests ({data.pendingRequests?.length || 0})</span>
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Staff who verified via Google 1-Click Login and requested to join this hotel. Assign a role within your hierarchy and approve.
+              </p>
+            </div>
+          </div>
+
+          {reqMessage?.ok && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
+              {reqMessage.ok}
+            </div>
+          )}
+          {reqMessage?.error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900">
+              {reqMessage.error}
+            </div>
+          )}
+
+          {(data.pendingRequests || []).length > 0 && (
+            <div className="space-y-3">
+              {(data.pendingRequests || []).map((req) => {
+                const sel = getReqSelection(req.id);
+                return (
+                  <div key={req.id} className="rounded-xl border border-border bg-card p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-foreground">{req.fullName}</div>
+                      <div className="text-xs font-mono text-muted-foreground">{req.email}</div>
+                      {req.requestedNote && (
+                        <div className="text-[11px] text-foreground/80 mt-1">Note: {req.requestedNote}</div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="w-44">
+                        <CustomDropdown
+                          size="sm"
+                          value={sel.role}
+                          onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, role: v } }))}
+                          options={data.allowedRoles.map((r) => ({ value: r, label: r.toUpperCase() }))}
+                          aria-label="Assign role"
+                        />
+                      </div>
+                      <div className="w-44">
+                        <CustomDropdown
+                          size="sm"
+                          value={sel.department}
+                          onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, department: v } }))}
+                          options={departmentOptions}
+                          aria-label="Assign department"
+                        />
+                      </div>
+                      <div className="w-48">
+                        <CustomDropdown
+                          size="sm"
+                          value={sel.shift}
+                          onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, shift: v } }))}
+                          options={shiftOptions}
+                          aria-label="Assign shift"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => handleApproveRequest(req.id)}
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        Approve &amp; Add
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => handleRejectRequest(req.id)}
+                        className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tabs & Search Controls */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-border pb-3">
@@ -379,40 +538,44 @@ export function StaffView({
                       <span className="text-[11px] text-muted-foreground">{s.department} · {s.shift}</span>
                     </div>
                     <div className="flex items-center gap-2 pt-1">
-                      {s.role !== 'owner' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditErr(null);
-                            setEditingStaff({
-                              id: s.id,
-                              fullName: s.fullName,
-                              role: s.role,
-                              department: s.department,
-                              shift: s.shift,
-                            });
-                          }}
-                          className="min-h-[34px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors cursor-pointer"
-                        >
-                          ✏️ Edit
-                        </button>
+                      {canManageStaffRow(s.role) ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditErr(null);
+                              setEditingStaff({
+                                id: s.id,
+                                fullName: s.fullName,
+                                role: s.role,
+                                department: s.department,
+                                shift: s.shift,
+                              });
+                            }}
+                            className="min-h-[34px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors cursor-pointer"
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(s.id)}
+                            disabled={pending}
+                            className="flex-1 min-h-[34px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors"
+                          >
+                            {s.isActive ? 'Suspend' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveStaff(s.id, s.fullName)}
+                            disabled={pending}
+                            className="flex-1 min-h-[34px] rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition-colors"
+                          >
+                            Remove
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-muted-foreground">Owner-managed tier</span>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(s.id)}
-                        disabled={pending}
-                        className="flex-1 min-h-[34px] rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition-colors"
-                      >
-                        {s.isActive ? 'Suspend' : 'Activate'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveStaff(s.id, s.fullName)}
-                        disabled={pending}
-                        className="flex-1 min-h-[34px] rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition-colors"
-                      >
-                        Remove
-                      </button>
                     </div>
                   </div>
                 );
@@ -479,41 +642,45 @@ export function StaffView({
                         </span>
                       </td>
                       <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
-                        {s.role !== 'owner' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditErr(null);
-                              setEditingStaff({
-                                id: s.id,
-                                fullName: s.fullName,
-                                role: s.role,
-                                department: s.department,
-                                shift: s.shift,
-                              });
-                            }}
-                            disabled={pending}
-                            className="min-h-[36px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
-                          >
-                            ✏️ Edit
-                          </button>
+                        {canManageStaffRow(s.role) ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditErr(null);
+                                setEditingStaff({
+                                  id: s.id,
+                                  fullName: s.fullName,
+                                  role: s.role,
+                                  department: s.department,
+                                  shift: s.shift,
+                                });
+                              }}
+                              disabled={pending}
+                              className="min-h-[36px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
+                            >
+                              ✏️ Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(s.id)}
+                              disabled={pending}
+                              className="min-h-[36px] rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors shadow-2xs"
+                            >
+                              {s.isActive ? 'Suspend' : 'Activate'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveStaff(s.id, s.fullName)}
+                              disabled={pending}
+                              className="min-h-[36px] rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 transition-colors shadow-2xs"
+                            >
+                              Remove
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-slate-400">Owner-managed</span>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(s.id)}
-                          disabled={pending}
-                          className="min-h-[36px] rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors shadow-2xs"
-                        >
-                          {s.isActive ? 'Suspend' : 'Activate'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveStaff(s.id, s.fullName)}
-                          disabled={pending}
-                          className="min-h-[36px] rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 transition-colors shadow-2xs"
-                        >
-                          Remove
-                        </button>
                       </td>
                     </tr>
                   );
@@ -815,15 +982,16 @@ export function StaffView({
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="staff-password" className="block font-bold text-slate-900">Temporary Password (Min 10 Chars) *</label>
+                  <label htmlFor="staff-password" className="block font-bold text-slate-900">
+                    Password (Optional — Google 1-Click Ready)
+                  </label>
                   <input
                     id="staff-password"
                     name="password"
                     type="password"
-                    required
-                    minLength={10}
-                    data-validate="min-password:10"
-                    defaultValue="HotelStaff123!"
+                    minLength={8}
+                    data-validate="min-password:8"
+                    placeholder="Leave blank for Google 1-Click / OTP"
                     className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3 font-mono font-medium text-slate-900 focus:border-teal-500 focus:outline-none"
                   />
                 </div>

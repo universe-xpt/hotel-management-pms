@@ -15,6 +15,16 @@ export interface SaasInvoiceRecord {
   billingPeriodEnd: string;
   paidAt?: string | null;
   paymentMethod?: string | null;
+  referenceNumber?: string | null;
+  notes?: string | null;
+  payerNotes?: string | null;
+  proofImageData?: string | null;
+  soldByName?: string | null;
+  verifiedByName?: string | null;
+  verifiedAt?: string | null;
+  rejectionReason?: string | null;
+  verificationSource?: string | null;
+  cashHandoverStatus?: string | null;
   createdAt: string;
 }
 
@@ -86,8 +96,24 @@ export function SaasInvoiceModal({ invoice, hotelName, onClose }: SaasInvoiceMod
               </p>
             </div>
             <div className="text-right">
-              <span className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-400">
-                TAX INVOICE
+              <span
+                className={`inline-block rounded-md px-2 py-0.5 text-xs font-bold uppercase ${
+                  invoice.status === 'paid'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-400'
+                    : invoice.status === 'proof_submitted'
+                    ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
+                    : invoice.status === 'rejected'
+                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                }`}
+              >
+                {invoice.status === 'paid'
+                  ? 'VERIFIED PAID RECEIPT'
+                  : invoice.status === 'proof_submitted'
+                  ? 'UNDER HQ VERIFICATION'
+                  : invoice.status === 'rejected'
+                  ? 'PROOF REJECTED'
+                  : 'PROFORMA / PAYMENT DUE'}
               </span>
               <p className="text-sm font-bold text-slate-900 dark:text-white mt-1.5">
                 {invoice.invoiceNumber}
@@ -116,17 +142,47 @@ export function SaasInvoiceModal({ invoice, hotelName, onClose }: SaasInvoiceMod
             </div>
             <div className="text-right">
               <p className="font-bold text-slate-400 uppercase text-[10px] tracking-wider">
-                Billing Cycle & Period
+                Billing Cycle &amp; Verification Proof
               </p>
               <p className="font-semibold text-slate-800 dark:text-slate-200 mt-1">
                 {new Date(invoice.billingPeriodStart).toLocaleDateString('en-IN')} — {new Date(invoice.billingPeriodEnd).toLocaleDateString('en-IN')}
               </p>
               <p className="text-slate-500 dark:text-slate-400">
-                Method: {invoice.paymentMethod?.replace(/_/g, ' ') || 'Razorpay Mandate Auto-Debit'}
+                Method: {invoice.paymentMethod?.replace(/_/g, ' ') || 'Direct Transfer'}
               </p>
-              <p className="text-emerald-600 font-bold dark:text-emerald-400">
-                Status: PAID IN FULL ✓
-              </p>
+              {invoice.referenceNumber && (
+                <p className="text-slate-700 dark:text-slate-300 font-mono">
+                  Ref / UTR: <strong>{invoice.referenceNumber}</strong>
+                </p>
+              )}
+              {invoice.soldByName && (
+                <p className="text-slate-500 dark:text-slate-400">
+                  Accountable Rep: <strong>{invoice.soldByName}</strong>
+                </p>
+              )}
+              {invoice.verificationSource && (
+                <p className="text-slate-600 dark:text-slate-300">
+                  Source:{' '}
+                  <strong>
+                    {invoice.verificationSource === 'bank_statement_csv'
+                      ? 'Bank Statement Reconciled'
+                      : invoice.verificationSource === 'razorpay_webhook'
+                      ? 'Razorpay Signed Webhook'
+                      : invoice.verificationSource === 'cash_handover'
+                      ? 'HQ Cash Handover Verified'
+                      : 'HQ Bank Verification'}
+                  </strong>
+                </p>
+              )}
+              {invoice.status === 'paid' ? (
+                <p className="text-emerald-600 font-bold dark:text-emerald-400">
+                  PAID IN FULL ✓{invoice.verifiedByName ? ` (Verified by ${invoice.verifiedByName})` : ''}
+                </p>
+              ) : (
+                <p className="text-amber-600 font-bold dark:text-amber-400 uppercase">
+                  Status: {invoice.status.replace('_', ' ')}
+                </p>
+              )}
             </div>
           </div>
 
@@ -188,6 +244,19 @@ export function SaasInvoiceModal({ invoice, hotelName, onClose }: SaasInvoiceMod
               </div>
             </div>
           </div>
+
+          {invoice.proofImageData && (
+            <div className="mt-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                Attached Payment Proof / Receipt Screenshot
+              </p>
+              <img
+                src={invoice.proofImageData}
+                alt="Payment Proof"
+                className="max-h-56 rounded-lg border border-slate-200 object-contain"
+              />
+            </div>
+          )}
 
           {/* Footer Notes */}
           <div className="mt-6 border-t border-slate-200 pt-4 text-center text-[11px] text-slate-400 dark:border-white/10">

@@ -1746,6 +1746,166 @@ test('googleLoginSchema and verifyGoogleIdToken enforce RS256 signature, audienc
   await assert.rejects(() => verifyGoogleIdToken(tamperedJwt, clientId, { jwksLoader }), /signature/i);
 });
 
+test('Migration 068 and onboarding/staff-request schemas enforce paid HQ flow and passwordless 1-Click invites', () => {
+  const { approveStaffRequestSchema, googleAccessRequestSchema } = require('@erp/shared');
+
+  // Password is optional for Google 1-Click / Email OTP staff onboarding
+  const passwordlessStaff = createStaffSchema.safeParse({
+    email: 'Reception@Hotel.com',
+    fullName: 'Priya Nair',
+    role: 'frontdesk',
+  });
+  assert.equal(passwordlessStaff.success, true);
+  assert.equal(passwordlessStaff.data.email, 'reception@hotel.com');
+  assert.equal(passwordlessStaff.data.password, undefined);
+
+  // If password is supplied manually, minimum 8 characters enforced
+  assert.equal(
+    createStaffSchema.safeParse({
+      email: 'priya@hotel.com',
+      fullName: 'Priya Nair',
+      role: 'frontdesk',
+      password: 'short',
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    googleAccessRequestSchema.safeParse({
+      idToken: 'header.payload.signature_string_over_20',
+      tenant: 'royal-orchid',
+      note: 'Front desk morning shift',
+    }).success,
+    true,
+  );
+
+  assert.equal(
+    approveStaffRequestSchema.safeParse({
+      role: 'manager',
+      department: 'Management',
+      shift: 'General',
+    }).success,
+    true,
+  );
+
+  const migration = readFileSync(
+    resolve(__dirname, '../../../db/migrations/068_onboarding_and_staff_requests.sql'),
+    'utf8',
+  );
+  assert.match(migration, /create table if not exists hotel_onboarding_requests/);
+  assert.match(migration, /create table if not exists staff_access_requests/);
+  assert.match(migration, /tenant_isolation_staff_access_requests/);
+  assert.match(migration, /reference_number/);
+});
+
+test('Migration 069 and seller/proof/commission schemas validate attribution, screenshots, and payouts', () => {
+  const {
+    createPlatformSellerSchema,
+    markCommissionPaidSchema,
+    rejectSubscriptionInvoiceSchema,
+    submitSubscriptionProofSchema,
+    verifySubscriptionInvoiceSchema,
+  } = require('@erp/shared');
+
+  assert.equal(
+    createPlatformSellerSchema.safeParse({
+      fullName: 'Rahul Sharma',
+      email: 'rahul@company.com',
+      accountMode: 'dedicated',
+      commissionType: 'percent',
+      commissionValue: 10,
+      renewalCommissionPercent: 2,
+    }).success,
+    true,
+  );
+
+  assert.equal(
+    submitSubscriptionProofSchema.safeParse({
+      paymentMethod: 'offline_upi',
+      amountPaid: 5999,
+      referenceNumber: 'UTR4321098765',
+      proofImageData: 'data:image/jpeg;base64,/9j/4AAQ',
+    }).success,
+    true,
+  );
+
+  // Rejects non-image proof payload
+  assert.equal(
+    submitSubscriptionProofSchema.safeParse({
+      paymentMethod: 'offline_upi',
+      amountPaid: 5999,
+      referenceNumber: 'UTR4321098765',
+      proofImageData: 'https://evil.example/payload.exe',
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    verifySubscriptionInvoiceSchema.safeParse({ amountVerified: 5999, months: 1 }).success,
+    true,
+  );
+  assert.equal(
+    rejectSubscriptionInvoiceSchema.safeParse({ reason: 'UTR not credited in bank statement' }).success,
+    true,
+  );
+  assert.equal(
+    markCommissionPaidSchema.safeParse({ payoutReference: 'GPAY-887766' }).success,
+    true,
+  );
+
+  const migration = readFileSync(
+    resolve(__dirname, '../../../db/migrations/069_platform_sellers_proofs_commissions.sql'),
+    'utf8',
+  );
+  assert.match(migration, /create table if not exists platform_sellers/);
+  assert.match(migration, /create table if not exists platform_commissions/);
+  assert.match(migration, /proof_submitted/);
+  assert.match(migration, /proof_image_data/);
+  assert.match(migration, /onboarded_by_seller_id/);
+});
+
+test('Migration 070 and bank statement reconciler parse real CSV credits, extract UTRs, and lock duplicate UTRs', () => {
+  const { claimBankEntrySchema, importBankStatementSchema } = require('@erp/shared');
+  const { parseBankStatementCredits } = require('../src/platform/bank-reconcile');
+
+  const sampleCsv = [
+    'Date,Narration,Chq / Ref No.,Debit,Credit',
+    '25/12/2026,"UPI/CR/432109876543/ROYAL ORCHID HOTEL",432109876543,,"5,999.00"',
+    '25/12/2026,"NEFT/INHB26122599881/TAJ PALACE",INHB26122599881,,"19,999.00"',
+    '25/12/2026,"AWS CLOUD CHARGE",998877665544,2500.00,',
+    '25/12/2026,"UPI/CR/432109876543/DUPLICATE ROW",432109876543,,"5,999.00"',
+  ].join('\n');
+
+  const parsed = parseBankStatementCredits(sampleCsv);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].txnDate, '2026-12-25');
+  assert.equal(parsed[0].utrNumber, '432109876543');
+  assert.equal(parsed[0].creditAmount, 5999);
+  assert.equal(parsed[1].utrNumber, 'INHB26122599881');
+  assert.equal(parsed[1].creditAmount, 19999);
+
+  assert.equal(
+    importBankStatementSchema.safeParse({ csvText: sampleCsv, batchLabel: 'HDFC Dec 25' }).success,
+    true,
+  );
+  assert.equal(
+    claimBankEntrySchema.safeParse({
+      tenantId: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+      billingCycle: 'monthly',
+    }).success,
+    true,
+  );
+
+  const migration = readFileSync(
+    resolve(__dirname, '../../../db/migrations/070_authentic_payment_verification.sql'),
+    'utf8',
+  );
+  assert.match(migration, /platform_subscription_invoices_utr_unique_idx/);
+  assert.match(migration, /create table if not exists platform_bank_statement_entries/);
+  assert.match(migration, /verification_source/);
+  assert.match(migration, /cash_handover_status/);
+});
+
 
 
 

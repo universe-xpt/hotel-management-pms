@@ -28,6 +28,100 @@ export const googleLoginSchema = z.object({
 });
 export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
 
+export const googleAccessRequestSchema = z.object({
+  idToken: z.string().min(20).max(8000),
+  tenant: z.string().trim().min(2).max(41),
+  note: z.string().trim().max(300).optional(),
+});
+export type GoogleAccessRequestInput = z.infer<typeof googleAccessRequestSchema>;
+
+export const approveStaffRequestSchema = z.object({
+  role: z.enum(['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']),
+  department: z.string().trim().min(2).max(80).default('Front Office'),
+  shift: z.string().trim().min(2).max(80).default('General'),
+});
+export type ApproveStaffRequestInput = z.infer<typeof approveStaffRequestSchema>;
+
+// --- Platform HQ Seller Attribution, Payment Proof, & Commission Schemas ---
+
+export const platformSellerAccountModes = ['dedicated', 'shared_roster', 'shared_login'] as const;
+export type PlatformSellerAccountMode = (typeof platformSellerAccountModes)[number];
+
+export const createPlatformSellerSchema = z.object({
+  fullName: z.string().trim().min(2, 'Seller name is required').max(120),
+  email: z.string().trim().toLowerCase().email().max(200).optional().or(z.literal('')).transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  phone: z.string().trim().max(30).optional(),
+  accountMode: z.enum(platformSellerAccountModes).default('shared_roster'),
+  canAutoMarkPaid: z.boolean().default(false),
+  commissionType: z.enum(['percent', 'flat']).default('percent'),
+  commissionValue: z.number().min(0).max(100000).default(10),
+  renewalCommissionPercent: z.number().min(0).max(100).default(0),
+  password: z
+    .string()
+    .max(100)
+    .optional()
+    .or(z.literal(''))
+    .transform((v) => (v && v.trim() ? v.trim() : undefined))
+    .refine((v) => v === undefined || v.length >= 8, 'Password must be at least 8 characters if set'),
+});
+export type CreatePlatformSellerInput = z.infer<typeof createPlatformSellerSchema>;
+
+export const updatePlatformSellerSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
+  canAutoMarkPaid: z.boolean().optional(),
+  commissionType: z.enum(['percent', 'flat']).optional(),
+  commissionValue: z.number().min(0).max(100000).optional(),
+  renewalCommissionPercent: z.number().min(0).max(100).optional(),
+  isActive: z.boolean().optional(),
+});
+export type UpdatePlatformSellerInput = z.infer<typeof updatePlatformSellerSchema>;
+
+export const submitSubscriptionProofSchema = z.object({
+  invoiceId: z.string().uuid().optional(),
+  planKey: z.enum(['starter', 'growth', 'enterprise']).optional(),
+  billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
+  paymentMethod: z.enum(['offline_upi', 'offline_bank_transfer', 'offline_cash', 'offline_cheque']).default('offline_upi'),
+  amountPaid: z.number().positive('Paid amount must be greater than zero'),
+  referenceNumber: z.string().trim().min(3, 'UTR / transaction reference is required').max(100),
+  payerNotes: z.string().trim().max(300).optional(),
+  proofImageData: z
+    .string()
+    .max(2_800_000, 'Proof image exceeds 2 MB limit')
+    .refine((val) => !val || val.startsWith('data:image/'), 'Proof must be a PNG/JPEG/WebP image')
+    .optional(),
+});
+export type SubmitSubscriptionProofInput = z.infer<typeof submitSubscriptionProofSchema>;
+
+export const verifySubscriptionInvoiceSchema = z.object({
+  amountVerified: z.number().min(0).optional(),
+  paymentMethod: z.enum(['offline_cash', 'offline_upi', 'offline_bank_transfer', 'offline_cheque', 'razorpay_mandate']).optional(),
+  referenceNumber: z.string().trim().max(100).optional(),
+  notes: z.string().trim().max(300).optional(),
+  months: z.number().int().min(1).max(24).optional(),
+});
+
+export const rejectSubscriptionInvoiceSchema = z.object({
+  reason: z.string().trim().min(3, 'Please specify why the proof was rejected').max(300),
+});
+
+export const markCommissionPaidSchema = z.object({
+  payoutReference: z.string().trim().min(2, 'Payout reference / UTR is required').max(100),
+  payoutNotes: z.string().trim().max(300).optional(),
+});
+
+export const importBankStatementSchema = z.object({
+  csvText: z.string().trim().min(5, 'Paste or upload bank statement rows').max(500_000),
+  batchLabel: z.string().trim().max(80).optional(),
+});
+
+export const claimBankEntrySchema = z.object({
+  tenantId: z.string().uuid(),
+  planKey: z.enum(['starter', 'growth', 'enterprise']).optional(),
+  billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
+  sellerId: z.string().uuid().optional().or(z.literal('')).transform((v) => (v ? v : undefined)),
+});
+
 export const createUserSchema = z.object({
   email: z.string().email().max(200),
   fullName: z.string().min(1).max(120),
@@ -479,7 +573,13 @@ export const createStaffSchema = z.object({
   role: z.enum(['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']),
   department: z.string().trim().min(2).max(80).default('Front Office'),
   shift: z.string().trim().min(2).max(80).default('General'),
-  password: z.string().min(8, 'Use at least 8 characters').max(200).default('HotelStaff123!'),
+  password: z
+    .string()
+    .max(200)
+    .optional()
+    .or(z.literal(''))
+    .transform((v) => (v && v.trim() ? v.trim() : undefined))
+    .refine((v) => v === undefined || v.length >= 8, 'Use at least 8 characters if setting a manual password'),
 });
 
 export type CreateStaffInput = z.infer<typeof createStaffSchema>;

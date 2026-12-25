@@ -10,8 +10,15 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { hash } from 'bcryptjs';
-import { CreateStaffInput, FEATURES, createStaffSchema } from '@erp/shared';
+import {
+  ApproveStaffRequestInput,
+  CreateStaffInput,
+  FEATURES,
+  approveStaffRequestSchema,
+  createStaffSchema,
+} from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { Roles } from '../common/roles';
@@ -74,8 +81,19 @@ export class UsersController {
         housekeeping: rows.filter((r) => r.role === 'housekeeping'),
       };
 
+      const pendingRequests = (
+        await c.query(
+          `select id, email, full_name as "fullName", requested_note as "requestedNote", created_at as "createdAt"
+           from staff_access_requests
+           where property_id = $1 and status = 'pending'
+           order by created_at desc`,
+          [user.propertyId],
+        )
+      ).rows;
+
       return {
         staff: rows,
+        pendingRequests,
         hierarchy,
         callerRole: user.role,
         allowedRoles,
@@ -83,6 +101,7 @@ export class UsersController {
           total: rows.length,
           active: rows.filter((r) => r.isActive).length,
           inactive: rows.filter((r) => !r.isActive).length,
+          pendingRequests: pendingRequests.length,
         },
       };
     });
@@ -105,7 +124,8 @@ export class UsersController {
     }
 
     const email = body.email.toLowerCase().trim();
-    const passwordHash = await hash(body.password, 10);
+    const rawPassword = body.password || randomBytes(24).toString('hex');
+    const passwordHash = await hash(rawPassword, 10);
 
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       // 2. Check user seat limit against subscription plan
@@ -365,6 +385,143 @@ export class UsersController {
       });
 
       return { success: true, removedUserId: targetUserId };
+    });
+  }
+
+  @Post('requests/:id/approve')
+  async approveAccessRequest(
+    @CurrentUser() user: AuthUser,
+    @Param('id') requestId: string,
+    @Body(new ZodPipe(approveStaffRequestSchema)) body: ApproveStaffRequestInput,
+  ) {
+    if (user.role === 'manager' && (body.role === 'owner' || body.role === 'manager' || body.role === 'accountant')) {
+      throw new ForbiddenException(
+        'General Managers can only approve requests as Front Desk or Housekeeping. Contact the Property Owner to approve Managers, Accountants, or Owners.',
+      );
+    }
+
+    if (user.role !== 'owner' && user.role !== 'manager') {
+      throw new ForbiddenException('You do not have authorization to approve staff access requests.');
+    }
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const reqRow = (
+        await c.query(
+          `select id, email, full_name as "fullName"
+           from staff_access_requests
+           where id = $1 and property_id = $2 and status = 'pending'`,
+          [requestId, user.propertyId],
+        )
+      ).rows[0];
+
+      if (!reqRow) {
+        throw new NotFoundException('Pending staff access request not found.');
+      }
+
+      const {
+        rows: [{ n }],
+      } = await c.query(
+        `select count(*)::int as n
+         from property_users pu
+         join users u on u.id = pu.user_id and u.tenant_id = pu.tenant_id
+         where pu.property_id = $1 and u.is_active`,
+        [user.propertyId],
+      );
+      await this.entitlements.assertWithinLimit(user.tenantId, user.propertyId, FEATURES.CORE_USERS, n);
+
+      const email = String(reqRow.email).toLowerCase().trim();
+      let targetUserId: string;
+      const existingUser = (
+        await c.query(`select id from users where tenant_id = $1 and lower(trim(email)) = $2`, [
+          user.tenantId,
+          email,
+        ])
+      ).rows[0];
+
+      if (existingUser) {
+        targetUserId = existingUser.id;
+        await c.query(`update users set full_name = $1, is_active = true where id = $2`, [
+          reqRow.fullName,
+          targetUserId,
+        ]);
+      } else {
+        const randomHash = await hash(randomBytes(24).toString('hex'), 10);
+        const inserted = (
+          await c.query(
+            `insert into users (tenant_id, email, password_hash, full_name, role)
+             values ($1, $2, $3, $4, $5)
+             returning id`,
+            [user.tenantId, email, randomHash, reqRow.fullName, body.role],
+          )
+        ).rows[0];
+        targetUserId = inserted.id;
+      }
+
+      await c.query(
+        `insert into property_users (tenant_id, property_id, user_id, role, department, shift, invited_by)
+         values ($1, $2, $3, $4, $5, $6, $7)
+         on conflict (tenant_id, property_id, user_id)
+         do update set role = excluded.role, department = excluded.department, shift = excluded.shift`,
+        [
+          user.tenantId,
+          user.propertyId,
+          targetUserId,
+          body.role,
+          body.department || 'Front Office',
+          body.shift || 'General',
+          user.id,
+        ],
+      );
+
+      await c.query(
+        `update staff_access_requests
+         set status = 'approved', assigned_role = $2, reviewed_by = $3, reviewed_at = now()
+         where id = $1`,
+        [requestId, body.role, user.id],
+      );
+
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'user.request_approve',
+        entity: 'staff_access_request',
+        entityId: requestId,
+        meta: { email, role: body.role, department: body.department, shift: body.shift },
+      });
+
+      return {
+        success: true,
+        message: `Approved ${reqRow.fullName} (${email}) as ${body.role.toUpperCase()}. They can now sign in with Google 1-Click.`,
+      };
+    });
+  }
+
+  @Post('requests/:id/reject')
+  async rejectAccessRequest(@CurrentUser() user: AuthUser, @Param('id') requestId: string) {
+    if (user.role !== 'owner' && user.role !== 'manager') {
+      throw new ForbiddenException('You do not have authorization to reject staff access requests.');
+    }
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const res = await c.query(
+        `update staff_access_requests
+         set status = 'rejected', reviewed_by = $3, reviewed_at = now()
+         where id = $1 and property_id = $2 and status = 'pending'
+         returning full_name as "fullName", email`,
+        [requestId, user.propertyId, user.id],
+      );
+      if (res.rowCount === 0) {
+        throw new NotFoundException('Pending staff access request not found.');
+      }
+      await this.audit.log(c, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        action: 'user.request_reject',
+        entity: 'staff_access_request',
+        entityId: requestId,
+        meta: { email: res.rows[0].email },
+      });
+      return { success: true, message: `Rejected access request from ${res.rows[0].fullName}.` };
     });
   }
 }

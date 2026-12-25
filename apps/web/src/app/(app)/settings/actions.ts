@@ -218,10 +218,14 @@ export async function onboardStaffSetting(fd: FormData) {
   const role = fd.get('role')?.toString().trim();
   const department = fd.get('department')?.toString().trim();
   const shift = fd.get('shift')?.toString().trim();
-  const password = fd.get('password')?.toString().trim() || 'HotelStaff123!';
+  const rawPassword = fd.get('password')?.toString().trim();
 
   if (!email || !fullName || !role) {
     redirect('/settings?tab=staff&error=Email%2C+Full+Name%2C+and+Role+are+required.');
+  }
+
+  if (rawPassword && rawPassword.length < 8) {
+    redirect('/settings?tab=staff&error=Optional+password+must+be+at+least+8+characters.');
   }
 
   let error: string | null = null;
@@ -234,7 +238,7 @@ export async function onboardStaffSetting(fd: FormData) {
         role,
         department: department || 'Front Office',
         shift: shift || 'General',
-        password,
+        ...(rawPassword ? { password: rawPassword } : {}),
       }),
     });
   } catch (e) {
@@ -245,7 +249,7 @@ export async function onboardStaffSetting(fd: FormData) {
   if (error) {
     redirect(`/settings?tab=staff&error=${encodeURIComponent(error)}`);
   }
-  redirect(`/settings?tab=staff&ok=Onboarded+${encodeURIComponent(fullName)}+successfully`);
+  redirect(`/settings?tab=staff&ok=Onboarded+${encodeURIComponent(fullName)}+for+Google+1-Click+or+OTP+login`);
 }
 
 // --- Petty Cash Categories & Vendors Actions ---

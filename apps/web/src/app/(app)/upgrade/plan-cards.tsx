@@ -37,6 +37,8 @@ interface PlanCardsProps {
     };
     currentTier: PlanTierConfig;
     razorpayKeyId: string;
+    isRazorpayLive?: boolean;
+    canSimulate?: boolean;
   } | null;
   hotelName?: string;
   customerEmail?: string;
@@ -60,7 +62,15 @@ export function PlanCards({
 
   // Modals state
   const [checkoutTier, setCheckoutTier] = useState<PlanTierConfig | null>(null);
+  const [payingInvoice, setPayingInvoice] = useState<SaasInvoiceRecord | null>(null);
   const [viewInvoice, setViewInvoice] = useState<SaasInvoiceRecord | null>(null);
+
+  const openActionableInvoices = (subDetails?.invoices || []).filter(
+    (inv) => inv.status === 'pending' || inv.status === 'rejected',
+  );
+  const awaitingVerifyInvoices = (subDetails?.invoices || []).filter(
+    (inv) => inv.status === 'proof_submitted',
+  );
 
   // Normalize aliases: basic -> starter, plus -> growth
   const normalizedCurrent = currentPlan === 'basic' ? 'starter' : currentPlan === 'plus' ? 'growth' : currentPlan;
@@ -199,62 +209,98 @@ export function PlanCards({
           </div>
         </div>
 
+        {/* Assigned Pending / Rejected Invoices Requiring Proof */}
+        {openActionableInvoices.length > 0 && (
+          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200 space-y-2">
+            {openActionableInvoices.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-bold">
+                    {inv.status === 'rejected' ? '❌ Payment Proof Rejected' : '🧾 Pending Subscription Invoice Assigned'}:{' '}
+                    <span className="font-mono">{inv.invoiceNumber}</span> · ₹{Number(inv.amount).toLocaleString('en-IN')} ({inv.planKey.toUpperCase()})
+                  </p>
+                  {inv.rejectionReason && (
+                    <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
+                      HQ Note: {inv.rejectionReason}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayingInvoice(inv)}
+                  className="shrink-0 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
+                >
+                  Pay &amp; Upload Proof →
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {awaitingVerifyInvoices.length > 0 && (
+          <div className="mt-4 rounded-xl border border-sky-300 bg-sky-50 p-4 text-xs text-sky-950 dark:border-sky-800/50 dark:bg-sky-950/30 dark:text-sky-200">
+            <strong>🔍 Proof Under HQ Verification:</strong> {awaitingVerifyInvoices.map((i) => `${i.invoiceNumber} (₹${Number(i.amount).toLocaleString('en-IN')}, Ref: ${i.referenceNumber || 'Uploaded'})`).join(', ')} — Platform HQ will verify and activate shortly.
+          </div>
+        )}
+
         {/* Past Due Grace Period Alert */}
-        {isPastDue && (
+        {isPastDue && openActionableInvoices.length === 0 && awaitingVerifyInvoices.length === 0 && (
           <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-200">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <span className="text-base">⚠️</span>
                 <span>
-                  <strong>Payment Mandate Past Due:</strong> Your property is currently operating in read-only grace period. Re-authorize your auto-debit mandate to restore instant write permissions.
+                  <strong>Subscription Payment Due:</strong> Your property is in read-only mode until your subscription payment is verified by Platform HQ.
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => handleSimulate('charge_success')}
-                className="shrink-0 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-rose-700"
-              >
-                Pay & Restore Active
-              </button>
+              {subDetails?.currentTier && (
+                <button
+                  type="button"
+                  onClick={() => setCheckoutTier(subDetails.currentTier)}
+                  className="shrink-0 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-rose-700 cursor-pointer"
+                >
+                  Pay / Submit Proof
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {/* Demo Mandate Simulation Toolbar */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 p-3 text-xs border border-border">
-          <span className="font-bold text-foreground flex items-center gap-1.5">
-            <span>🧪</span>
-            <span>SaaS Billing Testing Toolbar:</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isSimulating}
-              onClick={() => handleSimulate('charge_success')}
-              className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
-              title="Simulates bank recurring payment webhook, advances period by 30 days and generates tax invoice"
-            >
-              ⚡ Simulate Auto-Debit (+30d)
-            </button>
-            <button
-              type="button"
-              disabled={isSimulating}
-              onClick={() => handleSimulate('payment_failed')}
-              className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
-              title="Simulates payment failure putting the property in past-due read-only grace period"
-            >
-              ⚠️ Simulate Payment Failure
-            </button>
-            <button
-              type="button"
-              disabled={isSimulating}
-              onClick={() => handleSimulate('reactivate')}
-              className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted shadow-2xs"
-            >
-              🔄 Restore Active
-            </button>
+        {/* Demo Mandate Simulation Toolbar (Dev / Sandbox Only) */}
+        {subDetails?.canSimulate && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 p-3 text-xs border border-border">
+            <span className="font-bold text-foreground flex items-center gap-1.5">
+              <span>🧪</span>
+              <span>SaaS Billing Sandbox Toolbar (Dev Only):</span>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isSimulating}
+                onClick={() => handleSimulate('charge_success')}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
+              >
+                ⚡ Simulate Auto-Debit (+30d)
+              </button>
+              <button
+                type="button"
+                disabled={isSimulating}
+                onClick={() => handleSimulate('payment_failed')}
+                className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
+              >
+                ⚠️ Simulate Payment Failure
+              </button>
+              <button
+                type="button"
+                disabled={isSimulating}
+                onClick={() => handleSimulate('reactivate')}
+                className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted shadow-2xs"
+              >
+                🔄 Restore Active
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* 3 Tier Cards */}
@@ -456,7 +502,7 @@ export function PlanCards({
                   <th className="p-3">Invoice Number</th>
                   <th className="p-3">Plan Edition</th>
                   <th className="p-3">Billing Period</th>
-                  <th className="p-3">Payment Method</th>
+                  <th className="p-3">Method &amp; UTR Proof</th>
                   <th className="p-3 text-right">Amount (₹)</th>
                   <th className="p-3 text-center">Status</th>
                   <th className="p-3 text-right">Actions</th>
@@ -465,30 +511,61 @@ export function PlanCards({
               <tbody className="divide-y divide-border">
                 {subDetails.invoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-muted/30">
-                    <td className="p-3 font-bold text-foreground">{inv.invoiceNumber}</td>
+                    <td className="p-3 font-bold text-foreground">
+                      <div>{inv.invoiceNumber}</div>
+                      {inv.soldByName && (
+                        <div className="text-[10px] font-normal text-muted-foreground">Rep: {inv.soldByName}</div>
+                      )}
+                    </td>
                     <td className="p-3 capitalize text-foreground">{inv.planKey}</td>
                     <td className="p-3 text-muted-foreground">
                       {new Date(inv.billingPeriodStart).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} — {new Date(inv.billingPeriodEnd).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
                     <td className="p-3 text-muted-foreground text-[11px]">
-                      {inv.paymentMethod?.replace(/_/g, ' ') || 'Razorpay Mandate'}
+                      <div>{inv.paymentMethod?.replace(/_/g, ' ') || 'Direct Transfer'}</div>
+                      {inv.referenceNumber && (
+                        <div className="font-mono text-[10px] text-foreground">Ref: {inv.referenceNumber}</div>
+                      )}
                     </td>
                     <td className="p-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">
                       ₹{Number(inv.amount).toLocaleString('en-IN')}
                     </td>
                     <td className="p-3 text-center">
-                      <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-400">
-                        ✓ PAID
-                      </span>
+                      {inv.status === 'paid' ? (
+                        <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-400">
+                          ✓ PAID
+                        </span>
+                      ) : inv.status === 'proof_submitted' ? (
+                        <span className="rounded bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                          🔍 VERIFYING
+                        </span>
+                      ) : inv.status === 'rejected' ? (
+                        <span className="rounded bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                          ✕ REJECTED
+                        </span>
+                      ) : (
+                        <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                          ⏳ PENDING
+                        </span>
+                      )}
                     </td>
-                    <td className="p-3 text-right">
+                    <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                      {(inv.status === 'pending' || inv.status === 'rejected') && (
+                        <button
+                          type="button"
+                          onClick={() => setPayingInvoice(inv)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
+                        >
+                          Upload Proof
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setViewInvoice(inv)}
                         className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-2xs hover:bg-muted/40 cursor-pointer"
                       >
-                        <span>🖨️</span>
-                        <span>View Receipt</span>
+                        <span>🧾</span>
+                        <span>{inv.status === 'paid' ? 'Paid Receipt' : 'View Details'}</span>
                       </button>
                     </td>
                   </tr>
@@ -504,20 +581,30 @@ export function PlanCards({
         )}
       </div>
 
-      {/* Razorpay Checkout Modal */}
-      {checkoutTier && (
+      {/* Razorpay / Offline Payment Proof Checkout Modal */}
+      {(checkoutTier || payingInvoice) && (
         <RazorpayCheckoutModal
           isOpen={true}
-          planKey={checkoutTier.key}
-          planName={checkoutTier.name}
-          monthlyPrice={checkoutTier.monthlyPriceInr}
-          razorpayKeyId={subDetails?.razorpayKeyId || 'rzp_test_erp_saas_demo'}
+          planKey={payingInvoice ? payingInvoice.planKey : checkoutTier!.key}
+          planName={payingInvoice ? `${payingInvoice.planKey.toUpperCase()} Edition` : checkoutTier!.name}
+          monthlyPrice={
+            payingInvoice
+              ? Number(payingInvoice.amount)
+              : checkoutTier!.monthlyPriceInr
+          }
+          razorpayKeyId={subDetails?.razorpayKeyId || ''}
+          isRazorpayLive={Boolean(subDetails?.isRazorpayLive)}
+          assignedInvoice={payingInvoice}
           customerName={customerName}
           customerEmail={customerEmail}
-          onClose={() => setCheckoutTier(null)}
-          onSuccess={() => {
-            setSuccess(`Subscription successfully upgraded to ${checkoutTier.name}! Entitlements refreshed.`);
+          onClose={() => {
             setCheckoutTier(null);
+            setPayingInvoice(null);
+          }}
+          onSuccess={(msg) => {
+            setSuccess(msg || 'Subscription payment processed cleanly! Refreshing status...');
+            setCheckoutTier(null);
+            setPayingInvoice(null);
             setTimeout(() => window.location.reload(), 1200);
           }}
         />

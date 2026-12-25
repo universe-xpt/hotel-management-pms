@@ -8,9 +8,10 @@ import { selfOnboardAction } from './actions';
 
 interface OnboardFormProps {
   initialError?: string;
+  initialOk?: string;
 }
 
-export function OnboardForm({ initialError }: OnboardFormProps) {
+export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(initialError ?? null);
@@ -26,8 +27,8 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
 
   const [ownerName, setOwnerName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
-  const [ownerPassword, setOwnerPassword] = useState('OwnerPass123!');
-  const [showPassword, setShowPassword] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [notes, setNotes] = useState('');
 
   const [seedInitialRooms, setSeedInitialRooms] = useState(false); // Default to clean fresh blank slate!
   const [initialFloors, setInitialFloors] = useState(3);
@@ -53,9 +54,6 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
       case 'contactEmail':
         if (!trimmed && !force) return null;
         return validateEmail(trimmed, true);
-      case 'ownerPassword':
-        if (!value && !force) return null;
-        return validatePassword(value, 8, true);
       default:
         return null;
     }
@@ -107,11 +105,10 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
       const nextErrs = {
         ownerName: checkOnboardField('ownerName', ownerName, true),
         contactEmail: checkOnboardField('contactEmail', contactEmail, true),
-        ownerPassword: checkOnboardField('ownerPassword', ownerPassword, true),
       };
-      setTouched((prev) => ({ ...prev, ownerName: true, contactEmail: true, ownerPassword: true }));
+      setTouched((prev) => ({ ...prev, ownerName: true, contactEmail: true }));
       setFieldErrors((prev) => ({ ...prev, ...nextErrs }));
-      if (nextErrs.ownerName || nextErrs.contactEmail || nextErrs.ownerPassword) {
+      if (nextErrs.ownerName || nextErrs.contactEmail) {
         setLocalError('Please fix the highlighted owner account fields before continuing.');
         return false;
       }
@@ -172,6 +169,7 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
         ))}
       </div>
 
+      {initialOk && <Banner ok={initialOk} />}
       {localError && <Banner error={localError} />}
 
       <form
@@ -189,13 +187,12 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
         <input type="hidden" name="name" value={name} />
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="contactPhone" value={contactPhone} />
+        <input type="hidden" name="city" value={city} />
         <input type="hidden" name="planKey" value={planKey} />
+        <input type="hidden" name="billingCycle" value={billingCycle} />
         <input type="hidden" name="ownerName" value={ownerName} />
         <input type="hidden" name="contactEmail" value={contactEmail} />
-        <input type="hidden" name="ownerPassword" value={ownerPassword} />
-        <input type="hidden" name="seedInitialRooms" value={seedInitialRooms ? 'true' : 'false'} />
-        <input type="hidden" name="initialFloors" value={initialFloors} />
-        <input type="hidden" name="roomsPerFloor" value={roomsPerFloor} />
+        <input type="hidden" name="notes" value={notes} />
 
         {/* ========================================================= */}
         {/* STEP 1: HOTEL & PROPERTY INFO */}
@@ -573,43 +570,48 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
               </div>
 
               <div className="min-w-0">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Master Password *
-                  </label>
+                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
+                  Billing Cycle Preference
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+                    onClick={() => setBillingCycle('monthly')}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer ${
+                      billingCycle === 'monthly'
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
                   >
-                    {showPassword ? 'Hide' : 'Show'}
+                    Monthly Billing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('annual')}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer ${
+                      billingCycle === 'annual'
+                        ? 'border-emerald-700 bg-emerald-700 text-white'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    Annual (2 Mo Free)
                   </button>
                 </div>
+              </div>
+
+              <div className="sm:col-span-2 min-w-0">
+                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
+                  Notes / Room Count (Optional)
+                </label>
                 <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  data-error-managed="true"
-                  aria-invalid={Boolean(fieldErrors.ownerPassword)}
-                  minLength={8}
-                  placeholder="••••••••••••"
-                  value={ownerPassword}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setOwnerPassword(val);
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      ownerPassword: checkOnboardField('ownerPassword', val, Boolean(touched.ownerPassword)),
-                    }));
-                  }}
-                  onBlur={() => {
-                    setTouched((prev) => ({ ...prev, ownerPassword: true }));
-                    setFieldErrors((prev) => ({ ...prev, ownerPassword: checkOnboardField('ownerPassword', ownerPassword, true) }));
-                  }}
-                  className={`${inputCls} font-mono`}
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g. 28 rooms, preferred UPI / face-to-face onboarding"
+                  className={inputCls}
                 />
-                <FieldError message={fieldErrors.ownerPassword} />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Minimum 8 characters. You can change this anytime.
+                  No password setup needed here: once your subscription payment is confirmed by our onboarding team, you sign in immediately with Google 1-Click or Email OTP.
                 </p>
               </div>
             </div>
@@ -826,11 +828,11 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
               {isSubmitting ? (
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  <span>Provisioning Hotel…</span>
+                  <span>Submitting Request…</span>
                 </>
               ) : (
                 <>
-                  <span>🚀 Launch Hotel &amp; Start Free Trial</span>
+                  <span>📩 Submit Onboarding &amp; Subscription Request</span>
                 </>
               )}
             </button>

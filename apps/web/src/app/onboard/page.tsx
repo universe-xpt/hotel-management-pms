@@ -62,7 +62,7 @@ export default async function OnboardPage(props: OnboardPageProps) {
         </div>
 
         {/* Onboarding Wizard Card */}
-        <OnboardForm initialError={searchParams.error} />
+        <OnboardForm initialError={searchParams.error} initialOk={searchParams.ok} />
 
         {/* Footer Guarantee */}
         <div className="text-center text-xs text-slate-500 space-y-1 pt-4 pb-12">

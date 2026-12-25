@@ -101,6 +101,11 @@ export function LoginForm() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [unlinkedGoogleToken, setUnlinkedGoogleToken] = useState<string | null>(null);
+  const [requestHotelCode, setRequestHotelCode] = useState<string>('');
+  const [requestNote, setRequestNote] = useState<string>('');
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestSuccess, setRequestSuccess] = useState<string | null>(null);
   const [googleAccountLabel, setGoogleAccountLabel] = useState<string>('');
   const [googleWorkspaces, setGoogleWorkspaces] = useState<GoogleWorkspaceChoice[]>([]);
   const googleBtnRef = useRef<HTMLDivElement>(null);
@@ -110,6 +115,8 @@ export function LoginForm() {
   const completeGoogleLogin = useCallback(async (idToken: string, selectedTenant?: string) => {
     setGoogleBusy(true);
     setGoogleError(null);
+    setRequestSuccess(null);
+    setUnlinkedGoogleToken(null);
     try {
       const res = await fetch('/api/auth/google', {
         method: 'POST',
@@ -121,6 +128,10 @@ export function LoginForm() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
+        if (data?.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
+          setUnlinkedGoogleToken(idToken);
+          setRequestHotelCode(selectedTenant || '');
+        }
         setGoogleError(data.error || 'Google 1-Click Sign-In failed. Please try again.');
         setGoogleBusy(false);
         return;
@@ -404,6 +415,85 @@ export function LoginForm() {
             <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 flex items-start gap-2">
               <span className="text-sm shrink-0">⚠️</span>
               <span className="font-medium leading-relaxed">{googleError}</span>
+            </div>
+          )}
+
+          {requestSuccess && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200 flex items-start gap-2">
+              <span className="text-sm shrink-0">✓</span>
+              <span className="font-semibold leading-relaxed">{requestSuccess}</span>
+            </div>
+          )}
+
+          {unlinkedGoogleToken && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 dark:border-amber-800/60 dark:bg-amber-950/30 p-4 space-y-3 animate-in fade-in">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black text-foreground">
+                    Request Staff Role Access to Your Hotel
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Your Google identity is verified. Enter your hotel code to ask the Owner or Manager to assign your role.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUnlinkedGoogleToken(null)}
+                  className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  placeholder="Hotel Organization Code (e.g. royal-orchid)"
+                  value={requestHotelCode}
+                  onChange={(e) => setRequestHotelCode(e.target.value.toLowerCase())}
+                  className="h-9 w-full rounded-xl border border-border bg-card px-3 text-xs font-mono text-foreground"
+                />
+                <input
+                  type="text"
+                  placeholder="Optional note (e.g. Front Desk morning shift)"
+                  value={requestNote}
+                  onChange={(e) => setRequestNote(e.target.value)}
+                  className="h-9 w-full rounded-xl border border-border bg-card px-3 text-xs text-foreground"
+                />
+                <button
+                  type="button"
+                  disabled={requestBusy || !requestHotelCode.trim()}
+                  onClick={async () => {
+                    setRequestBusy(true);
+                    setGoogleError(null);
+                    try {
+                      const res = await fetch('/api/auth/google/request-access', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          idToken: unlinkedGoogleToken,
+                          tenant: requestHotelCode.trim(),
+                          note: requestNote.trim() || undefined,
+                        }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok || !data.ok) {
+                        setGoogleError(data.error || 'Could not send access request.');
+                      } else {
+                        setRequestSuccess(data.message || 'Access request sent!');
+                        setUnlinkedGoogleToken(null);
+                        setRequestNote('');
+                      }
+                    } catch {
+                      setGoogleError('Network error while sending request.');
+                    } finally {
+                      setRequestBusy(false);
+                    }
+                  }}
+                  className="w-full rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+                >
+                  {requestBusy ? 'Sending Request…' : 'Send Access Request to Owner / Manager'}
+                </button>
+              </div>
             </div>
           )}
 

@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   changePasswordSchema,
+  googleAccessRequestSchema,
   googleLoginSchema,
   loginSchema,
   requestEmailChangeSchema,
@@ -12,6 +13,7 @@ import {
   verifyEmailChangeSchema,
   verifyEmailOtpSchema,
   type ChangePasswordInput,
+  type GoogleAccessRequestInput,
   type GoogleLoginInput,
   type RequestEmailChangeInput,
   type RequestPasswordResetInput,
@@ -74,6 +76,16 @@ export class AuthController {
   @Post('google')
   googleLogin(@Body(new ZodPipe(googleLoginSchema)) body: GoogleLoginInput) {
     return this.auth.googleLogin(body.idToken, body.tenant);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('google/request-access')
+  requestGoogleStaffAccess(
+    @Body(new ZodPipe(googleAccessRequestSchema)) body: GoogleAccessRequestInput,
+  ) {
+    return this.auth.requestGoogleStaffAccess(body.idToken, body.tenant, body.note);
   }
 
   @Post('select-property')

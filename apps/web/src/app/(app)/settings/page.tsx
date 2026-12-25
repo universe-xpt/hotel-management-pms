@@ -141,6 +141,10 @@ export default async function SettingsHubPage({
   ]);
 
   const staffList = Array.isArray(users) ? users : (users?.staff ?? []);
+  const pendingStaffRequests = Array.isArray(users) ? [] : (users?.pendingRequests ?? []);
+  const allowedStaffRoles = Array.isArray(users)
+    ? []
+    : (users?.allowedRoles ?? (me.role === 'owner' ? ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping'] : ['frontdesk', 'housekeeping']));
 
   // Role Gate: Settings & Management Hub is strictly restricted to Manager or Owner level
   if (me.role !== 'owner' && me.role !== 'manager') {
@@ -175,6 +179,8 @@ export default async function SettingsHubPage({
         terminals={terminals}
         channelData={channelData}
         users={staffList}
+        pendingStaffRequests={pendingStaffRequests}
+        allowedStaffRoles={allowedStaffRoles}
         keycards={keycards}
         keySystemSettings={keySystemSettings}
         complianceSettings={complianceSettings}

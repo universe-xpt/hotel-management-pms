@@ -11,10 +11,14 @@ export async function createStaff(prevState: ActionState, formData: FormData): P
   const role = formData.get('role')?.toString().trim();
   const department = formData.get('department')?.toString().trim();
   const shift = formData.get('shift')?.toString().trim();
-  const password = formData.get('password')?.toString().trim() || 'HotelStaff123!';
+  const rawPassword = formData.get('password')?.toString().trim();
 
   if (!email || !fullName || !role) {
     return { error: 'Email, Full Name, and Role are mandatory.' };
+  }
+
+  if (rawPassword && rawPassword.length < 8) {
+    return { error: 'Optional password must be at least 8 characters if provided.' };
   }
 
   try {
@@ -26,13 +30,46 @@ export async function createStaff(prevState: ActionState, formData: FormData): P
         role,
         department: department || 'Front Office',
         shift: shift || 'General',
-        password,
+        ...(rawPassword ? { password: rawPassword } : {}),
       }),
     });
     revalidatePath('/staff');
-    return { success: `Successfully onboarded staff member ${fullName} as ${role.toUpperCase()}` };
+    revalidatePath('/settings');
+    return {
+      success: `Successfully onboarded ${fullName} as ${role.toUpperCase()}. They can now sign in with Google 1-Click or Email OTP.`,
+    };
   } catch (err) {
     return { error: errorMessage(err) };
+  }
+}
+
+export async function approveStaffRequestAction(
+  requestId: string,
+  input: { role: string; department: string; shift: string },
+) {
+  try {
+    const res = await api<any>(`/users/requests/${requestId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/staff');
+    revalidatePath('/settings');
+    return { ok: true, message: res?.message || 'Staff access request approved.' };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function rejectStaffRequestAction(requestId: string) {
+  try {
+    const res = await api<any>(`/users/requests/${requestId}/reject`, {
+      method: 'POST',
+    });
+    revalidatePath('/staff');
+    revalidatePath('/settings');
+    return { ok: true, message: res?.message || 'Staff access request rejected.' };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
   }
 }
 
