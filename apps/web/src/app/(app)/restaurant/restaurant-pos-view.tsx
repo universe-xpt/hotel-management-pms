@@ -11,6 +11,7 @@ import { KotPrintModal, type KotPrintData } from './kot-print-modal';
 import { BillPrintModal, type BillPrintData } from './bill-print-modal';
 import { BulkImporterModal } from '@/components/bulk-importer-modal';
 import { TransferDeleteModal } from '@/components/transfer-delete-modal';
+import { KotStockWarningModal, type KotStockWarningItem } from '@/components/kot-stock-warning-modal';
 import { KitchenInventoryView } from './kitchen-inventory-view';
 import {
   createKotOrderAction,
@@ -43,6 +44,7 @@ import {
   deleteRestaurantOutletAction,
   reactivateRestaurantOutletAction,
   createKitchenStationAction,
+  checkKotStockAction,
   updateKitchenStationAction,
   deleteKitchenStationAction,
   createDiningZoneAction,
@@ -105,6 +107,17 @@ export interface MenuItemDto {
   isOutOfStock?: boolean;
   kitchenStation?: string;
   channelAvailability?: 'all' | 'dine_in_only' | 'delivery_only';
+  bomAvailability?: {
+    hasRecipe: boolean;
+    possiblePortions: number | null;
+    lowIngredients: Array<{
+      materialName: string;
+      currentStock: number;
+      requiredPerPortion: number;
+      unit: string;
+      status: 'OUT' | 'LOW';
+    }>;
+  } | null;
 }
 
 export interface MenuCategoryDto {
@@ -223,6 +236,8 @@ export function RestaurantPosView({
 
   // Operating Mode: Hotel Integrated vs Standalone Restaurant
   const [operatingMode, setOperatingMode] = useState<'hotel' | 'standalone'>('hotel');
+  const [pendingStockWarnings, setPendingStockWarnings] = useState<KotStockWarningItem[]>([]);
+  const [pendingKotMode, setPendingKotMode] = useState<'dispatch' | 'round' | null>(null);
 
   // Navigation Tabs: Floor Plan, Touch POS, Swiggy/Zomato Aggregators, Kitchen KDS, Cashier Shifts, Inventory, Settings
   const [activeTab, setActiveTab] = useState<'tables' | 'pos' | 'aggregators' | 'kds' | 'shifts' | 'inventory' | 'settings'>('tables');
@@ -566,11 +581,23 @@ export function RestaurantPosView({
     }
   }
 
-  // Dispatch New KOT
-  async function handleDispatchKot() {
+  // Dispatch New KOT (with Pre-Order Ingredient Warning Check)
+  async function handleDispatchKot(skipStockCheck = false) {
     if (cart.length === 0) return;
     setSubmitting(true);
     setFeedbackMsg(null);
+
+    if (!skipStockCheck) {
+      const check = await checkKotStockAction(cart);
+      if (check.ok && check.hasWarnings && check.warnings.length > 0) {
+        setSubmitting(false);
+        setPendingStockWarnings(check.warnings);
+        setPendingKotMode('dispatch');
+        return;
+      }
+    }
+    setPendingStockWarnings([]);
+    setPendingKotMode(null);
 
     const activeRoom = checkedInRooms.find((r) => r.number === selectedRoomNumber);
     const activeTable = tables.find((t) => t.id === selectedTableId);
@@ -594,9 +621,15 @@ export function RestaurantPosView({
     setSubmitting(false);
 
     if (res.ok) {
+      const shortageNote =
+        res.data?.stockShortages?.length > 0
+          ? ` · Low/shortage ingredients updated: ${res.data.stockShortages
+              .map((s: any) => `${s.materialName} (${s.newStock} ${s.unit})`)
+              .join(', ')}`
+          : '';
       setFeedbackMsg({
         type: 'ok',
-        text: `Kitchen Order Ticket ${res.data.kotNumber} fired to kitchen and printer!`,
+        text: `Kitchen Order Ticket ${res.data.kotNumber} fired to kitchen and printer!${shortageNote}`,
       });
       setPrintKotSlip({
         kotNumber: res.data.kotNumber,
@@ -622,11 +655,23 @@ export function RestaurantPosView({
     }
   }
 
-  // Punch Subsequent Round KOT
-  async function handlePunchRound() {
+  // Punch Subsequent Round KOT (with Pre-Order Ingredient Warning Check)
+  async function handlePunchRound(skipStockCheck = false) {
     if (!roundAddingKot || cart.length === 0) return;
     setSubmitting(true);
     setFeedbackMsg(null);
+
+    if (!skipStockCheck) {
+      const check = await checkKotStockAction(cart);
+      if (check.ok && check.hasWarnings && check.warnings.length > 0) {
+        setSubmitting(false);
+        setPendingStockWarnings(check.warnings);
+        setPendingKotMode('round');
+        return;
+      }
+    }
+    setPendingStockWarnings([]);
+    setPendingKotMode(null);
 
     const res = await punchKotRoundAction(roundAddingKot.id, {
       items: cart,
@@ -635,9 +680,15 @@ export function RestaurantPosView({
 
     setSubmitting(false);
     if (res.ok) {
+      const shortageNote =
+        res.data?.stockShortages?.length > 0
+          ? ` · Low/shortage: ${res.data.stockShortages
+              .map((s: any) => `${s.materialName} (${s.newStock} ${s.unit})`)
+              .join(', ')}`
+          : '';
       setFeedbackMsg({
         type: 'ok',
-        text: `Round #${res.data.roundNumber} fired to kitchen (${res.data.kotNumber})! Total bill updated to ₹${res.data.newTotalAmount}.`,
+        text: `Round #${res.data.roundNumber} fired to kitchen (${res.data.kotNumber})! Total bill updated to ₹${res.data.newTotalAmount}.${shortageNote}`,
       });
       setPrintKotSlip({
         kotNumber: res.data.kotNumber,
@@ -2095,6 +2146,19 @@ export function RestaurantPosView({
                     <p className="mt-1 font-bold text-xs sm:text-sm text-foreground line-clamp-1">
                       {item.name}
                     </p>
+                    {item.bomAvailability && item.bomAvailability.possiblePortions !== null && item.bomAvailability.possiblePortions <= 5 && (
+                      <p
+                        className={`mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                          item.bomAvailability.possiblePortions <= 0
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        }`}
+                      >
+                        ⚠️ {item.bomAvailability.possiblePortions <= 0
+                          ? `Low/Out: ${item.bomAvailability.lowIngredients[0]?.materialName || 'Ingredient'}`
+                          : `${item.bomAvailability.possiblePortions} portions left`}
+                      </p>
+                    )}
                     {item.description && (
                       <p className="mt-0.5 text-[10.5px] text-muted-foreground line-clamp-2">
                         {item.description}
@@ -2343,7 +2407,7 @@ export function RestaurantPosView({
               <button
                 type="button"
                 disabled={cart.length === 0 || submitting}
-                onClick={handlePunchRound}
+                onClick={() => void handlePunchRound(false)}
                 className="w-full rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 disabled:opacity-50 cursor-pointer transition-all"
               >
                 {submitting ? 'Punching Round...' : `🔥 Punch Round #${(roundAddingKot.roundNumber || 1) + 1} to Kitchen`}
@@ -2352,7 +2416,7 @@ export function RestaurantPosView({
               <button
                 type="button"
                 disabled={cart.length === 0 || submitting}
-                onClick={handleDispatchKot}
+                onClick={() => void handleDispatchKot(false)}
                 className="w-full rounded-2xl bg-primary py-3 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 disabled:opacity-50 cursor-pointer transition-all"
               >
                 {submitting ? 'Dispatching KOT...' : '🔥 Fire KOT to Kitchen & Print'}
@@ -6730,6 +6794,24 @@ export function RestaurantPosView({
           </div>
         </div>
       )}
+
+      {/* Pre-Order Ingredient Stock Warning Dialog */}
+      <KotStockWarningModal
+        open={pendingKotMode !== null && pendingStockWarnings.length > 0}
+        warnings={pendingStockWarnings}
+        isSubmitting={submitting}
+        onCancel={() => {
+          setPendingKotMode(null);
+          setPendingStockWarnings([]);
+        }}
+        onProceed={() => {
+          if (pendingKotMode === 'round') {
+            void handlePunchRound(true);
+          } else {
+            void handleDispatchKot(true);
+          }
+        }}
+      />
     </div>
   );
 }

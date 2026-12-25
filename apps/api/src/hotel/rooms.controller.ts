@@ -11,6 +11,7 @@ import { DbService } from '../db/db.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { RequireFeature } from '../entitlements/require-feature';
 import { recomputeFolioAndGroupStatus } from './folio-sync';
+import { InventoryBomService } from './inventory-bom.service';
 
 @Controller('hotel')
 @RequireFeature(FEATURES.HOTEL_ROOMS)
@@ -19,6 +20,7 @@ export class RoomsController {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly entitlements: EntitlementsService,
+    private readonly bom: InventoryBomService,
   ) {}
 
   @Get(['room-types', 'rooms/types'])
@@ -556,7 +558,7 @@ export class RoomsController {
     }
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const room = (
-        await c.query(`SELECT status, number FROM rooms WHERE id = $1 AND property_id = $2 FOR UPDATE`, [body.roomId, user.propertyId])
+        await c.query(`SELECT status, number, room_type_id AS "roomTypeId" FROM rooms WHERE id = $1 AND property_id = $2 FOR UPDATE`, [body.roomId, user.propertyId])
       ).rows[0];
       if (!room) throw new NotFoundException('Room not found');
 
@@ -576,16 +578,32 @@ export class RoomsController {
         const staffRow = (await c.query(`SELECT full_name FROM users WHERE id = $1`, [user.id])).rows[0];
         attendantName = staffRow?.full_name || 'Housekeeping Staff';
       }
+      const resolvedAttendant = attendantName || 'Housekeeping Staff';
 
-      await c.query(
+      const logIns = await c.query(
         `INSERT INTO housekeeping_logs (tenant_id, property_id, room_id, attendant_name, from_status, to_status, inspection_notes, maintenance_issue)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id`,
         [user.tenantId, user.propertyId, body.roomId, attendantName, fromStatus, body.toStatus, body.inspectionNotes || null, body.maintenanceIssue || null],
       );
 
       await c.query(`UPDATE rooms SET status = $1 WHERE id = $2 AND property_id = $3`, [body.toStatus, body.roomId, user.propertyId]);
 
-      return { success: true, roomNumber: room.number, fromStatus, toStatus: body.toStatus };
+      let amenitiesDeducted = 0;
+      if (body.toStatus === 'available' && fromStatus === 'cleaning') {
+        const hkRes = await this.bom.deductForHousekeepingTurnaround(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          roomId: body.roomId,
+          roomNumber: room.number,
+          roomTypeId: room.roomTypeId,
+          logId: logIns.rows[0].id,
+          attendantName: resolvedAttendant,
+        });
+        amenitiesDeducted = hkRes.deductedCount;
+      }
+
+      return { success: true, roomNumber: room.number, fromStatus, toStatus: body.toStatus, amenitiesDeducted };
     });
   }
 
@@ -779,6 +797,82 @@ export class RoomsController {
   }
 
   // -------------------------------------------------------------
+  // Room Turnaround Amenity Standards (Housekeeping Inventory Sync)
+  // -------------------------------------------------------------
+  @Get(['housekeeping/amenity-standards', 'rooms/housekeeping/amenity-standards'])
+  @RequirePermission(PERMISSIONS.ROOM_READ)
+  async getRoomAmenityStandards(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      return (
+        await c.query(
+          `SELECT s.id, s.room_type_id AS "roomTypeId",
+                  coalesce(rt.name, 'All Rooms (Default)') AS "roomTypeName",
+                  s.raw_material_id AS "rawMaterialId",
+                  rm.name AS "materialName", rm.unit AS "storageUnit",
+                  rm.current_stock::float8 AS "currentStock",
+                  s.quantity_per_turnaround::float8 AS "quantityPerTurnaround",
+                  coalesce(s.recipe_unit, rm.unit) AS "recipeUnit",
+                  s.is_active AS "isActive"
+           FROM room_amenity_standards s
+           JOIN raw_materials rm ON rm.id = s.raw_material_id
+           LEFT JOIN room_types rt ON rt.id = s.room_type_id
+           WHERE s.property_id = $1
+           ORDER BY "roomTypeName" ASC, rm.name ASC`,
+          [user.propertyId],
+        )
+      ).rows;
+    });
+  }
+
+  @Post(['housekeeping/amenity-standards', 'rooms/housekeeping/amenity-standards'])
+  @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
+  async upsertRoomAmenityStandard(
+    @CurrentUser() user: AuthUser,
+    @Body() body: {
+      roomTypeId?: string | null;
+      items: Array<{ rawMaterialId: string; quantityPerTurnaround: number; recipeUnit?: string }>;
+    },
+  ) {
+    if (!Array.isArray(body?.items)) {
+      throw new BadRequestException('Amenity items array is required.');
+    }
+    const targetRoomTypeId = body.roomTypeId?.trim() || null;
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      if (targetRoomTypeId) {
+        await c.query(
+          `DELETE FROM room_amenity_standards WHERE property_id = $1 AND room_type_id = $2`,
+          [user.propertyId, targetRoomTypeId],
+        );
+      } else {
+        await c.query(
+          `DELETE FROM room_amenity_standards WHERE property_id = $1 AND room_type_id IS NULL`,
+          [user.propertyId],
+        );
+      }
+
+      for (const item of body.items) {
+        if (!item.rawMaterialId || Number(item.quantityPerTurnaround) <= 0) continue;
+        await c.query(
+          `INSERT INTO room_amenity_standards (
+             tenant_id, property_id, room_type_id, raw_material_id, quantity_per_turnaround, recipe_unit, is_active
+           ) VALUES ($1, $2, $3, $4, $5, $6, true)`,
+          [
+            user.tenantId,
+            user.propertyId,
+            targetRoomTypeId,
+            item.rawMaterialId,
+            Number(item.quantityPerTurnaround),
+            item.recipeUnit?.trim() || null,
+          ],
+        );
+      }
+
+      return { success: true, count: body.items.length, message: 'Room turnaround amenity BOM updated.' };
+    });
+  }
+
+  // -------------------------------------------------------------
   // Minibar Catalog & Folio Billing
   // -------------------------------------------------------------
   @Get(['minibar/catalog', 'rooms/minibar/catalog'])
@@ -787,11 +881,17 @@ export class RoomsController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const rows = (
         await c.query(
-          `SELECT id, item_name AS "itemName", category, unit_price::float8 AS "unitPrice",
-                  is_active AS "isActive", created_at AS "createdAt"
-           FROM minibar_items
-           WHERE property_id = $1
-           ORDER BY category ASC, item_name ASC`,
+          `SELECT m.id, m.item_name AS "itemName", m.category, m.unit_price::float8 AS "unitPrice",
+                  m.is_active AS "isActive", m.created_at AS "createdAt",
+                  m.raw_material_id AS "rawMaterialId",
+                  m.quantity_per_sale::float8 AS "quantityPerSale",
+                  rm.name AS "linkedMaterialName",
+                  rm.current_stock::float8 AS "linkedMaterialStock",
+                  rm.unit AS "linkedMaterialUnit"
+           FROM minibar_items m
+           LEFT JOIN raw_materials rm ON rm.id = m.raw_material_id
+           WHERE m.property_id = $1
+           ORDER BY m.category ASC, m.item_name ASC`,
           [user.propertyId],
         )
       ).rows;
@@ -803,16 +903,25 @@ export class RoomsController {
   @RequirePermission(PERMISSIONS.ROOM_MAINTENANCE_MANAGE)
   async addMinibarItem(
     @CurrentUser() user: AuthUser,
-    @Body() body: { itemName: string; category: string; unitPrice: number },
+    @Body() body: { itemName: string; category: string; unitPrice: number; rawMaterialId?: string | null; quantityPerSale?: number },
   ) {
     if (!body.itemName || !body.unitPrice) throw new BadRequestException('Item name and unit price are required');
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const row = (
         await c.query(
-          `INSERT INTO minibar_items (tenant_id, property_id, item_name, category, unit_price)
-           VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, item_name AS "itemName", category, unit_price::float8 AS "unitPrice"`,
-          [user.tenantId, user.propertyId, body.itemName.trim(), body.category || 'BEVERAGE', body.unitPrice],
+          `INSERT INTO minibar_items (tenant_id, property_id, item_name, category, unit_price, raw_material_id, quantity_per_sale)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING id, item_name AS "itemName", category, unit_price::float8 AS "unitPrice",
+                     raw_material_id AS "rawMaterialId", quantity_per_sale::float8 AS "quantityPerSale"`,
+          [
+            user.tenantId,
+            user.propertyId,
+            body.itemName.trim(),
+            body.category || 'BEVERAGE',
+            body.unitPrice,
+            body.rawMaterialId || null,
+            Number(body.quantityPerSale) > 0 ? Number(body.quantityPerSale) : 1,
+          ],
         )
       ).rows[0];
       return row;
@@ -824,7 +933,7 @@ export class RoomsController {
   async updateMinibarItem(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { itemName?: string; category?: string; unitPrice?: number; isActive?: boolean },
+    @Body() body: { itemName?: string; category?: string; unitPrice?: number; isActive?: boolean; rawMaterialId?: string | null; quantityPerSale?: number },
   ) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const row = (
@@ -833,10 +942,24 @@ export class RoomsController {
            SET item_name = coalesce($3, item_name),
                category = coalesce($4, category),
                unit_price = coalesce($5, unit_price),
-               is_active = coalesce($6, is_active)
+               is_active = coalesce($6, is_active),
+               raw_material_id = CASE WHEN $7::boolean THEN $8 ELSE raw_material_id END,
+               quantity_per_sale = coalesce($9, quantity_per_sale)
            WHERE id = $1 AND property_id = $2
-           RETURNING id, item_name AS "itemName", category, unit_price::float8 AS "unitPrice", is_active AS "isActive"`,
-          [id, user.propertyId, body.itemName?.trim() || null, body.category || null, body.unitPrice, body.isActive],
+           RETURNING id, item_name AS "itemName", category, unit_price::float8 AS "unitPrice",
+                     is_active AS "isActive", raw_material_id AS "rawMaterialId",
+                     quantity_per_sale::float8 AS "quantityPerSale"`,
+          [
+            id,
+            user.propertyId,
+            body.itemName?.trim() || null,
+            body.category || null,
+            body.unitPrice,
+            body.isActive,
+            body.rawMaterialId !== undefined,
+            body.rawMaterialId || null,
+            body.quantityPerSale !== undefined && Number(body.quantityPerSale) > 0 ? Number(body.quantityPerSale) : null,
+          ],
         )
       ).rows[0];
       if (!row) throw new NotFoundException('Minibar item not found');
@@ -866,8 +989,9 @@ export class RoomsController {
       // Find active checked-in reservation for room
       const res = (
         await c.query(
-          `SELECT r.id, f.id AS "folioId"
+          `SELECT r.id, f.id AS "folioId", rm.number AS "roomNumber"
            FROM reservations r
+           JOIN rooms rm ON rm.id = r.room_id
            LEFT JOIN reservation_folios f ON f.reservation_id = r.id
            WHERE r.room_id = $1 AND r.property_id = $2 AND r.status = 'checked_in'`,
           [body.roomId, user.propertyId],
@@ -928,7 +1052,24 @@ export class RoomsController {
       // Recompute folio totals, open/part_paid/paid status & parent billing group status
       await recomputeFolioAndGroupStatus(c, folioId);
 
-      return { success: true, item: item.item_name, quantity: body.quantity, totalBilled: grossTotal };
+      // Auto-deduct linked store SKU if configured
+      const invRes = await this.bom.deductForMinibarCharge(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        roomNumber: res.roomNumber || 'Room',
+        minibarItemId: body.minibarItemId,
+        minibarItemName: item.item_name,
+        quantity: body.quantity,
+        staffLabel: `Housekeeping (${user.role})`,
+      });
+
+      return {
+        success: true,
+        item: item.item_name,
+        quantity: body.quantity,
+        totalBilled: grossTotal,
+        inventoryDeducted: invRes.deducted,
+      };
     });
   }
 

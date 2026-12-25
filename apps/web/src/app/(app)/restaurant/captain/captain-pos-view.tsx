@@ -3,8 +3,9 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createKotOrderAction, punchKotRoundAction } from '../actions';
+import { createKotOrderAction, punchKotRoundAction, checkKotStockAction } from '../actions';
 import { KotPrintModal, type KotPrintData } from '../kot-print-modal';
+import { KotStockWarningModal, type KotStockWarningItem } from '@/components/kot-stock-warning-modal';
 import type {
   OutletDto,
   TableDto,
@@ -44,6 +45,7 @@ export function CaptainPosView({
   const [isPunching, setIsPunching] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [printSlip, setPrintSlip] = useState<KotPrintData | null>(null);
+  const [pendingStockWarnings, setPendingStockWarnings] = useState<KotStockWarningItem[]>([]);
 
   const activeOutlet = outlets.find((o) => o.outletType === 'dine_in') || outlets[0];
 
@@ -136,27 +138,39 @@ export function CaptainPosView({
     });
   };
 
-  // Submit / Punch KOT
-  const handlePunchKot = async () => {
+  // Submit / Punch KOT (with Pre-Order Ingredient Warning Check)
+  const handlePunchKot = async (skipStockCheck = false) => {
     if (!selectedTable || cartEntries.length === 0) return;
     setIsPunching(true);
     setFeedback(null);
 
     try {
+      const orderPayloadItems = cartEntries.map((c) => ({
+        menuItemId: c.item.id,
+        itemName: c.item.name,
+        quantity: c.quantity,
+        unitPrice: Number(c.item.price),
+        gstRate: Number(c.item.gstRate || 5),
+        foodType: (c.item.foodType as 'veg' | 'non_veg' | 'egg') || 'veg',
+        specialNotes: c.notes || undefined,
+      }));
+
+      if (!skipStockCheck) {
+        const check = await checkKotStockAction(orderPayloadItems);
+        if (check.ok && check.hasWarnings && check.warnings.length > 0) {
+          setPendingStockWarnings(check.warnings);
+          setIsPunching(false);
+          return;
+        }
+      }
+      setPendingStockWarnings([]);
+
       const serverCaptain = user.fullName || 'Captain';
 
       if (activeKotForTable) {
         // Punch additional round
         const res = await punchKotRoundAction(activeKotForTable.id, {
-          items: cartEntries.map((c) => ({
-            menuItemId: c.item.id,
-            itemName: c.item.name,
-            quantity: c.quantity,
-            unitPrice: Number(c.item.price),
-            gstRate: Number(c.item.gstRate || 5),
-            foodType: (c.item.foodType as 'veg' | 'non_veg' | 'egg') || 'veg',
-            specialNotes: c.notes || undefined,
-          })),
+          items: orderPayloadItems,
         });
 
         if (res.error) throw new Error(res.error);
@@ -487,6 +501,22 @@ export function CaptainPosView({
                         <p className="mt-0.5 text-xs font-extrabold text-amber-400">
                           ₹{Number(dish.price).toFixed(2)}
                         </p>
+                        {dish.bomAvailability &&
+                          dish.bomAvailability.possiblePortions !== null &&
+                          dish.bomAvailability.possiblePortions <= 5 && (
+                            <p
+                              className={`mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                                dish.bomAvailability.possiblePortions <= 0
+                                  ? 'bg-rose-500/20 text-rose-300'
+                                  : 'bg-amber-500/20 text-amber-300'
+                              }`}
+                            >
+                              ⚠️{' '}
+                              {dish.bomAvailability.possiblePortions <= 0
+                                ? `Low/Out: ${dish.bomAvailability.lowIngredients[0]?.materialName || 'Stock'}`
+                                : `${dish.bomAvailability.possiblePortions} left`}
+                            </p>
+                          )}
                       </div>
 
                       {/* Stepper Buttons */}
@@ -566,7 +596,7 @@ export function CaptainPosView({
             <button
               type="button"
               disabled={isPunching}
-              onClick={handlePunchKot}
+              onClick={() => void handlePunchKot(false)}
               className="rounded-xl bg-primary px-5 py-2.5 text-xs font-black text-primary-foreground shadow-lg hover:opacity-90 transition active:scale-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
               {isPunching ? (
@@ -592,6 +622,15 @@ export function CaptainPosView({
           onClose={() => setPrintSlip(null)}
         />
       )}
+
+      {/* Pre-Order Ingredient Stock Warning Dialog */}
+      <KotStockWarningModal
+        open={pendingStockWarnings.length > 0}
+        warnings={pendingStockWarnings}
+        isSubmitting={isPunching}
+        onCancel={() => setPendingStockWarnings([])}
+        onProceed={() => void handlePunchKot(true)}
+      />
     </div>
   );
 }

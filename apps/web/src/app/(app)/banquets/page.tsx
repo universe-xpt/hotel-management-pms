@@ -8,14 +8,22 @@ export const metadata = {
 };
 
 export default async function BanquetsPage() {
-  const [, [venues, bookings, packages]] = await Promise.all([
+  const [, [venues, bookings, packages, rawMaterials]] = await Promise.all([
     requireFeature(FEATURES.HOTEL_BANQUETS),
     Promise.all([
       api<any[]>('/hotel/banquets/venues').catch(() => []),
       api<any[]>('/hotel/banquets/bookings').catch(() => []),
       api<any[]>('/hotel/banquets/packages').catch(() => []),
+      api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
     ]),
   ]);
 
-  return <BanquetClient initialVenues={venues} initialBookings={bookings} initialPackages={packages} />;
+  return (
+    <BanquetClient
+      initialVenues={venues}
+      initialBookings={bookings}
+      initialPackages={packages}
+      rawMaterials={rawMaterials}
+    />
+  );
 }

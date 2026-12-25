@@ -676,17 +676,19 @@ export async function createMinibarItemSetting(fd: FormData) {
   const itemName = String(fd.get('itemName') ?? '').trim();
   const category = String(fd.get('category') ?? 'BEVERAGE').trim();
   const unitPrice = parseFloat(String(fd.get('unitPrice') ?? '0'));
+  const rawMaterialId = String(fd.get('rawMaterialId') ?? '').trim() || null;
 
   try {
     await api('/hotel/minibar/catalog', {
       method: 'POST',
-      body: JSON.stringify({ itemName, category, unitPrice }),
+      body: JSON.stringify({ itemName, category, unitPrice, rawMaterialId }),
     });
   } catch (e) {
     error = errorMessage(e);
   }
   revalidatePath('/settings');
   revalidatePath('/rooms');
+  revalidatePath('/housekeeping');
   if (error) {
     redirect(`/settings?tab=minibar&error=${encodeURIComponent(error)}`);
   }
@@ -1120,17 +1122,19 @@ export async function updateMinibarItemSetting(fd: FormData) {
   const itemName = String(fd.get('itemName') ?? '').trim();
   const category = String(fd.get('category') ?? 'BEVERAGE').trim();
   const unitPrice = parseFloat(String(fd.get('unitPrice') ?? '0'));
+  const rawMaterialId = fd.get('rawMaterialId') !== null ? (String(fd.get('rawMaterialId') ?? '').trim() || null) : undefined;
 
   try {
     await api(`/hotel/minibar/catalog/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ itemName, category, unitPrice }),
+      body: JSON.stringify({ itemName, category, unitPrice, rawMaterialId }),
     });
   } catch (e) {
     error = errorMessage(e);
   }
   revalidatePath('/settings');
   revalidatePath('/rooms');
+  revalidatePath('/housekeeping');
   if (error) {
     redirect(`/settings?tab=minibar&error=${encodeURIComponent(error)}`);
   }

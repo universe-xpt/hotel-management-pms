@@ -6,6 +6,7 @@ import { api, errorMessage } from '@/lib/api';
 
 export async function turnaroundRoomAction(fd: FormData) {
   let error: string | null = null;
+  let amenitiesDeducted = 0;
   const roomId = String(fd.get('roomId') ?? '');
   const toStatus = String(fd.get('toStatus') ?? '');
   const attendantName = String(fd.get('attendantName') ?? '').trim();
@@ -13,23 +14,25 @@ export async function turnaroundRoomAction(fd: FormData) {
   const maintenanceIssue = String(fd.get('maintenanceIssue') ?? '').trim();
 
   try {
-    await api('/hotel/housekeeping/turnaround', {
+    const res = await api<{ amenitiesDeducted?: number }>('/hotel/housekeeping/turnaround', {
       method: 'POST',
       body: JSON.stringify({ roomId, toStatus, attendantName, inspectionNotes, maintenanceIssue }),
     });
+    amenitiesDeducted = Number(res?.amenitiesDeducted ?? 0);
   } catch (e) {
     error = errorMessage(e);
   }
 
   revalidatePath('/housekeeping');
   revalidatePath('/rooms');
+  revalidatePath('/inventory');
   revalidatePath('/settings');
   if (error) {
     redirect(`/housekeeping?error=${encodeURIComponent(error)}`);
   }
   redirect(`/housekeeping?ok=${encodeURIComponent(
     toStatus === 'available'
-      ? 'Room inspected and marked clean & ready'
+      ? `Room inspected and marked clean & ready${amenitiesDeducted > 0 ? ` (${amenitiesDeducted} room amenity SKU(s) auto-deducted)` : ''}`
       : toStatus === 'maintenance'
       ? 'Room flagged for maintenance repair'
       : 'Housekeeping status updated'
@@ -53,6 +56,7 @@ export async function postMinibarChargeHousekeepingAction(fd: FormData) {
 
   revalidatePath('/housekeeping');
   revalidatePath('/billing');
+  revalidatePath('/inventory');
   if (error) {
     redirect(`/housekeeping?error=${encodeURIComponent(error)}`);
   }
@@ -164,6 +168,23 @@ export async function updateGuestRequestStatusAction(
     revalidatePath('/housekeeping');
     revalidatePath('/dashboard');
     return { ok: true, request: res.request };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function saveRoomAmenityStandardsAction(input: {
+  roomTypeId?: string | null;
+  items: Array<{ rawMaterialId: string; quantityPerTurnaround: number; recipeUnit?: string }>;
+}) {
+  try {
+    const res = await api<any>('/hotel/housekeeping/amenity-standards', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    revalidatePath('/housekeeping');
+    revalidatePath('/inventory');
+    return { ok: true, message: res.message };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
   }

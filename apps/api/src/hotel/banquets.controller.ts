@@ -17,10 +17,14 @@ import { AuthUser, CurrentUser } from '../common/current-user';
 import { DbService } from '../db/db.service';
 import { RequirePermission } from '../common/permission-guard';
 import { postGlJournal } from './folio-sync';
+import { InventoryBomService } from './inventory-bom.service';
 
 @Controller('hotel/banquets')
 export class BanquetsController {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly bom: InventoryBomService,
+  ) {}
 
   @Get('venues')
   @RequirePermission(PERMISSIONS.BANQUET_VIEW)
@@ -219,6 +223,7 @@ export class BanquetsController {
                (b.total_amount - b.advance_paid)::float8 as "balanceDue",
                coalesce(b.advance_payment_mode, 'cash') as "advancePaymentMode",
                b.status, b.special_instructions as "specialInstructions",
+               coalesce(b.inventory_deducted, false) as "inventoryDeducted",
                b.created_at as "createdAt"
         from banquet_bookings b
         join banquet_venues v on v.id = b.venue_id
@@ -398,7 +403,9 @@ export class BanquetsController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const cur = (
         await c.query(
-          `SELECT id, venue_id AS "venueId", event_name AS "eventName", event_date::text AS "eventDate", slot,
+          `SELECT id, venue_id AS "venueId", booking_number AS "bookingNumber",
+                  event_name AS "eventName", event_date::text AS "eventDate", slot,
+                  menu_package AS "menuPackage",
                   pax_count AS "paxCount", rate_per_pax::float8 AS "ratePerPax",
                   hall_rental::float8 AS "hallRental", decor_av_charges::float8 AS "decorAvCharges",
                   advance_paid::float8 AS "advancePaid", status
@@ -501,6 +508,20 @@ export class BanquetsController {
         params,
       );
       if (!res.rowCount) throw new NotFoundException('Banquet booking not found');
+
+      // Deduct banquet catering package BOM once when event starts or completes
+      if (['IN_PROGRESS', 'COMPLETED'].includes(nextStatus)) {
+        await this.bom.deductForBanquetEvent(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          bookingId: id,
+          bookingNumber: cur.bookingNumber,
+          eventName: body.eventName?.trim() || cur.eventName,
+          menuPackage: body.menuPackage || cur.menuPackage,
+          paxCount: nextPax,
+          staffLabel: `Banquet (${user.role})`,
+        });
+      }
 
       // Recognize Banquet revenue in GL when marked COMPLETED
       if (nextStatus === 'COMPLETED' && cur.status !== 'COMPLETED' && nextTotal > 0) {
@@ -715,6 +736,67 @@ export class BanquetsController {
       );
       if (!res.rowCount) throw new NotFoundException('Banquet package not found.');
       return { success: true, message: `Package "${res.rows[0].name}" deleted.` };
+    });
+  }
+
+  @Get('packages/:id/recipes')
+  @RequirePermission(PERMISSIONS.BANQUET_VIEW)
+  async getPackageRecipes(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) packageId: string,
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      return (
+        await c.query(
+          `SELECT r.id, r.raw_material_id AS "rawMaterialId", rm.name AS "materialName",
+                  rm.unit AS "storageUnit",
+                  r.quantity_per_pax::float8 AS "quantityPerPax",
+                  coalesce(r.recipe_unit, rm.unit) AS "recipeUnit"
+           FROM banquet_package_recipes r
+           JOIN raw_materials rm ON rm.id = r.raw_material_id
+           WHERE r.property_id = $1 AND r.package_id = $2
+           ORDER BY rm.name ASC`,
+          [user.propertyId, packageId],
+        )
+      ).rows;
+    });
+  }
+
+  @Post('packages/:id/recipes')
+  @RequirePermission(PERMISSIONS.BANQUET_MANAGE)
+  async configurePackageRecipes(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) packageId: string,
+    @Body()
+    body: {
+      ingredients: Array<{ rawMaterialId: string; quantityPerPax: number; recipeUnit?: string }>;
+    },
+  ) {
+    if (!Array.isArray(body?.ingredients)) {
+      throw new BadRequestException('Ingredients array is required.');
+    }
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      await c.query(`DELETE FROM banquet_package_recipes WHERE property_id = $1 AND package_id = $2`, [
+        user.propertyId,
+        packageId,
+      ]);
+      for (const ing of body.ingredients) {
+        if (!ing.rawMaterialId || Number(ing.quantityPerPax) <= 0) continue;
+        await c.query(
+          `INSERT INTO banquet_package_recipes (
+             tenant_id, property_id, package_id, raw_material_id, quantity_per_pax, recipe_unit
+           ) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            user.tenantId,
+            user.propertyId,
+            packageId,
+            ing.rawMaterialId,
+            Number(ing.quantityPerPax),
+            ing.recipeUnit?.trim() || null,
+          ],
+        );
+      }
+      return { success: true, count: body.ingredients.length, message: 'Banquet package BOM saved.' };
     });
   }
 }

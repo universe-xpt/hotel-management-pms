@@ -48,9 +48,11 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
     attendants = [];
   }
 
-  const [guestRequests, lostFoundLockers] = await Promise.all([
+  const [guestRequests, lostFoundLockers, rawMaterials, amenityStandards] = await Promise.all([
     api<any[]>('/hotel/config/guest-requests').catch(() => []),
     api<any[]>('/hotel/config/lookups?kind=lost_found_locker').catch(() => []),
+    api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
+    api<any[]>('/hotel/housekeeping/amenity-standards').catch(() => []),
   ]);
 
   return (
@@ -69,6 +71,8 @@ export default async function Housekeeping({ searchParams }: { searchParams: Pro
         attendants={attendants}
         guestRequests={guestRequests}
         lostFoundLockers={lostFoundLockers}
+        rawMaterials={rawMaterials}
+        amenityStandards={amenityStandards}
         initialTab={tab === 'lost_found' ? 'lost_found' : tab === 'requests' ? 'requests' : 'turnaround'}
         readOnly={ent.readOnly}
       />

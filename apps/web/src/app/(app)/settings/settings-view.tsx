@@ -376,6 +376,10 @@ interface SettingsViewProps {
     category: string;
     unitPrice: number;
     isActive: boolean;
+    rawMaterialId?: string | null;
+    linkedMaterialName?: string | null;
+    linkedMaterialStock?: number | null;
+    linkedMaterialUnit?: string | null;
   }[];
   dynamicPricingRules?: {
     id: string;
@@ -7016,6 +7020,24 @@ export function SettingsView({
                 />
               </div>
 
+              <div>
+                <label className="block text-[11px] font-bold text-foreground/80 mb-1">
+                  Auto-Deduct Store SKU (Optional)
+                </label>
+                <CustomDropdown
+                  name="rawMaterialId"
+                  defaultValue=""
+                  placeholder="Link to Store Stock SKU..."
+                  options={[
+                    { value: '', label: 'None (Billing only)' },
+                    ...rawMaterials.map((m) => ({
+                      value: m.id,
+                      label: `${m.name} (${m.currentStock} ${m.unit})`,
+                    })),
+                  ]}
+                />
+              </div>
+
               <button type="submit" disabled={readOnly} className={btnCls}>
                 + Add Minibar Item
               </button>
@@ -7035,9 +7057,16 @@ export function SettingsView({
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="font-semibold text-foreground">{item.itemName}</div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                            {item.category}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                              {item.category}
+                            </span>
+                            {item.linkedMaterialName && (
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                                📦 Linked: {item.linkedMaterialName} ({item.linkedMaterialStock ?? 0} {item.linkedMaterialUnit || 'pcs'})
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex items-center gap-3">
@@ -7058,13 +7087,27 @@ export function SettingsView({
                         <summary className="cursor-pointer list-none text-[11px] font-bold text-primary hover:underline">
                           ✏️ Edit item / price
                         </summary>
-                        <form action={updateMinibarItemSetting} className="mt-2 grid gap-2 sm:grid-cols-4 items-end">
+                        <form action={updateMinibarItemSetting} className="mt-2 grid gap-2 sm:grid-cols-6 items-end">
                           <input type="hidden" name="id" value={item.id} />
                           <div className="sm:col-span-2">
                             <input name="itemName" required defaultValue={item.itemName} className={inputCls} />
                           </div>
                           <div>
                             <input name="unitPrice" type="number" min="0" step="0.01" required defaultValue={item.unitPrice} className={inputCls} />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <CustomDropdown
+                              size="sm"
+                              name="rawMaterialId"
+                              defaultValue={item.rawMaterialId || ''}
+                              options={[
+                                { value: '', label: 'No Store SKU link' },
+                                ...rawMaterials.map((m) => ({
+                                  value: m.id,
+                                  label: `${m.name} (${m.unit})`,
+                                })),
+                              ]}
+                            />
                           </div>
                           <div>
                             <button type="submit" disabled={readOnly} className={`${btnGhostCls} w-full text-[11px]`}>

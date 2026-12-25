@@ -9,11 +9,15 @@ import {
 } from '@nestjs/common';
 import { Public } from '../auth/public';
 import { DbService } from '../db/db.service';
+import { InventoryBomService } from './inventory-bom.service';
 import { calculateGstTax } from './tax-calculator';
 
 @Controller('public')
 export class PublicBookingController {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly bom: InventoryBomService,
+  ) {}
 
   @Public()
   @Get('hotels/:slug')
@@ -503,37 +507,33 @@ export class PublicBookingController {
       );
       const kot = kotInsert.rows[0];
 
+      const bomLines: Array<{ kotOrderItemId?: string; menuItemId?: string; itemName: string; quantity: number }> = [];
       for (const oi of orderItemsToInsert) {
-        await c.query(
+        const insItem = await c.query(
           `INSERT INTO kot_order_items (
              order_id, menu_item_id, item_name, quantity, unit_price, gst_rate, food_type, special_notes, status
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued')`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued')
+           RETURNING id`,
           [kot.id, oi.menuItemId, oi.itemName, oi.quantity, oi.unitPrice, oi.gstRate, oi.foodType, oi.specialNotes]
         );
-
-        // Auto-deplete raw materials if recipes configured
-        if (oi.menuItemId) {
-          const recRes = await c.query(
-            `SELECT raw_material_id, quantity_per_portion FROM dish_recipes WHERE property_id = $1 AND menu_item_id = $2`,
-            [property.id, oi.menuItemId]
-          );
-          for (const rec of recRes.rows) {
-            const consumed = Number(rec.quantity_per_portion) * oi.quantity;
-            await c.query(
-              `UPDATE raw_materials
-               SET current_stock = GREATEST(0, current_stock - $1), updated_at = now()
-               WHERE id = $2 AND property_id = $3`,
-              [consumed, rec.raw_material_id, property.id]
-            );
-            await c.query(
-              `INSERT INTO stock_movements (tenant_id, property_id, raw_material_id, movement_type, quantity, reference_id, notes)
-               VALUES ($1, $2, $3, 'CONSUMPTION', $4, $5, $6)`,
-              [tenant.id, property.id, rec.raw_material_id, consumed, kotNumber, `Room service ${oi.quantity}x ${oi.itemName}`]
-            );
-          }
-        }
+        bomLines.push({
+          kotOrderItemId: insItem.rows[0]?.id,
+          menuItemId: oi.menuItemId,
+          itemName: oi.itemName,
+          quantity: oi.quantity,
+        });
       }
+
+      await this.bom.deductBomForOrderItems(c, {
+        tenantId: tenant.id,
+        propertyId: property.id,
+        referenceId: kotNumber,
+        department: 'In-Room Dining',
+        loggedBy: `Guest QR (Room ${body.roomNumber})`,
+        orderSourceLabel: 'Room service',
+        items: bomLines,
+      });
 
       const folioRes = await c.query(
         `SELECT id, total::float8 AS total

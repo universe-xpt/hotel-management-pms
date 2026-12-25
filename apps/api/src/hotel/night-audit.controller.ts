@@ -15,6 +15,7 @@ import { DbService } from '../db/db.service';
 import { RequireFeature } from '../entitlements/require-feature';
 import { calculateGstTax } from './tax-calculator';
 import { postGlJournal, recomputeFolioAndGroupStatus } from './folio-sync';
+import { InventoryBomService } from './inventory-bom.service';
 
 @Controller('hotel/night-audit')
 @RequireFeature(FEATURES.HOTEL_NIGHT_AUDIT)
@@ -22,6 +23,7 @@ export class NightAuditController {
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
+    private readonly bom: InventoryBomService,
   ) {}
 
   @Get('status')
@@ -69,6 +71,20 @@ export class NightAuditController {
 
       const occupancyRate = totalRooms > 0 ? Math.round((inHouseRooms / totalRooms) * 1000) / 10 : 0;
 
+      let reorderPreview: any = null;
+      try {
+        const tomorrowForecast = await this.bom.buildReorderForecast(c, user.propertyId, 1);
+        reorderPreview = {
+          criticalCount: tomorrowForecast.summary.criticalCount,
+          orderTonightCount: tomorrowForecast.summary.orderTonightCount,
+          itemsNeedingOrderCount: tomorrowForecast.summary.itemsNeedingOrderCount,
+          perishablesToOrderCount: tomorrowForecast.summary.perishablesToOrderCount,
+          totalEstimatedSpend: tomorrowForecast.summary.totalEstimatedSpend,
+        };
+      } catch {
+        // Non-blocking if migration not yet applied
+      }
+
       return {
         ...bDate,
         totalRooms,
@@ -77,6 +93,7 @@ export class NightAuditController {
         pendingDepartures,
         occupancyRate,
         overdueNoShowsCount: pendingArrivals,
+        reorderPreview,
       };
     });
   }

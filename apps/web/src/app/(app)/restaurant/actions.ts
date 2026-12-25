@@ -511,16 +511,46 @@ export async function getDishRecipeAction(menuItemId: string) {
   }
 }
 
-export async function configureDishRecipeAction(menuItemId: string, ingredients: Array<{ rawMaterialId: string; quantityPerPortion: number }>) {
+export async function configureDishRecipeAction(
+  menuItemId: string,
+  ingredients: Array<{ rawMaterialId: string; quantityPerPortion: number; recipeUnit?: string }>,
+) {
   try {
     const res = await api<any>('/hotel/restaurant/inventory/recipes', {
       method: 'POST',
       body: JSON.stringify({ menuItemId, ingredients }),
     });
     revalidatePath('/restaurant');
+    revalidatePath('/inventory');
     return { ok: true, data: res };
   } catch (err) {
     return { ok: false, error: errorMessage(err) };
+  }
+}
+
+export async function checkKotStockAction(
+  items: Array<{ menuItemId?: string | null; itemName: string; quantity: number }>,
+) {
+  try {
+    const res = await api<{
+      hasWarnings: boolean;
+      warnings: Array<{
+        rawMaterialId: string;
+        materialName: string;
+        unit: string;
+        availableStock: number;
+        requiredQty: number;
+        shortfallQty: number;
+        dishesAffected: string[];
+        status: 'OUT_OF_STOCK' | 'INSUFFICIENT' | 'LOW_AFTER_ORDER';
+      }>;
+    }>('/hotel/restaurant/kots/check-stock', {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    });
+    return { ok: true, ...res };
+  } catch (err) {
+    return { ok: false, hasWarnings: false, warnings: [], error: errorMessage(err) };
   }
 }
 

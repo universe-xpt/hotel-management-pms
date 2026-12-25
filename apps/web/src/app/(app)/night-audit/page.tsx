@@ -18,6 +18,13 @@ interface NightAuditStatus {
   pendingDepartures: number;
   occupancyRate: number;
   overdueNoShowsCount?: number;
+  reorderPreview?: {
+    criticalCount: number;
+    orderTonightCount: number;
+    itemsNeedingOrderCount: number;
+    perishablesToOrderCount: number;
+    totalEstimatedSpend: number;
+  } | null;
 }
 
 interface NightAuditLog {
@@ -43,7 +50,7 @@ export default async function NightAuditPage({
     getMe(),
     searchParams,
     requireFeature(FEATURES.HOTEL_NIGHT_AUDIT),
-    api<NightAuditStatus>('/hotel/night-audit/status').catch(() => ({
+    api<NightAuditStatus>('/hotel/night-audit/status').catch((): NightAuditStatus => ({
       currentBusinessDate: new Date().toISOString().slice(0, 10),
       isAuditInProgress: false,
       lastAuditedAt: null,
@@ -52,6 +59,7 @@ export default async function NightAuditPage({
       pendingArrivals: 0,
       pendingDepartures: 0,
       occupancyRate: 0,
+      reorderPreview: null,
     })),
     api<NightAuditLog[]>('/hotel/night-audit/history').catch(() => []),
   ]);
@@ -138,6 +146,43 @@ export default async function NightAuditPage({
             <span>Auto-Release Guard Active</span>
           </span>
         </div>
+
+        {/* Nightly Kitchen & Stores Reorder Check for Tomorrow */}
+        {status.reorderPreview && (
+          <div className="mx-6 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-500 text-slate-950 font-black text-sm shadow-xs">
+                🛒
+              </span>
+              <div>
+                <p className="text-xs font-bold text-foreground uppercase tracking-wider">
+                  Tonight → Tomorrow Market &amp; Stores Reorder Check
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {status.reorderPreview.itemsNeedingOrderCount > 0 ? (
+                    <>
+                      <strong className="text-foreground">
+                        {status.reorderPreview.criticalCount + status.reorderPreview.orderTonightCount} critical/tonight items
+                      </strong>{' '}
+                      ({status.reorderPreview.perishablesToOrderCount} daily perishables, {status.reorderPreview.itemsNeedingOrderCount} total SKUs due) · Est. spend{' '}
+                      <strong className="font-mono text-foreground">
+                        ₹{status.reorderPreview.totalEstimatedSpend.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </strong>
+                    </>
+                  ) : (
+                    'All kitchen groceries & housekeeping stores have sufficient stock for tomorrow.'
+                  )}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/inventory?tab=reorder"
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:opacity-90 transition"
+            >
+              Open Tomorrow Reorder Sheet →
+            </Link>
+          </div>
+        )}
 
         {/* Audit Readiness Indicators */}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4 p-3.5 sm:p-5">

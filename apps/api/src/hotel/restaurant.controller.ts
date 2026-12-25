@@ -14,6 +14,7 @@ import {
 import {
   FEATURES,
   PERMISSIONS,
+  convertToStorageUnit,
   createKotOrderSchema,
   updateKotStatusSchema,
   chargeKotToRoomSchema,
@@ -58,11 +59,15 @@ import { RequirePermission } from '../common/permission-guard';
 import { RequireFeature } from '../entitlements/require-feature';
 import { DbService } from '../db/db.service';
 import { postGlJournal, recomputeFolioAndGroupStatus } from './folio-sync';
+import { InventoryBomService } from './inventory-bom.service';
 
 @Controller('hotel/restaurant')
 @RequireFeature(FEATURES.HOTEL_RESTAURANT_POS)
 export class RestaurantController {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly bom: InventoryBomService,
+  ) {}
 
   @Get('outlets')
   @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
@@ -144,10 +149,34 @@ export class RestaurantController {
         [user.propertyId]
       );
 
+      const availabilityMap = await this.bom.getMenuAvailability(c, user.propertyId);
+
       return catRes.rows.map((cat: any) => ({
         ...cat,
-        items: itemRes.rows.filter((it: any) => it.categoryId === cat.id),
+        items: itemRes.rows
+          .filter((it: any) => it.categoryId === cat.id)
+          .map((it: any) => ({
+            ...it,
+            bomAvailability: availabilityMap[it.id] ?? null,
+          })),
       }));
+    });
+  }
+
+  @Post('kots/check-stock')
+  @RequirePermission(PERMISSIONS.RESTAURANT_ORDER)
+  async previewKotStockWarnings(
+    @CurrentUser() user: AuthUser,
+    @Body()
+    body: {
+      items: Array<{ menuItemId?: string | null; itemName: string; quantity: number }>;
+    },
+  ) {
+    if (!Array.isArray(body?.items)) {
+      return { hasWarnings: false, warnings: [] };
+    }
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      return this.bom.previewCartShortages(c, user.propertyId, body.items);
     });
   }
 
@@ -309,11 +338,13 @@ export class RestaurantController {
       );
       const newOrder = orderRes.rows[0];
 
+      const bomLines: Array<{ kotOrderItemId?: string; menuItemId?: string; itemName: string; quantity: number }> = [];
       for (const item of input.items) {
-        await c.query(
+        const insItem = await c.query(
           `insert into kot_order_items (
              order_id, menu_item_id, item_name, quantity, unit_price, gst_rate, food_type, special_notes, status
-           ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'queued')`,
+           ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'queued')
+           returning id`,
           [
             newOrder.id,
             item.menuItemId,
@@ -325,29 +356,23 @@ export class RestaurantController {
             item.specialNotes ?? null,
           ]
         );
-
-        // Auto-deplete raw materials for this menu item if recipe exists
-        if (item.menuItemId) {
-          const recRes = await c.query(
-            `select raw_material_id, quantity_per_portion from dish_recipes where property_id = $1 and menu_item_id = $2`,
-            [user.propertyId, item.menuItemId]
-          );
-          for (const rec of recRes.rows) {
-            const consumed = Number(rec.quantity_per_portion) * item.quantity;
-            await c.query(
-              `update raw_materials
-               set current_stock = greatest(0, current_stock - $1), updated_at = now()
-               where id = $2 and property_id = $3`,
-              [consumed, rec.raw_material_id, user.propertyId]
-            );
-            await c.query(
-              `insert into stock_movements (tenant_id, property_id, raw_material_id, movement_type, quantity, reference_id, notes)
-               values ($1, $2, $3, 'CONSUMPTION', $4, $5, $6)`,
-              [user.tenantId, user.propertyId, rec.raw_material_id, consumed, newOrder.kotNumber, `KOT order ${item.quantity}x ${item.itemName}`]
-            );
-          }
-        }
+        bomLines.push({
+          kotOrderItemId: insItem.rows[0]?.id,
+          menuItemId: item.menuItemId,
+          itemName: item.itemName,
+          quantity: item.quantity,
+        });
       }
+
+      const bomRes = await this.bom.deductBomForOrderItems(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        referenceId: newOrder.kotNumber,
+        department: input.orderType === 'room_service' ? 'In-Room Dining' : 'Main Kitchen',
+        loggedBy: input.serverName || `Staff (${user.role})`,
+        orderSourceLabel: 'KOT order',
+        items: bomLines,
+      });
 
       if (input.tableId) {
         await c.query(
@@ -380,6 +405,8 @@ export class RestaurantController {
         taxAmount,
         totalAmount,
         createdAt: newOrder.createdAt,
+        deductedMovements: bomRes.deductedMovements,
+        stockShortages: bomRes.shortages,
       };
     });
   }
@@ -404,16 +431,18 @@ export class RestaurantController {
       let roundSubtotal = 0;
       let roundTax = 0;
 
+      const bomLines: Array<{ kotOrderItemId?: string; menuItemId?: string; itemName: string; quantity: number }> = [];
       for (const item of input.items) {
         const lineSubtotal = item.quantity * Number(item.unitPrice);
         const lineTax = (lineSubtotal * (Number(item.gstRate) || 5.0)) / 100;
         roundSubtotal += lineSubtotal;
         roundTax += lineTax;
 
-        await c.query(
+        const insItem = await c.query(
           `insert into kot_order_items (
              order_id, menu_item_id, item_name, quantity, unit_price, gst_rate, food_type, special_notes, status
-           ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'queued')`,
+           ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'queued')
+           returning id`,
           [
             id,
             item.menuItemId,
@@ -425,29 +454,23 @@ export class RestaurantController {
             item.specialNotes ? `[Round ${nextRound}] ${item.specialNotes}` : `[Round ${nextRound}]`,
           ]
         );
-
-        // Auto-deplete raw materials for this menu item if recipe exists
-        if (item.menuItemId) {
-          const recRes = await c.query(
-            `select raw_material_id, quantity_per_portion from dish_recipes where property_id = $1 and menu_item_id = $2`,
-            [user.propertyId, item.menuItemId]
-          );
-          for (const rec of recRes.rows) {
-            const consumed = Number(rec.quantity_per_portion) * item.quantity;
-            await c.query(
-              `update raw_materials
-               set current_stock = greatest(0, current_stock - $1), updated_at = now()
-               where id = $2 and property_id = $3`,
-              [consumed, rec.raw_material_id, user.propertyId]
-            );
-            await c.query(
-              `insert into stock_movements (tenant_id, property_id, raw_material_id, movement_type, quantity, reference_id, notes)
-               values ($1, $2, $3, 'CONSUMPTION', $4, $5, $6)`,
-              [user.tenantId, user.propertyId, rec.raw_material_id, consumed, `${kot.kot_number}-R${nextRound}`, `Round ${nextRound} order ${item.quantity}x ${item.itemName}`]
-            );
-          }
-        }
+        bomLines.push({
+          kotOrderItemId: insItem.rows[0]?.id,
+          menuItemId: item.menuItemId,
+          itemName: item.itemName,
+          quantity: item.quantity,
+        });
       }
+
+      const bomRes = await this.bom.deductBomForOrderItems(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        referenceId: `${kot.kot_number}-R${nextRound}`,
+        department: 'Main Kitchen',
+        loggedBy: input.serverName || `Staff (${user.role})`,
+        orderSourceLabel: `Round ${nextRound} order`,
+        items: bomLines,
+      });
 
       const newSubtotal = Number(kot.subtotal) + roundSubtotal;
       const newTax = Number(kot.tax_amount) + roundTax;
@@ -467,6 +490,8 @@ export class RestaurantController {
         roundNumber: nextRound,
         newTotalAmount: newTotal,
         addedItemsCount: input.items.length,
+        deductedMovements: bomRes.deductedMovements,
+        stockShortages: bomRes.shortages,
       };
     });
   }
@@ -864,21 +889,60 @@ export class RestaurantController {
     const { status } = parsed.data;
 
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const prevRow = (
+        await c.query(
+          `select id, kot_number as "kotNumber", status from kot_orders where id = $1 and property_id = $2 for update`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!prevRow) throw new NotFoundException('KOT Order not found');
+
       let timeUpdate = '';
       if (status === 'preparing') timeUpdate = ', prepared_at = coalesce(prepared_at, now())';
       if (status === 'ready' || status === 'served') timeUpdate = ', served_at = coalesce(served_at, now())';
 
       const res = await c.query(
         `update kot_orders
-         set status = $1 ${timeUpdate}
+         set status = $1 ${timeUpdate}, updated_at = now()
          where id = $2
          returning id, kot_number as "kotNumber", status`,
         [status, id]
       );
-      if (!res.rows[0]) throw new NotFoundException('KOT Order not found');
 
-      const itemStatus = status === 'ready' ? 'ready' : status === 'served' ? 'served' : status === 'preparing' ? 'cooking' : 'queued';
-      await c.query(`update kot_order_items set status = $1 where order_id = $2`, [itemStatus, id]);
+      if (status === 'cancelled' && prevRow.status !== 'cancelled') {
+        const activeItems = (
+          await c.query(
+            `select id, menu_item_id as "menuItemId", item_name as "itemName",
+                    quantity, status as "itemStatus"
+             from kot_order_items
+             where order_id = $1 and coalesce(is_voided, false) = false`,
+            [id],
+          )
+        ).rows;
+        for (const it of activeItems) {
+          await c.query(
+            `update kot_order_items
+             set is_voided = true, status = 'voided', void_reason = 'KOT order cancelled', voided_at = now()
+             where id = $1`,
+            [it.id],
+          );
+          await this.bom.handleKotItemVoidOrCancel(c, {
+            tenantId: user.tenantId,
+            propertyId: user.propertyId,
+            kotNumber: prevRow.kotNumber,
+            kotOrderItemId: it.id,
+            menuItemId: it.menuItemId,
+            itemName: it.itemName,
+            quantity: Number(it.quantity),
+            itemStatus: it.itemStatus,
+            reason: 'KOT order cancelled',
+            loggedBy: `Staff (${user.role})`,
+          });
+        }
+      } else {
+        const itemStatus = status === 'ready' ? 'ready' : status === 'served' ? 'served' : status === 'preparing' ? 'cooking' : 'queued';
+        await c.query(`update kot_order_items set status = $1 where order_id = $2 and coalesce(is_voided, false) = false`, [itemStatus, id]);
+      }
 
       return res.rows[0];
     });
@@ -899,7 +963,9 @@ export class RestaurantController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const item = (
         await c.query(
-          `SELECT i.id, i.order_id, i.unit_price, i.quantity, i.is_voided, o.status as order_status
+          `SELECT i.id, i.order_id, i.menu_item_id AS "menuItemId", i.item_name AS "itemName",
+                  i.unit_price, i.quantity, i.is_voided, i.status AS "itemStatus",
+                  o.status as order_status, o.kot_number AS "kotNumber"
            FROM kot_order_items i
            JOIN kot_orders o ON o.id = i.order_id
            WHERE i.id = $1`,
@@ -916,6 +982,20 @@ export class RestaurantController {
          WHERE id = $1`,
         [itemId, body.voidReason],
       );
+
+      // Reverse BOM if un-cooked ('queued') or record Wastage if already cooking/ready
+      const stockReversal = await this.bom.handleKotItemVoidOrCancel(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        kotNumber: item.kotNumber,
+        kotOrderItemId: item.id,
+        menuItemId: item.menuItemId,
+        itemName: item.itemName,
+        quantity: Number(item.quantity),
+        itemStatus: item.itemStatus,
+        reason: body.voidReason,
+        loggedBy: `Staff (${user.role})`,
+      });
 
       // Recalculate KOT subtotal and total
       const totalsRes = await c.query(
@@ -936,7 +1016,7 @@ export class RestaurantController {
         [subtotal, tax, total, item.order_id],
       );
 
-      return { success: true, itemId, voidReason: body.voidReason, newTotal: total };
+      return { success: true, itemId, voidReason: body.voidReason, newTotal: total, stockReversal };
     });
   }
 
@@ -2018,6 +2098,14 @@ export class RestaurantController {
     const input: UpdateAggregatorOrderStatusInput = parsed.data;
 
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const prevRow = (
+        await c.query(
+          `select id, kot_number as "kotNumber", status from kot_orders where id = $1 and property_id = $2 for update`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!prevRow) throw new NotFoundException('Aggregator order not found');
+
       let kotStatus = 'pending';
       if (input.aggregatorStatus === 'accepted') kotStatus = 'preparing';
       if (input.aggregatorStatus === 'food_ready') kotStatus = 'ready';
@@ -2052,7 +2140,41 @@ export class RestaurantController {
         ]
       );
 
-      if (res.rows.length === 0) throw new NotFoundException('Aggregator order not found');
+      if (kotStatus === 'cancelled' && prevRow.status !== 'cancelled') {
+        const items = (
+          await c.query(
+            `select id, menu_item_id as "menuItemId", item_name as "itemName", quantity, status as "itemStatus"
+             from kot_order_items
+             where order_id = $1 and coalesce(is_voided, false) = false`,
+            [id],
+          )
+        ).rows;
+        for (const it of items) {
+          await c.query(
+            `update kot_order_items set is_voided = true, status = 'voided', void_reason = 'Aggregator order cancelled', voided_at = now() where id = $1`,
+            [it.id],
+          );
+          await this.bom.handleKotItemVoidOrCancel(c, {
+            tenantId: user.tenantId,
+            propertyId: user.propertyId,
+            kotNumber: prevRow.kotNumber,
+            kotOrderItemId: it.id,
+            menuItemId: it.menuItemId,
+            itemName: it.itemName,
+            quantity: Number(it.quantity),
+            itemStatus: it.itemStatus,
+            reason: 'Delivery order cancelled',
+            loggedBy: `Aggregator (${user.role})`,
+          });
+        }
+      } else {
+        const mappedItemStatus =
+          kotStatus === 'preparing' ? 'cooking' : kotStatus === 'ready' ? 'ready' : kotStatus === 'served' ? 'served' : 'queued';
+        await c.query(`update kot_order_items set status = $1 where order_id = $2 and coalesce(is_voided, false) = false`, [
+          mappedItemStatus,
+          id,
+        ]);
+      }
 
       return {
         success: true,
@@ -2122,12 +2244,14 @@ export class RestaurantController {
       );
 
       const orderId = orderRes.rows[0].id;
+      const bomLines: Array<{ kotOrderItemId?: string; menuItemId?: string | null; itemName: string; quantity: number }> = [];
       for (const item of input.items) {
-        await c.query(
+        const insItem = await c.query(
           `insert into kot_order_items (
              order_id, menu_item_id, item_name,
              quantity, unit_price, gst_rate, food_type, special_notes, status
-           ) values ($1, $2, $3, $4, $5, 5.00, $6, $7, 'queued')`,
+           ) values ($1, $2, $3, $4, $5, 5.00, $6, $7, 'queued')
+           returning id`,
           [
             orderId,
             item.menuItemId || null,
@@ -2138,7 +2262,23 @@ export class RestaurantController {
             item.specialNotes || null,
           ]
         );
+        bomLines.push({
+          kotOrderItemId: insItem.rows[0]?.id,
+          menuItemId: item.menuItemId || null,
+          itemName: item.itemName,
+          quantity: item.quantity,
+        });
       }
+
+      const bomRes = await this.bom.deductBomForOrderItems(c, {
+        tenantId: user.tenantId,
+        propertyId: user.propertyId,
+        referenceId: kotNumber,
+        department: 'Delivery & Aggregators',
+        loggedBy: `${input.brand.toUpperCase()} Delivery`,
+        orderSourceLabel: `${input.brand.toUpperCase()} order`,
+        items: bomLines,
+      });
 
       return {
         success: true,
@@ -2146,6 +2286,8 @@ export class RestaurantController {
         kotNumber,
         aggregatorOrderId,
         totalAmount,
+        deductedMovements: bomRes.deductedMovements,
+        stockShortages: bomRes.shortages,
         message: `Incoming ${input.brand.toUpperCase()} Order ${aggregatorOrderId} (₹${totalAmount}) received! Kitchen alert triggered.`,
       };
     });
@@ -2327,15 +2469,22 @@ export class RestaurantController {
         `select id, name, category, unit,
                 current_stock::float8 as "currentStock",
                 minimum_alert_stock::float8 as "minimumAlertStock",
+                coalesce(par_level, minimum_alert_stock * 3, 20)::float8 as "parLevel",
+                coalesce(reorder_point, minimum_alert_stock)::float8 as "reorderPoint",
+                coalesce(lead_time_days, 1)::int as "leadTimeDays",
+                coalesce(is_perishable, false) as "isPerishable",
+                shelf_life_days as "shelfLifeDays",
+                coalesce(purchase_pack_size, 1)::float8 as "purchasePackSize",
                 cost_per_unit::float8 as "costPerUnit",
                 (current_stock <= minimum_alert_stock) as "isLowStock",
+                (current_stock <= 0) as "isOutOfStock",
                 last_restocked_at as "lastRestockedAt",
                 sku_code as "skuCode",
                 default_vendor_name as "defaultVendorName",
                 storage_location as "storageLocation"
          from raw_materials
          where property_id = $1 and is_active = true
-         order by (case when current_stock <= minimum_alert_stock then 0 else 1 end), name asc`,
+         order by (case when current_stock <= 0 then 0 when current_stock <= minimum_alert_stock then 1 else 2 end), name asc`,
         [user.propertyId]
       );
       return res.rows;
@@ -2352,6 +2501,12 @@ export class RestaurantController {
       unit?: string;
       currentStock?: number;
       minimumAlertStock?: number;
+      parLevel?: number;
+      reorderPoint?: number;
+      leadTimeDays?: number;
+      isPerishable?: boolean;
+      shelfLifeDays?: number;
+      purchasePackSize?: number;
       costPerUnit?: number;
       skuCode?: string;
       defaultVendorName?: string;
@@ -2359,18 +2514,28 @@ export class RestaurantController {
     },
   ) {
     if (!body?.name?.trim()) throw new BadRequestException('Raw material / SKU name is required.');
+    const minAlert = Number(body.minimumAlertStock ?? 5);
+    const parLvl = body.parLevel !== undefined ? Number(body.parLevel) : Math.max(minAlert * 3, 10);
+    const reorderPt = body.reorderPoint !== undefined ? Number(body.reorderPoint) : minAlert;
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const res = await c.query(
         `insert into raw_materials (
            tenant_id, property_id, name, category, unit, current_stock, minimum_alert_stock,
+           par_level, reorder_point, lead_time_days, is_perishable, shelf_life_days, purchase_pack_size,
            cost_per_unit, sku_code, default_vendor_name, storage_location, is_active
-         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, true)
          on conflict (property_id, name)
          do update set
            category = excluded.category,
            unit = excluded.unit,
            current_stock = excluded.current_stock,
            minimum_alert_stock = excluded.minimum_alert_stock,
+           par_level = excluded.par_level,
+           reorder_point = excluded.reorder_point,
+           lead_time_days = excluded.lead_time_days,
+           is_perishable = excluded.is_perishable,
+           shelf_life_days = excluded.shelf_life_days,
+           purchase_pack_size = excluded.purchase_pack_size,
            cost_per_unit = excluded.cost_per_unit,
            sku_code = coalesce(excluded.sku_code, raw_materials.sku_code),
            default_vendor_name = coalesce(excluded.default_vendor_name, raw_materials.default_vendor_name),
@@ -2380,6 +2545,11 @@ export class RestaurantController {
          returning id, name, category, unit,
                    current_stock::float8 as "currentStock",
                    minimum_alert_stock::float8 as "minimumAlertStock",
+                   par_level::float8 as "parLevel",
+                   reorder_point::float8 as "reorderPoint",
+                   lead_time_days as "leadTimeDays",
+                   is_perishable as "isPerishable",
+                   shelf_life_days as "shelfLifeDays",
                    cost_per_unit::float8 as "costPerUnit",
                    sku_code as "skuCode",
                    default_vendor_name as "defaultVendorName",
@@ -2391,7 +2561,13 @@ export class RestaurantController {
           body.category || 'Grocery',
           body.unit || 'kg',
           body.currentStock || 0,
-          body.minimumAlertStock || 5,
+          minAlert,
+          parLvl,
+          reorderPt,
+          Math.max(0, Number(body.leadTimeDays ?? 1)),
+          Boolean(body.isPerishable),
+          body.shelfLifeDays ?? null,
+          Math.max(0.01, Number(body.purchasePackSize ?? 1)),
           body.costPerUnit || 0,
           body.skuCode?.trim() || null,
           body.defaultVendorName?.trim() || null,
@@ -2414,6 +2590,12 @@ export class RestaurantController {
       unit?: string;
       currentStock?: number;
       minimumAlertStock?: number;
+      parLevel?: number;
+      reorderPoint?: number;
+      leadTimeDays?: number;
+      isPerishable?: boolean;
+      shelfLifeDays?: number | null;
+      purchasePackSize?: number;
       costPerUnit?: number;
       skuCode?: string;
       defaultVendorName?: string;
@@ -2444,6 +2626,30 @@ export class RestaurantController {
         params.push(Number(body.minimumAlertStock) || 0);
         updates.push(`minimum_alert_stock = $${params.length}`);
       }
+      if (body.parLevel !== undefined) {
+        params.push(Math.max(0, Number(body.parLevel) || 0));
+        updates.push(`par_level = $${params.length}`);
+      }
+      if (body.reorderPoint !== undefined) {
+        params.push(Math.max(0, Number(body.reorderPoint) || 0));
+        updates.push(`reorder_point = $${params.length}`);
+      }
+      if (body.leadTimeDays !== undefined) {
+        params.push(Math.max(0, Math.min(90, Number(body.leadTimeDays) || 0)));
+        updates.push(`lead_time_days = $${params.length}`);
+      }
+      if (typeof body.isPerishable === 'boolean') {
+        params.push(body.isPerishable);
+        updates.push(`is_perishable = $${params.length}`);
+      }
+      if (body.shelfLifeDays !== undefined) {
+        params.push(body.shelfLifeDays !== null ? Number(body.shelfLifeDays) : null);
+        updates.push(`shelf_life_days = $${params.length}`);
+      }
+      if (body.purchasePackSize !== undefined) {
+        params.push(Math.max(0.01, Number(body.purchasePackSize) || 1));
+        updates.push(`purchase_pack_size = $${params.length}`);
+      }
       if (body.costPerUnit !== undefined) {
         params.push(Number(body.costPerUnit) || 0);
         updates.push(`cost_per_unit = $${params.length}`);
@@ -2467,6 +2673,11 @@ export class RestaurantController {
          returning id, name, category, unit,
                    current_stock::float8 as "currentStock",
                    minimum_alert_stock::float8 as "minimumAlertStock",
+                   par_level::float8 as "parLevel",
+                   reorder_point::float8 as "reorderPoint",
+                   lead_time_days as "leadTimeDays",
+                   is_perishable as "isPerishable",
+                   shelf_life_days as "shelfLifeDays",
                    cost_per_unit::float8 as "costPerUnit",
                    sku_code as "skuCode",
                    default_vendor_name as "defaultVendorName",
@@ -2518,13 +2729,13 @@ export class RestaurantController {
       if (!currentRes.rowCount) throw new NotFoundException('Raw material not found.');
       const current = currentRes.rows[0];
 
-      if (current.currentStock < qty) {
+      if (movementType !== 'AUDIT_ADJUSTMENT' && current.currentStock < qty) {
         throw new BadRequestException(
           `Cannot deduct ${qty} ${current.unit}. Only ${current.currentStock} ${current.unit} currently in stock.`
         );
       }
 
-      // 2. Decrement stock
+      // 2. Adjust stock (AUDIT_ADJUSTMENT can reconcile negative stock or set variance; CONSUMPTION/WASTAGE decrements)
       const updatedRes = await c.query(
         `update raw_materials
          set current_stock = current_stock - $1,
@@ -2571,15 +2782,18 @@ export class RestaurantController {
                 rm.name as "materialName", rm.unit as "unit",
                 sm.movement_type as "movementType",
                 sm.quantity::float8 as "quantity",
+                sm.unit_quantity::float8 as "unitQuantity",
+                sm.conversion_note as "conversionNote",
                 sm.department, sm.logged_by as "loggedBy",
                 sm.unit_cost::float8 as "unitCost",
                 sm.reference_id as "referenceId",
+                sm.menu_item_id as "menuItemId",
                 sm.notes, sm.created_at as "createdAt"
          from stock_movements sm
          join raw_materials rm on rm.id = sm.raw_material_id
          where sm.property_id = $1
          order by sm.created_at desc
-         limit 100`,
+         limit 200`,
         [user.propertyId]
       );
       return res.rows;
@@ -2819,16 +3033,29 @@ export class RestaurantController {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const res = await c.query(
         `select r.id, r.raw_material_id as "rawMaterialId", m.name as "materialName",
-                m.unit, r.quantity_per_portion::float8 as "quantityPerPortion",
+                m.unit as "storageUnit",
+                coalesce(r.recipe_unit, m.unit) as "recipeUnit",
+                r.quantity_per_portion::float8 as "quantityPerPortion",
                 m.cost_per_unit::float8 as "costPerUnit",
-                (r.quantity_per_portion * m.cost_per_unit)::float8 as "ingredientCost"
+                m.current_stock::float8 as "currentStock"
          from dish_recipes r
          join raw_materials m on m.id = r.raw_material_id
          where r.property_id = $1 and r.menu_item_id = $2
          order by m.name asc`,
         [user.propertyId, menuItemId]
       );
-      return res.rows;
+      return res.rows.map((r: any) => {
+        const { convertedQty } = convertToStorageUnit(r.quantityPerPortion, r.recipeUnit, r.storageUnit);
+        const ingredientCost = Math.round(convertedQty * Number(r.costPerUnit || 0) * 100) / 100;
+        const servablePortions = convertedQty > 0 ? Math.max(0, Math.floor(Number(r.currentStock) / convertedQty)) : null;
+        return {
+          ...r,
+          unit: r.storageUnit,
+          convertedQtyPerPortion: convertedQty,
+          ingredientCost,
+          servablePortions,
+        };
+      });
     });
   }
 
@@ -2836,7 +3063,11 @@ export class RestaurantController {
   @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
   async configureDishRecipe(
     @CurrentUser() user: AuthUser,
-    @Body() body: { menuItemId: string; ingredients: Array<{ rawMaterialId: string; quantityPerPortion: number }> },
+    @Body()
+    body: {
+      menuItemId: string;
+      ingredients: Array<{ rawMaterialId: string; quantityPerPortion: number; recipeUnit?: string }>;
+    },
   ) {
     if (!body?.menuItemId || !Array.isArray(body?.ingredients)) {
       throw new BadRequestException('Invalid recipe payload.');
@@ -2850,9 +3081,16 @@ export class RestaurantController {
       for (const ing of body.ingredients) {
         if (!ing.rawMaterialId || Number(ing.quantityPerPortion) <= 0) continue;
         await c.query(
-          `insert into dish_recipes (tenant_id, property_id, menu_item_id, raw_material_id, quantity_per_portion)
-           values ($1, $2, $3, $4, $5)`,
-          [user.tenantId, user.propertyId, body.menuItemId, ing.rawMaterialId, Number(ing.quantityPerPortion)]
+          `insert into dish_recipes (tenant_id, property_id, menu_item_id, raw_material_id, quantity_per_portion, recipe_unit)
+           values ($1, $2, $3, $4, $5, $6)`,
+          [
+            user.tenantId,
+            user.propertyId,
+            body.menuItemId,
+            ing.rawMaterialId,
+            Number(ing.quantityPerPortion),
+            ing.recipeUnit?.trim() || null,
+          ]
         );
       }
 
@@ -2864,30 +3102,428 @@ export class RestaurantController {
   @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
   async getRecipesCostingOverview(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      const rows = (
+      const dishes = (
         await c.query(
           `SELECT m.id AS "menuItemId", m.name AS "itemName", m.price::float8 AS "sellingPrice",
-                  c.name AS "categoryName",
-                  count(r.id)::int AS "ingredientsCount",
-                  coalesce(sum(r.quantity_per_portion * mat.cost_per_unit), 0)::float8 AS "theoreticalCost"
+                  c.name AS "categoryName"
            FROM menu_items m
            LEFT JOIN menu_categories c ON c.id = m.category_id
-           LEFT JOIN dish_recipes r ON r.menu_item_id = m.id AND r.property_id = $1
-           LEFT JOIN raw_materials mat ON mat.id = r.raw_material_id
            WHERE m.property_id = $1
-           GROUP BY m.id, m.name, m.price, c.name
            ORDER BY m.name ASC`,
           [user.propertyId],
         )
       ).rows;
 
-      return rows.map((r) => {
-        const grossMargin = r.sellingPrice > 0 ? ((r.sellingPrice - r.theoreticalCost) / r.sellingPrice) * 100 : 0;
+      const recipeLines = (
+        await c.query(
+          `SELECT r.menu_item_id AS "menuItemId",
+                  r.quantity_per_portion::float8 AS "quantityPerPortion",
+                  coalesce(r.recipe_unit, mat.unit) AS "recipeUnit",
+                  mat.unit AS "storageUnit",
+                  mat.cost_per_unit::float8 AS "costPerUnit"
+           FROM dish_recipes r
+           JOIN raw_materials mat ON mat.id = r.raw_material_id
+           WHERE r.property_id = $1`,
+          [user.propertyId],
+        )
+      ).rows;
+
+      const availabilityMap = await this.bom.getMenuAvailability(c, user.propertyId);
+
+      return dishes.map((d: any) => {
+        const lines = recipeLines.filter((l: any) => l.menuItemId === d.menuItemId);
+        let theoreticalCost = 0;
+        for (const l of lines) {
+          const { convertedQty } = convertToStorageUnit(l.quantityPerPortion, l.recipeUnit, l.storageUnit);
+          theoreticalCost += convertedQty * Number(l.costPerUnit || 0);
+        }
+        theoreticalCost = Math.round(theoreticalCost * 100) / 100;
+        const grossMargin = d.sellingPrice > 0 ? ((d.sellingPrice - theoreticalCost) / d.sellingPrice) * 100 : 0;
+        const avail = availabilityMap[d.menuItemId] ?? null;
         return {
-          ...r,
+          ...d,
+          ingredientsCount: lines.length,
+          theoreticalCost,
           grossMarginPercent: Math.round(grossMargin * 10) / 10,
+          possiblePortions: avail?.possiblePortions ?? null,
+          lowIngredients: avail?.lowIngredients ?? [],
         };
       });
+    });
+  }
+
+  // =========================================================================
+  // DETERMINISTIC NIGHTLY / WEEKLY REORDER & PURCHASE ORDERS (NO AI)
+  // =========================================================================
+
+  @Get('inventory/reorder-forecast')
+  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  async getReorderForecast(
+    @CurrentUser() user: AuthUser,
+    @Query('horizon') horizonQuery?: string,
+  ) {
+    const rawH = Number(horizonQuery);
+    const horizonDays: 1 | 7 | 30 = rawH === 7 ? 7 : rawH === 30 ? 30 : 1;
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      return this.bom.buildReorderForecast(c, user.propertyId, horizonDays);
+    });
+  }
+
+  @Get('inventory/purchase-orders')
+  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  async listPurchaseOrders(@CurrentUser() user: AuthUser) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const orders = (
+        await c.query(
+          `SELECT id, po_number AS "poNumber", vendor_name AS "vendorName",
+                  horizon, status, expected_delivery_date::text AS "expectedDeliveryDate",
+                  total_estimated_cost::float8 AS "totalEstimatedCost",
+                  notes, created_by AS "createdBy",
+                  ordered_at AS "orderedAt", received_at AS "receivedAt", created_at AS "createdAt"
+           FROM purchase_orders
+           WHERE property_id = $1
+           ORDER BY created_at DESC
+           LIMIT 50`,
+          [user.propertyId],
+        )
+      ).rows;
+
+      if (orders.length === 0) return [];
+      const poIds = orders.map((o: any) => o.id);
+      const poItems = (
+        await c.query(
+          `SELECT id, purchase_order_id AS "purchaseOrderId",
+                  raw_material_id AS "rawMaterialId",
+                  item_name_snapshot AS "itemName",
+                  unit,
+                  current_stock_snapshot::float8 AS "currentStockSnapshot",
+                  suggested_qty::float8 AS "suggestedQty",
+                  ordered_qty::float8 AS "orderedQty",
+                  received_qty::float8 AS "receivedQty",
+                  estimated_unit_cost::float8 AS "estimatedUnitCost",
+                  actual_unit_cost::float8 AS "actualUnitCost"
+           FROM purchase_order_items
+           WHERE purchase_order_id = ANY($1::uuid[])
+           ORDER BY item_name_snapshot ASC`,
+          [poIds],
+        )
+      ).rows;
+
+      return orders.map((o: any) => ({
+        ...o,
+        items: poItems.filter((it: any) => it.purchaseOrderId === o.id),
+      }));
+    });
+  }
+
+  @Post('inventory/purchase-orders')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async createPurchaseOrders(
+    @CurrentUser() user: AuthUser,
+    @Body()
+    body: {
+      horizon?: 'TOMORROW' | 'WEEKLY' | 'MONTHLY' | 'MANUAL';
+      expectedDeliveryDate?: string;
+      notes?: string;
+      groupByVendor?: boolean;
+      items: Array<{
+        rawMaterialId: string;
+        orderedQty: number;
+        suggestedQty?: number;
+        estimatedUnitCost?: number;
+        vendorName?: string;
+      }>;
+    },
+  ) {
+    const validItems = (body?.items || []).filter((i) => i.rawMaterialId && Number(i.orderedQty) > 0);
+    if (validItems.length === 0) {
+      throw new BadRequestException('Select at least one SKU with an order quantity greater than zero.');
+    }
+
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const matIds = Array.from(new Set(validItems.map((i) => i.rawMaterialId)));
+      const matRows = (
+        await c.query(
+          `SELECT id, name, unit, current_stock::float8 AS "currentStock",
+                  cost_per_unit::float8 AS "costPerUnit",
+                  coalesce(default_vendor_name, 'General Market / Open Purchase') AS "vendorName"
+           FROM raw_materials WHERE property_id = $1 AND id = ANY($2::uuid[])`,
+          [user.propertyId, matIds],
+        )
+      ).rows;
+      const matMap = new Map<string, any>(matRows.map((m: any) => [m.id, m]));
+
+      // Group lines by vendor when requested (standard hospitality purchasing practice)
+      const byVendor = new Map<string, any[]>();
+      for (const line of validItems) {
+        const mat = matMap.get(line.rawMaterialId);
+        if (!mat) continue;
+        const vName = body.groupByVendor === false
+          ? (line.vendorName?.trim() || 'Consolidated Supplier PO')
+          : (line.vendorName?.trim() || mat.vendorName || 'General Market / Open Purchase');
+        if (!byVendor.has(vName)) byVendor.set(vName, []);
+        byVendor.get(vName)!.push({ ...line, mat });
+      }
+
+      if (byVendor.size === 0) {
+        throw new BadRequestException('No matching active store SKUs found.');
+      }
+
+      const dateCode = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const countRes = await c.query(
+        `SELECT coalesce(max(nullif(regexp_replace(po_number, '.*-', ''), '')::int), 0) AS max_seq
+         FROM purchase_orders WHERE property_id = $1`,
+        [user.propertyId],
+      );
+      let seq = Number(countRes.rows[0]?.max_seq || 0);
+
+      const createdOrders: any[] = [];
+      for (const [vendorName, lines] of byVendor.entries()) {
+        seq += 1;
+        const poNumber = `PO-${dateCode}-${String(seq).padStart(3, '0')}`;
+        const totalCost = Math.round(
+          lines.reduce((s, l) => {
+            const uCost = Number(l.estimatedUnitCost ?? l.mat.costPerUnit ?? 0);
+            return s + Number(l.orderedQty) * uCost;
+          }, 0) * 100,
+        ) / 100;
+
+        const poRes = await c.query(
+          `INSERT INTO purchase_orders (
+             tenant_id, property_id, po_number, vendor_name, horizon, status,
+             expected_delivery_date, total_estimated_cost, notes, created_by
+           ) VALUES (
+             $1, $2, $3, $4, $5, 'ORDERED',
+             coalesce($6::date, current_date + 1), $7, $8, $9
+           ) RETURNING id, po_number AS "poNumber", vendor_name AS "vendorName",
+                       expected_delivery_date::text AS "expectedDeliveryDate",
+                       total_estimated_cost::float8 AS "totalEstimatedCost", status`,
+          [
+            user.tenantId,
+            user.propertyId,
+            poNumber,
+            vendorName,
+            body.horizon || 'TOMORROW',
+            body.expectedDeliveryDate || null,
+            totalCost,
+            body.notes?.trim() || null,
+            `Staff (${user.role})`,
+          ],
+        );
+        const po = poRes.rows[0];
+
+        for (const l of lines) {
+          const uCost = Number(l.estimatedUnitCost ?? l.mat.costPerUnit ?? 0);
+          await c.query(
+            `INSERT INTO purchase_order_items (
+               tenant_id, property_id, purchase_order_id, raw_material_id,
+               item_name_snapshot, unit, current_stock_snapshot, suggested_qty,
+               ordered_qty, received_qty, estimated_unit_cost
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10)`,
+            [
+              user.tenantId,
+              user.propertyId,
+              po.id,
+              l.mat.id,
+              l.mat.name,
+              l.mat.unit,
+              l.mat.currentStock,
+              Number(l.suggestedQty ?? l.orderedQty),
+              Number(l.orderedQty),
+              uCost,
+            ],
+          );
+        }
+        createdOrders.push(po);
+      }
+
+      return {
+        success: true,
+        orders: createdOrders,
+        message: `Generated ${createdOrders.length} vendor Purchase Order(s) ready for delivery.`,
+      };
+    });
+  }
+
+  @Post('inventory/purchase-orders/:id/receive')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async receivePurchaseOrder(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    body?: {
+      invoiceRef?: string;
+      notes?: string;
+      recordExpense?: boolean;
+      paymentMode?: 'CASH_DRAWER' | 'UPI' | 'BANK_TRANSFER' | 'COMPANY_CARD';
+      items?: Array<{ itemId: string; receiveQty: number; actualUnitCost?: number }>;
+    },
+  ) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const po = (
+        await c.query(
+          `SELECT id, po_number AS "poNumber", vendor_name AS "vendorName", status
+           FROM purchase_orders WHERE id = $1 AND property_id = $2 FOR UPDATE`,
+          [id, user.propertyId],
+        )
+      ).rows[0];
+      if (!po) throw new NotFoundException('Purchase order not found.');
+      if (po.status === 'CANCELLED' || po.status === 'RECEIVED') {
+        throw new BadRequestException(`Purchase order ${po.poNumber} is already ${po.status}.`);
+      }
+
+      const poItems = (
+        await c.query(
+          `SELECT id, raw_material_id AS "rawMaterialId", item_name_snapshot AS "itemName",
+                  unit, ordered_qty::float8 AS "orderedQty", received_qty::float8 AS "receivedQty",
+                  estimated_unit_cost::float8 AS "estimatedUnitCost"
+           FROM purchase_order_items WHERE purchase_order_id = $1 FOR UPDATE`,
+          [id],
+        )
+      ).rows;
+
+      const overrides = new Map<string, { receiveQty: number; actualUnitCost?: number }>(
+        (body?.items || []).map((x) => [x.itemId, x]),
+      );
+
+      let totalSpend = 0;
+      let receivedLines = 0;
+
+      for (const it of poItems) {
+        const remainingToReceive = Math.max(0, Number(it.orderedQty) - Number(it.receivedQty));
+        const ov = overrides.get(it.id);
+        const qtyNow = ov !== undefined ? Math.max(0, Number(ov.receiveQty)) : remainingToReceive;
+        if (qtyNow <= 0) continue;
+
+        const unitCostNow = Number(ov?.actualUnitCost ?? it.estimatedUnitCost ?? 0);
+        totalSpend += qtyNow * unitCostNow;
+        receivedLines += 1;
+
+        await c.query(
+          `UPDATE raw_materials
+           SET current_stock = current_stock + $1,
+               cost_per_unit = CASE WHEN $2 > 0 THEN $2 ELSE cost_per_unit END,
+               last_restocked_at = now(),
+               updated_at = now()
+           WHERE id = $3 AND property_id = $4`,
+          [qtyNow, unitCostNow, it.rawMaterialId, user.propertyId],
+        );
+
+        await c.query(
+          `UPDATE purchase_order_items
+           SET received_qty = received_qty + $1,
+               actual_unit_cost = coalesce($2, actual_unit_cost)
+           WHERE id = $3`,
+          [qtyNow, unitCostNow > 0 ? unitCostNow : null, it.id],
+        );
+
+        await c.query(
+          `INSERT INTO stock_movements (
+             tenant_id, property_id, raw_material_id, movement_type, quantity,
+             department, logged_by, unit_cost, reference_id, notes
+           ) VALUES ($1, $2, $3, 'RESTOCK', $4, 'Main Store', $5, $6, $7, $8)`,
+          [
+            user.tenantId,
+            user.propertyId,
+            it.rawMaterialId,
+            qtyNow,
+            `Staff (${user.role})`,
+            unitCostNow,
+            po.poNumber,
+            [
+              `GRN against ${po.poNumber} (${po.vendorName})`,
+              body?.invoiceRef ? `Inv: ${body.invoiceRef}` : '',
+              body?.notes || '',
+            ]
+              .filter(Boolean)
+              .join(' | '),
+          ],
+        );
+      }
+
+      if (receivedLines === 0) {
+        throw new BadRequestException('No quantities left to receive on this Purchase Order.');
+      }
+
+      // Check whether all items are now fully received
+      const postCheck = (
+        await c.query(
+          `SELECT count(*) FILTER (WHERE received_qty < ordered_qty)::int AS remaining
+           FROM purchase_order_items WHERE purchase_order_id = $1`,
+          [id],
+        )
+      ).rows[0];
+      const nextStatus = Number(postCheck?.remaining || 0) === 0 ? 'RECEIVED' : 'PARTIALLY_RECEIVED';
+
+      await c.query(
+        `UPDATE purchase_orders
+         SET status = $1,
+             received_at = CASE WHEN $1 = 'RECEIVED' THEN now() ELSE received_at END,
+             updated_at = now()
+         WHERE id = $2`,
+        [nextStatus, id],
+      );
+
+      totalSpend = Math.round(totalSpend * 100) / 100;
+      if (body?.recordExpense && totalSpend > 0) {
+        const payMode = body.paymentMode || 'BANK_TRANSFER';
+        const voucherNum = `GRN-${po.poNumber.replace('PO-', '')}`;
+        await c.query(
+          `INSERT INTO hotel_expenses (
+             tenant_id, property_id, voucher_number, category, amount, payment_mode,
+             paid_to, invoice_ref, notes, logged_by, expense_date
+           ) VALUES ($1, $2, $3, 'KITCHEN_PERISHABLES', $4, $5, $6, $7, $8, $9, current_date)`,
+          [
+            user.tenantId,
+            user.propertyId,
+            voucherNum,
+            totalSpend,
+            payMode,
+            po.vendorName,
+            body?.invoiceRef?.trim() || po.poNumber,
+            `Auto-logged from Purchase Order GRN ${po.poNumber}`,
+            `Staff (${user.role})`,
+          ],
+        );
+        await postGlJournal(c, {
+          tenantId: user.tenantId,
+          propertyId: user.propertyId,
+          voucherPrefix: 'GRN',
+          sourceModule: 'INVENTORY_GRN',
+          sourceReferenceId: po.id,
+          narration: `Inventory GRN Receipt ${po.poNumber} (${po.vendorName})`,
+          userId: user.id,
+          lines: [
+            { accountCode: '1050', debit: totalSpend, narration: `Stores & Kitchen Raw Materials Received (${po.poNumber})` },
+            { accountCode: payMode === 'CASH_DRAWER' ? '1010' : '1020', credit: totalSpend, narration: `Paid to ${po.vendorName} (${payMode})` },
+          ],
+        });
+      }
+
+      return {
+        success: true,
+        poNumber: po.poNumber,
+        status: nextStatus,
+        totalSpend,
+        message: `GRN recorded for ${po.poNumber}: ${receivedLines} SKU(s) added to live store stock.`,
+      };
+    });
+  }
+
+  @Patch('inventory/purchase-orders/:id/cancel')
+  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  async cancelPurchaseOrder(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const res = await c.query(
+        `UPDATE purchase_orders SET status = 'CANCELLED', updated_at = now()
+         WHERE id = $1 AND property_id = $2 AND status IN ('DRAFT', 'ORDERED')
+         RETURNING po_number AS "poNumber"`,
+        [id, user.propertyId],
+      );
+      if (!res.rowCount) {
+        throw new BadRequestException('Only open/draft Purchase Orders can be cancelled.');
+      }
+      return { success: true, message: `Purchase Order ${res.rows[0].poNumber} cancelled.` };
     });
   }
 

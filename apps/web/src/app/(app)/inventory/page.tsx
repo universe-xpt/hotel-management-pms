@@ -7,8 +7,26 @@ export const metadata = {
   description: 'Manage store goods, kitchen raw materials, stock replenishment, and low stock alerts.',
 };
 
-export default async function InventoryPage() {
-  const [ent, [materials, categories, movements, vendors, recipesOverview, menuCategories, lookups]] = await Promise.all([
+export default async function InventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
+  const [
+    ent,
+    [
+      materials,
+      categories,
+      movements,
+      vendors,
+      recipesOverview,
+      menuCategories,
+      lookups,
+      tomorrowForecast,
+      purchaseOrders,
+    ],
+  ] = await Promise.all([
     requireFeature(FEATURES.HOTEL_INVENTORY),
     Promise.all([
       api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
@@ -18,8 +36,13 @@ export default async function InventoryPage() {
       api<any[]>('/hotel/restaurant/inventory/recipes-overview').catch(() => []),
       api<any[]>('/hotel/restaurant/menu').catch(() => []),
       api<any[]>('/hotel/config/lookups').catch(() => []),
+      api<any>('/hotel/restaurant/inventory/reorder-forecast?horizon=1').catch(() => null),
+      api<any[]>('/hotel/restaurant/inventory/purchase-orders').catch(() => []),
     ]),
   ]);
+
+  const initialTab =
+    tab === 'reorder' || tab === 'movements' || tab === 'recipes' || tab === 'ledger' ? tab : 'ledger';
 
   return (
     <InventoryClient
@@ -31,6 +54,9 @@ export default async function InventoryPage() {
       menuCategories={menuCategories}
       lookups={lookups}
       hasRecipesBom={Boolean(ent.features[FEATURES.HOTEL_RECIPES_BOM])}
+      initialTab={initialTab}
+      initialForecast={tomorrowForecast}
+      initialPurchaseOrders={purchaseOrders}
     />
   );
 }

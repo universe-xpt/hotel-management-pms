@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { convertToStorageUnit, getCompatibleRecipeUnits } from '@erp/shared';
 import { CustomDropdown } from '@/components/ui';
 import {
   getRawMaterialsAction,
@@ -28,6 +29,7 @@ interface RecipeIngredient {
   rawMaterialId: string;
   materialName?: string;
   unit?: string;
+  recipeUnit?: string;
   quantityPerPortion: number;
   costPerUnit?: number;
   ingredientCost?: number;
@@ -130,12 +132,18 @@ export function KitchenInventoryView({
     return Array.from(new Set(materials.map((m) => m.category)));
   }, [materials]);
 
-  // Food cost calculation for active dish
+  // Food cost calculation for active dish (unit-aware: grams -> kg, ml -> litres)
   const totalPortionCost = useMemo(() => {
     return recipeIngredients.reduce((sum, ing) => {
       const mat = materials.find((m) => m.id === ing.rawMaterialId);
       const costPerUnit = ing.costPerUnit ?? mat?.costPerUnit ?? 0;
-      return sum + ing.quantityPerPortion * costPerUnit;
+      const storageUnit = ing.unit || mat?.unit || 'kg';
+      const { convertedQty } = convertToStorageUnit(
+        ing.quantityPerPortion,
+        ing.recipeUnit || storageUnit,
+        storageUnit,
+      );
+      return sum + convertedQty * costPerUnit;
     }, 0);
   }, [recipeIngredients, materials]);
 
@@ -204,6 +212,7 @@ export function KitchenInventoryView({
         recipeIngredients.map((r) => ({
           rawMaterialId: r.rawMaterialId,
           quantityPerPortion: r.quantityPerPortion,
+          recipeUnit: r.recipeUnit || r.unit,
         }))
       );
       if (res.error) throw new Error(res.error);
@@ -220,13 +229,16 @@ export function KitchenInventoryView({
     const mat = materials.find((m) => m.id === materialId);
     if (!mat) return;
     if (recipeIngredients.some((r) => r.rawMaterialId === materialId)) return;
+    const defaultRecipeUnit =
+      mat.unit.toLowerCase().startsWith('kg') ? 'grams' : mat.unit.toLowerCase().startsWith('l') ? 'ml' : mat.unit;
     setRecipeIngredients((prev) => [
       ...prev,
       {
         rawMaterialId: mat.id,
         materialName: mat.name,
         unit: mat.unit,
-        quantityPerPortion: mat.unit === 'kg' ? 0.15 : mat.unit === 'l' ? 0.1 : 1,
+        recipeUnit: defaultRecipeUnit,
+        quantityPerPortion: defaultRecipeUnit === 'grams' ? 150 : defaultRecipeUnit === 'ml' ? 100 : 1,
         costPerUnit: mat.costPerUnit,
       },
     ]);
@@ -239,6 +251,12 @@ export function KitchenInventoryView({
   const updateIngredientPortion = (materialId: string, qty: number) => {
     setRecipeIngredients((prev) =>
       prev.map((r) => (r.rawMaterialId === materialId ? { ...r, quantityPerPortion: qty } : r))
+    );
+  };
+
+  const updateIngredientRecipeUnit = (materialId: string, recipeUnit: string) => {
+    setRecipeIngredients((prev) =>
+      prev.map((r) => (r.rawMaterialId === materialId ? { ...r, recipeUnit } : r))
     );
   };
 
@@ -544,21 +562,29 @@ export function KitchenInventoryView({
                     <div className="space-y-2">
                       {recipeIngredients.map((ing) => {
                         const mat = materials.find((m) => m.id === ing.rawMaterialId);
-                        const cost = ing.quantityPerPortion * (mat?.costPerUnit || 0);
+                        const storageUnit = ing.unit || mat?.unit || 'kg';
+                        const activeRecipeUnit = ing.recipeUnit || storageUnit;
+                        const { convertedQty } = convertToStorageUnit(
+                          ing.quantityPerPortion,
+                          activeRecipeUnit,
+                          storageUnit,
+                        );
+                        const cost = convertedQty * (mat?.costPerUnit || 0);
+                        const unitOptions = getCompatibleRecipeUnits(storageUnit);
                         return (
                           <div
                             key={ing.rawMaterialId}
-                            className="flex items-center justify-between rounded-xl border border-border bg-muted/30 p-3 text-xs text-card-foreground"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs text-card-foreground"
                           >
-                            <div className="flex-1 min-w-0 pr-3">
+                            <div className="flex-1 min-w-[140px] pr-3">
                               <p className="font-bold text-foreground">{ing.materialName || mat?.name}</p>
                               <p className="text-[10px] text-muted-foreground">
-                                @ ₹{mat?.costPerUnit || 0}/{mat?.unit || 'kg'} • Cost: ₹{cost.toFixed(2)}
+                                @ ₹{mat?.costPerUnit || 0}/{storageUnit} · Depletes {convertedQty} {storageUnit} · Cost: ₹{cost.toFixed(2)}
                               </p>
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              <label className="text-[11px] text-muted-foreground">Portion Qty:</label>
+                              <label className="text-[11px] text-muted-foreground">Qty:</label>
                               <input
                                 type="number"
                                 step="0.01"
@@ -569,7 +595,15 @@ export function KitchenInventoryView({
                                 }
                                 className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono font-bold text-foreground focus:border-primary focus:outline-none"
                               />
-                              <span className="text-xs text-muted-foreground w-8">{ing.unit || mat?.unit}</span>
+                              <div className="w-36">
+                                <CustomDropdown
+                                  size="sm"
+                                  aria-label={`Recipe unit for ${ing.materialName || mat?.name || 'ingredient'}`}
+                                  value={activeRecipeUnit}
+                                  onChange={(val) => updateIngredientRecipeUnit(ing.rawMaterialId, val)}
+                                  options={unitOptions}
+                                />
+                              </div>
                               <button
                                 type="button"
                                 onClick={() => removeIngredientFromDish(ing.rawMaterialId)}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { getCompatibleRecipeUnits } from '@erp/shared';
 import { CustomDatePicker, CustomDropdown, FieldError } from '@/components/ui';
 import { validateEmail, validatePersonName, validatePhone } from '@/lib/validation';
 import {
@@ -9,6 +10,8 @@ import {
   updateBanquetBookingAction,
   deleteBanquetBookingAction,
   getFunctionProspectusAction,
+  getBanquetPackageRecipesAction,
+  configureBanquetPackageRecipesAction,
 } from './actions';
 import { FunctionProspectusModal, type FunctionProspectusData } from './function-prospectus-modal';
 
@@ -45,6 +48,7 @@ export interface BanquetBooking {
   balanceDue: number;
   status: string;
   specialInstructions: string | null;
+  inventoryDeducted?: boolean;
   createdAt: string;
 }
 
@@ -76,10 +80,12 @@ export function BanquetClient({
   initialVenues,
   initialBookings,
   initialPackages = [],
+  rawMaterials = [],
 }: {
   initialVenues: Venue[];
   initialBookings: BanquetBooking[];
   initialPackages?: BanquetPackageDto[];
+  rawMaterials?: { id: string; name: string; unit: string; currentStock: number }[];
 }) {
   const menuPackages =
     initialPackages.length > 0
@@ -93,6 +99,37 @@ export function BanquetClient({
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<BanquetBooking | null>(null);
   const [activeFp, setActiveFp] = useState<FunctionProspectusData | null>(null);
+  const [isBomModalOpen, setIsBomModalOpen] = useState(false);
+  const [bomPackageId, setBomPackageId] = useState(initialPackages[0]?.id || '');
+  const [bomLines, setBomLines] = useState<
+    Array<{ rawMaterialId: string; quantityPerPax: number; recipeUnit: string }>
+  >([]);
+  const [bomAddMatId, setBomAddMatId] = useState('');
+  const [loadingBom, setLoadingBom] = useState(false);
+  const [savingBom, setSavingBom] = useState(false);
+
+  const loadPackageBom = async (pkgId: string) => {
+    setBomPackageId(pkgId);
+    setBomAddMatId('');
+    if (!pkgId) {
+      setBomLines([]);
+      return;
+    }
+    setLoadingBom(true);
+    const res = await getBanquetPackageRecipesAction(pkgId);
+    setLoadingBom(false);
+    if (res.ok && res.ingredients) {
+      setBomLines(
+        res.ingredients.map((i: any) => ({
+          rawMaterialId: i.rawMaterialId,
+          quantityPerPax: Number(i.quantityPerPax) || 0,
+          recipeUnit: i.recipeUnit || i.storageUnit || 'grams',
+        })),
+      );
+    } else {
+      setBomLines([]);
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -335,6 +372,20 @@ export function BanquetClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {initialPackages.length > 0 && rawMaterials.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsBomModalOpen(true);
+                const firstPkg = bomPackageId || initialPackages[0]?.id || '';
+                if (firstPkg) void loadPackageBom(firstPkg);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground shadow-2xs hover:bg-muted/50 cursor-pointer transition"
+              title="Link raw store ingredients per guest (pax) for Banquet Catering packages"
+            >
+              <span>🥗 Catering BOM</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsBookModalOpen(true)}
@@ -605,15 +656,22 @@ export function BanquetClient({
                       ₹{b.balanceDue.toLocaleString('en-IN')}
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        b.status === 'CONFIRMED'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400'
-                          : b.status === 'COMPLETED'
-                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-400'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400'
-                      }`}>
-                        {b.status}
-                      </span>
+                      <div className="flex flex-col items-center gap-1">
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          b.status === 'CONFIRMED'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400'
+                            : b.status === 'COMPLETED'
+                            ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-400'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400'
+                        }`}>
+                          {b.status}
+                        </span>
+                        {b.inventoryDeducted && (
+                          <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-700 dark:text-indigo-300">
+                            ✓ Store BOM Deducted
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                       <button
@@ -1154,6 +1212,180 @@ export function BanquetClient({
       {/* Function Prospectus Modal */}
       {activeFp && (
         <FunctionProspectusModal fp={activeFp} onClose={() => setActiveFp(null)} />
+      )}
+
+      {/* Banquet Package Per-Pax Catering BOM Modal */}
+      {isBomModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="w-full max-w-xl rounded-2xl border border-border bg-card p-6 shadow-2xl text-card-foreground space-y-4">
+            <div className="flex items-start justify-between border-b border-border pb-3">
+              <div>
+                <h2 className="text-base font-black text-foreground">
+                  🥗 Banquet Catering Package BOM (Per Pax)
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Confirmed events feed tomorrow/weekly purchasing sheets and deduct store stock automatically when started/completed.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBomModalOpen(false)}
+                className="text-muted-foreground hover:text-foreground font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                Catering Menu Package *
+              </label>
+              <CustomDropdown
+                value={bomPackageId}
+                onChange={(val) => void loadPackageBom(val)}
+                options={initialPackages.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} (₹${p.defaultRate}/pax)`,
+                }))}
+              />
+            </div>
+
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {loadingBom ? (
+                <p className="text-center text-xs text-muted-foreground py-4">Loading package ingredients…</p>
+              ) : bomLines.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  No ingredients mapped for this banquet package yet. Add ingredients per guest (pax) below.
+                </div>
+              ) : (
+                bomLines.map((line) => {
+                  const mat = rawMaterials.find((m) => m.id === line.rawMaterialId);
+                  const storageUnit = mat?.unit || 'kg';
+                  const unitOpts = getCompatibleRecipeUnits(storageUnit);
+                  return (
+                    <div
+                      key={line.rawMaterialId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
+                    >
+                      <div className="min-w-[130px] flex-1">
+                        <p className="font-bold text-foreground">{mat?.name || 'SKU'}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Store stock: {mat?.currentStock ?? 0} {storageUnit}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="number"
+                          min="0.001"
+                          step="0.01"
+                          value={line.quantityPerPax}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setBomLines((prev) =>
+                              prev.map((x) =>
+                                x.rawMaterialId === line.rawMaterialId ? { ...x, quantityPerPax: val } : x,
+                              ),
+                            );
+                          }}
+                          className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono font-bold text-foreground"
+                        />
+                        <div className="w-36">
+                          <CustomDropdown
+                            size="sm"
+                            value={line.recipeUnit}
+                            onChange={(u) =>
+                              setBomLines((prev) =>
+                                prev.map((x) =>
+                                  x.rawMaterialId === line.rawMaterialId ? { ...x, recipeUnit: u } : x,
+                                ),
+                              )
+                            }
+                            options={unitOpts}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBomLines((prev) => prev.filter((x) => x.rawMaterialId !== line.rawMaterialId))
+                          }
+                          className="text-muted-foreground hover:text-rose-600 font-bold px-1.5 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                + Add Raw Ingredient Per Pax (1 Guest)
+              </label>
+              <CustomDropdown
+                value={bomAddMatId}
+                onChange={(matId) => {
+                  if (!matId) return;
+                  const mat = rawMaterials.find((m) => m.id === matId);
+                  if (!mat || bomLines.some((l) => l.rawMaterialId === matId)) return;
+                  const defaultUnit = mat.unit.toLowerCase().startsWith('kg')
+                    ? 'grams'
+                    : mat.unit.toLowerCase().startsWith('l')
+                      ? 'ml'
+                      : mat.unit;
+                  setBomLines((prev) => [
+                    ...prev,
+                    {
+                      rawMaterialId: matId,
+                      quantityPerPax: defaultUnit === 'grams' ? 100 : defaultUnit === 'ml' ? 150 : 1,
+                      recipeUnit: defaultUnit,
+                    },
+                  ]);
+                  setBomAddMatId('');
+                }}
+                placeholder="Select store ingredient…"
+                options={rawMaterials
+                  .filter((m) => !bomLines.some((l) => l.rawMaterialId === m.id))
+                  .map((m) => ({
+                    value: m.id,
+                    label: `${m.name} (${m.currentStock} ${m.unit})`,
+                  }))}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => setIsBomModalOpen(false)}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingBom || !bomPackageId}
+                onClick={async () => {
+                  setSavingBom(true);
+                  const res = await configureBanquetPackageRecipesAction(
+                    bomPackageId,
+                    bomLines.filter((l) => l.quantityPerPax > 0),
+                  );
+                  setSavingBom(false);
+                  if (res.ok) {
+                    setIsBomModalOpen(false);
+                    router.refresh();
+                  } else {
+                    alert(res.error || 'Failed to save banquet BOM');
+                  }
+                }}
+                className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {savingBom ? 'Saving…' : 'Save Banquet Package BOM'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

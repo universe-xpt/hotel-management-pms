@@ -194,3 +194,29 @@ export async function deleteBanquetPackageAction(id: string) {
     return { ok: false, error: errorMessage(err) };
   }
 }
+
+export async function getBanquetPackageRecipesAction(packageId: string) {
+  try {
+    const res = await api<any[]>(`/hotel/banquets/packages/${packageId}/recipes`);
+    return { ok: true, ingredients: res };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err), ingredients: [] };
+  }
+}
+
+export async function configureBanquetPackageRecipesAction(
+  packageId: string,
+  ingredients: Array<{ rawMaterialId: string; quantityPerPax: number; recipeUnit?: string }>,
+) {
+  try {
+    const res = await api<any>(`/hotel/banquets/packages/${packageId}/recipes`, {
+      method: 'POST',
+      body: JSON.stringify({ ingredients }),
+    });
+    revalidatePath('/banquets');
+    revalidatePath('/inventory');
+    return { ok: true, message: res.message };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
+}

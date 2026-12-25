@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { convertToStorageUnit, getCompatibleRecipeUnits } from '@erp/shared';
 import { CustomDropdown, type DropdownOption } from '@/components/ui';
 import {
   createRawMaterialAction,
@@ -11,7 +12,9 @@ import {
   restockRawMaterialAction,
   adjustRawMaterialAction,
   configureDishRecipeAction,
+  getDishRecipeDetailAction,
 } from './actions';
+import { ReorderPurchasingView, type PurchaseOrderRow, type ReorderItemRow } from './reorder-purchasing-view';
 
 export interface RawMaterial {
   id: string;
@@ -20,8 +23,14 @@ export interface RawMaterial {
   unit: string;
   currentStock: number;
   minimumAlertStock: number;
+  parLevel?: number;
+  reorderPoint?: number;
+  leadTimeDays?: number;
+  isPerishable?: boolean;
+  shelfLifeDays?: number | null;
   costPerUnit: number;
   isLowStock: boolean;
+  isOutOfStock?: boolean;
   lastRestockedAt: string | null;
   skuCode?: string | null;
   defaultVendorName?: string | null;
@@ -42,8 +51,18 @@ export interface StockMovement {
   rawMaterialId: string;
   materialName: string;
   unit: string;
-  movementType: 'RESTOCK' | 'CONSUMPTION' | 'WASTAGE' | 'AUDIT_ADJUSTMENT';
+  movementType:
+    | 'RESTOCK'
+    | 'CONSUMPTION'
+    | 'WASTAGE'
+    | 'AUDIT_ADJUSTMENT'
+    | 'REVERSAL'
+    | 'MINIBAR_ISSUE'
+    | 'HOUSEKEEPING_ISSUE'
+    | 'BANQUET_ISSUE';
   quantity: number;
+  unitQuantity?: number | null;
+  conversionNote?: string | null;
   department: string | null;
   loggedBy: string | null;
   unitCost: number | null;
@@ -83,6 +102,9 @@ export function InventoryClient({
   menuCategories = [],
   lookups = [],
   hasRecipesBom = true,
+  initialTab = 'ledger',
+  initialForecast = null,
+  initialPurchaseOrders = [],
 }: {
   initialMaterials: RawMaterial[];
   initialCategories?: InventoryCategory[];
@@ -96,6 +118,8 @@ export function InventoryClient({
     ingredientsCount: number;
     theoreticalCost: number;
     grossMarginPercent: number;
+    possiblePortions?: number | null;
+    lowIngredients?: Array<{ materialName: string; status: 'OUT' | 'LOW' }>;
   }>;
   menuCategories?: Array<{
     id: string;
@@ -112,6 +136,9 @@ export function InventoryClient({
     isActive?: boolean;
   }[];
   hasRecipesBom?: boolean;
+  initialTab?: 'ledger' | 'movements' | 'recipes' | 'reorder';
+  initialForecast?: { summary: any; items: ReorderItemRow[] } | null;
+  initialPurchaseOrders?: PurchaseOrderRow[];
 }) {
   const router = useRouter();
   const unitDropdownOptions: DropdownOption[] = useMemo(() => {
@@ -162,7 +189,7 @@ export function InventoryClient({
       ...vendors.map((v) => ({ value: v.name, label: `🚚 ${v.name}` })),
     ];
   }, [vendors]);
-  const [activeTab, setActiveTab] = useState<'ledger' | 'movements' | 'recipes'>('ledger');
+  const [activeTab, setActiveTab] = useState<'ledger' | 'movements' | 'recipes' | 'reorder'>(initialTab);
   const [materials, setMaterials] = useState<RawMaterial[]>(initialMaterials);
   const [categories, setCategories] = useState<InventoryCategory[]>(
     initialCategories.length > 0 ? initialCategories : DEFAULT_CATEGORIES
@@ -173,17 +200,20 @@ export function InventoryClient({
   useEffect(() => {
     if (initialCategories.length > 0) setCategories(initialCategories);
   }, [initialCategories]);
-  const [movements, setMovements] = useState<StockMovement[]>(initialMovements);
+  const [movements] = useState<StockMovement[]>(initialMovements);
   const [recipes] = useState(recipesOverview);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
-  // Modals
+  // Modals & Multi-Ingredient Recipe BOM Editor
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isRecipeModalOpen, setIsRecipeModalOpen] = useState(false);
   const [recipeDishId, setRecipeDishId] = useState('');
-  const [recipeMaterialId, setRecipeMaterialId] = useState('');
-  const [recipeQty, setRecipeQty] = useState('0.25');
+  const [recipeLines, setRecipeLines] = useState<
+    Array<{ rawMaterialId: string; quantityPerPortion: number; recipeUnit: string }>
+  >([]);
+  const [recipeAddMaterialId, setRecipeAddMaterialId] = useState('');
+  const [loadingRecipeLines, setLoadingRecipeLines] = useState(false);
 
   const [restockItem, setRestockItem] = useState<RawMaterial | null>(null);
   const [adjustItem, setAdjustItem] = useState<RawMaterial | null>(null);
@@ -197,6 +227,9 @@ export function InventoryClient({
   const [unit, setUnit] = useState('kg');
   const [currentStock, setCurrentStock] = useState('20');
   const [minimumAlertStock, setMinimumAlertStock] = useState('5');
+  const [parLevel, setParLevel] = useState('20');
+  const [leadTimeDays, setLeadTimeDays] = useState('1');
+  const [isPerishable, setIsPerishable] = useState(false);
   const [costPerUnit, setCostPerUnit] = useState('150');
   const [storageLocation, setStorageLocation] = useState('Main Store');
   const [defaultVendorName, setDefaultVendorName] = useState('');
@@ -219,6 +252,9 @@ export function InventoryClient({
   const [editCategory, setEditCategory] = useState('');
   const [editUnit, setEditUnit] = useState('kg');
   const [editMinAlert, setEditMinAlert] = useState('');
+  const [editParLevel, setEditParLevel] = useState('');
+  const [editLeadTime, setEditLeadTime] = useState('1');
+  const [editIsPerishable, setEditIsPerishable] = useState(false);
   const [editCostPerUnit, setEditCostPerUnit] = useState('');
   const [editStorageLoc, setEditStorageLoc] = useState('');
   const [editVendor, setEditVendor] = useState('');
@@ -233,7 +269,7 @@ export function InventoryClient({
   });
 
   const lowStockCount = materials.filter((m) => m.currentStock <= m.minimumAlertStock).length;
-  const totalValuation = materials.reduce((acc, m) => acc + m.currentStock * m.costPerUnit, 0);
+  const totalValuation = materials.reduce((acc, m) => acc + Math.max(0, m.currentStock) * m.costPerUnit, 0);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,6 +284,9 @@ export function InventoryClient({
         unit,
         currentStock: parseFloat(currentStock) || 0,
         minimumAlertStock: parseFloat(minimumAlertStock) || 0,
+        parLevel: parseFloat(parLevel) || undefined,
+        leadTimeDays: parseInt(leadTimeDays, 10) || 1,
+        isPerishable,
         costPerUnit: parseFloat(costPerUnit) || 0,
         storageLocation: storageLocation.trim() || undefined,
         defaultVendorName: defaultVendorName.trim() || undefined,
@@ -349,6 +388,9 @@ export function InventoryClient({
         category: editCategory,
         unit: editUnit,
         minimumAlertStock: parseFloat(editMinAlert) || 0,
+        parLevel: parseFloat(editParLevel) || undefined,
+        leadTimeDays: parseInt(editLeadTime, 10) || 1,
+        isPerishable: editIsPerishable,
         costPerUnit: parseFloat(editCostPerUnit) || 0,
         storageLocation: editStorageLoc.trim() || undefined,
         defaultVendorName: editVendor.trim() || undefined,
@@ -390,27 +432,53 @@ export function InventoryClient({
     setEditCategory(m.category);
     setEditUnit(m.unit);
     setEditMinAlert(String(m.minimumAlertStock));
+    setEditParLevel(String(m.parLevel ?? Math.max(m.minimumAlertStock * 3, 10)));
+    setEditLeadTime(String(m.leadTimeDays ?? 1));
+    setEditIsPerishable(Boolean(m.isPerishable));
     setEditCostPerUnit(String(m.costPerUnit));
     setEditStorageLoc(m.storageLocation || 'Main Store');
     setEditVendor(m.defaultVendorName || '');
   };
 
+  const loadDishRecipeForModal = async (dishId: string) => {
+    setRecipeDishId(dishId);
+    setRecipeAddMaterialId('');
+    if (!dishId) {
+      setRecipeLines([]);
+      return;
+    }
+    setLoadingRecipeLines(true);
+    const res = await getDishRecipeDetailAction(dishId);
+    setLoadingRecipeLines(false);
+    if (res.ok && res.ingredients) {
+      setRecipeLines(
+        res.ingredients.map((ing: any) => ({
+          rawMaterialId: ing.rawMaterialId,
+          quantityPerPortion: Number(ing.quantityPerPortion) || 0,
+          recipeUnit: ing.recipeUnit || ing.storageUnit || ing.unit || 'kg',
+        })),
+      );
+    } else {
+      setRecipeLines([]);
+    }
+  };
+
   const handleLinkRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipeDishId || !recipeMaterialId || !recipeQty) return;
+    if (!recipeDishId) return;
     setLoading(true);
     setError(null);
     try {
+      const validLines = recipeLines.filter((l) => l.rawMaterialId && l.quantityPerPortion > 0);
       const res = await configureDishRecipeAction({
         menuItemId: recipeDishId,
-        ingredients: [{ rawMaterialId: recipeMaterialId, quantityPerPortion: parseFloat(recipeQty) || 0.25 }],
+        ingredients: validLines,
       });
-      if (!res.ok) throw new Error(res.error || 'Failed to link recipe');
+      if (!res.ok) throw new Error(res.error || 'Failed to save recipe BOM');
       setIsRecipeModalOpen(false);
       router.refresh();
-      alert('Recipe ingredient BOM linked successfully! Inventory will auto-deplete on KOT orders.');
     } catch (err: any) {
-      setError(err.message || 'Error linking recipe');
+      setError(err.message || 'Error saving recipe BOM');
     } finally {
       setLoading(false);
     }
@@ -535,6 +603,19 @@ export function InventoryClient({
 
         <button
           type="button"
+          onClick={() => setActiveTab('reorder')}
+          className={`pb-3 text-xs font-bold transition border-b-2 flex shrink-0 whitespace-nowrap items-center gap-2 cursor-pointer ${activeTab === 'reorder' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+        >
+          <span>🛒 Nightly &amp; Weekly Ordering</span>
+          {(initialForecast?.summary?.itemsNeedingOrderCount || 0) > 0 && (
+            <span className="rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+              {initialForecast?.summary?.itemsNeedingOrderCount} Due
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('recipes')}
           className={`pb-3 text-xs font-bold transition border-b-2 flex shrink-0 whitespace-nowrap items-center gap-2 cursor-pointer ${activeTab === 'recipes' ? 'border-primary text-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
@@ -544,6 +625,14 @@ export function InventoryClient({
           </span>
         </button>
       </div>
+
+      {/* TAB 4: DETERMINISTIC NIGHTLY & WEEKLY ORDERING (PO / GRN) */}
+      {activeTab === 'reorder' && (
+        <ReorderPurchasingView
+          initialForecast={initialForecast}
+          initialPurchaseOrders={initialPurchaseOrders}
+        />
+      )}
 
       {/* TAB 1: CURRENT STORE INVENTORY */}
       {activeTab === 'ledger' && (
@@ -587,7 +676,11 @@ export function InventoryClient({
                           {mat.defaultVendorName ? ` · ${mat.defaultVendorName}` : ''}
                         </p>
                       </div>
-                      {isLow ? (
+                      {mat.currentStock < 0 ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          🚨 SHORTAGE ({mat.currentStock} {mat.unit})
+                        </span>
+                      ) : isLow ? (
                         <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
                           ⚠️ LOW (≤{mat.minimumAlertStock})
                         </span>
@@ -708,7 +801,11 @@ export function InventoryClient({
                           ₹{val.toFixed(2)}
                         </td>
                         <td className="px-4 py-3.5">
-                          {isLow ? (
+                          {mat.currentStock < 0 ? (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-600 px-2.5 py-1 text-xs font-bold text-white">
+                              🚨 SHORTAGE ({mat.currentStock} {mat.unit})
+                            </span>
+                          ) : isLow ? (
                             <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 text-xs font-bold text-rose-600 dark:text-rose-400">
                               ⚠️ LOW (≤{mat.minimumAlertStock})
                             </span>
@@ -799,16 +896,28 @@ export function InventoryClient({
                           · {mov.department || 'Main Store'}
                         </p>
                       </div>
-                      <span className={`shrink-0 font-mono font-bold ${isRestock ? 'text-emerald-600' : 'text-foreground'}`}>
-                        {isRestock ? '+' : '-'}{mov.quantity} {mov.unit}
+                      <span className={`shrink-0 font-mono font-bold ${isRestock || mov.movementType === 'REVERSAL' ? 'text-emerald-600' : 'text-foreground'}`}>
+                        {isRestock || mov.movementType === 'REVERSAL' ? '+' : '-'}{mov.quantity} {mov.unit}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground">
-                        {isRestock ? '+ GRN Restock' : isWastage ? '⚠️ Wastage' : mov.movementType}
+                        {isRestock
+                          ? '+ GRN Restock'
+                          : mov.movementType === 'REVERSAL'
+                            ? '↩️ KOT Reversal'
+                            : mov.movementType === 'MINIBAR_ISSUE'
+                              ? '🍾 Minibar'
+                              : mov.movementType === 'HOUSEKEEPING_ISSUE'
+                                ? '🛏️ HK Turnaround'
+                                : mov.movementType === 'BANQUET_ISSUE'
+                                  ? '🥂 Banquet'
+                                  : isWastage
+                                    ? '⚠️ Wastage'
+                                    : mov.movementType}
                       </span>
                       <span className="text-[11px] text-muted-foreground truncate">
-                        {mov.notes || '—'} · {mov.loggedBy || 'Staff'}
+                        {mov.notes || '—'}{mov.conversionNote ? ` (${mov.conversionNote})` : ''} · {mov.loggedBy || 'Staff'}
                       </span>
                     </div>
                   </div>
@@ -854,9 +963,29 @@ export function InventoryClient({
                               + GRN Restock
                             </span>
                           )}
+                          {mov.movementType === 'REVERSAL' && (
+                            <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                              ↩️ KOT Reversal
+                            </span>
+                          )}
                           {mov.movementType === 'CONSUMPTION' && (
                             <span className="rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
-                              - Dept Issue
+                              - Kitchen / Dept Issue
+                            </span>
+                          )}
+                          {mov.movementType === 'MINIBAR_ISSUE' && (
+                            <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">
+                              🍾 Minibar Issue
+                            </span>
+                          )}
+                          {mov.movementType === 'HOUSEKEEPING_ISSUE' && (
+                            <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                              🛏️ Room Turnaround
+                            </span>
+                          )}
+                          {mov.movementType === 'BANQUET_ISSUE' && (
+                            <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              🥂 Banquet BOM
                             </span>
                           )}
                           {isWastage && (
@@ -873,8 +1002,13 @@ export function InventoryClient({
                         <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
                           {mov.materialName}
                         </td>
-                        <td className={`px-4 py-3 text-right font-mono font-bold ${isRestock ? 'text-emerald-600' : 'text-slate-900 dark:text-white'}`}>
-                          {isRestock ? '+' : '-'}{mov.quantity} {mov.unit}
+                        <td className={`px-4 py-3 text-right font-mono font-bold ${isRestock || mov.movementType === 'REVERSAL' ? 'text-emerald-600' : 'text-slate-900 dark:text-white'}`}>
+                          {isRestock || mov.movementType === 'REVERSAL' ? '+' : '-'}{mov.quantity} {mov.unit}
+                          {mov.conversionNote && (
+                            <span className="block text-[10px] font-normal text-muted-foreground">
+                              {mov.conversionNote}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
                           {mov.department || 'Main Store'}
@@ -942,10 +1076,14 @@ export function InventoryClient({
             </div>
             <button
               type="button"
-              onClick={() => setIsRecipeModalOpen(true)}
+              onClick={() => {
+                setIsRecipeModalOpen(true);
+                const firstId = recipes[0]?.menuItemId || '';
+                void loadDishRecipeForModal(firstId);
+              }}
               className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 shadow-sm cursor-pointer"
             >
-              + Link Recipe Ingredient (BOM)
+              + Edit / Link Recipe (BOM)
             </button>
           </div>
 
@@ -957,6 +1095,7 @@ export function InventoryClient({
                     <th className="px-4 py-3">Menu Dish Item</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3 text-center">Linked Ingredients</th>
+                    <th className="px-4 py-3 text-center">Servable Now</th>
                     <th className="px-4 py-3 text-right">Theoretical Raw Cost</th>
                     <th className="px-4 py-3 text-right">Selling Price</th>
                     <th className="px-4 py-3 text-right">Gross Food Margin</th>
@@ -977,6 +1116,25 @@ export function InventoryClient({
                           {r.ingredientsCount} raw items
                         </span>
                       </td>
+                      <td className="px-4 py-3 text-center">
+                        {r.possiblePortions === null || r.possiblePortions === undefined ? (
+                          <span className="text-[11px] text-muted-foreground">No BOM</span>
+                        ) : r.possiblePortions <= 0 ? (
+                          <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                            ⚠️ 0 left
+                          </span>
+                        ) : (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              r.possiblePortions <= 5
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            {r.possiblePortions} plates
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-right font-mono font-bold text-slate-700 dark:text-slate-300">
                         ₹{r.theoreticalCost.toFixed(2)}
                       </td>
@@ -995,20 +1153,20 @@ export function InventoryClient({
                         <button
                           type="button"
                           onClick={() => {
-                            setRecipeDishId(r.menuItemId);
                             setIsRecipeModalOpen(true);
+                            void loadDishRecipeForModal(r.menuItemId);
                           }}
-                          className="rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300"
+                          className="rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
                         >
-                          + Add Ingredient
+                          ✏️ Edit BOM
                         </button>
                       </td>
                     </tr>
                   ))}
                   {recipes.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-xs text-slate-500">
-                        No restaurant dishes mapped yet. Click "+ Link Recipe Ingredient" to link menu items to store SKUs.
+                      <td colSpan={8} className="py-12 text-center text-xs text-slate-500">
+                        No restaurant dishes mapped yet. Click &quot;+ Edit / Link Recipe (BOM)&quot; to link menu items to store SKUs.
                       </td>
                     </tr>
                   )}
@@ -1158,6 +1316,46 @@ export function InventoryClient({
                 </div>
               </div>
 
+              <div className="grid grid-cols-3 gap-3">
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                    Par Level (Weekly)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={parLevel}
+                    onChange={(e) => setParLevel(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                    Lead Time (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    value={leadTimeDays}
+                    onChange={(e) => setLeadTimeDays(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                  />
+                </div>
+                <div className="flex items-end pb-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPerishable}
+                      onChange={(e) => setIsPerishable(e.target.checked)}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <span>Daily Perishable</span>
+                  </label>
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
@@ -1179,18 +1377,18 @@ export function InventoryClient({
         </div>
       )}
 
-      {/* Recipe Link Modal */}
+      {/* Multi-Ingredient Recipe BOM Editor Modal */}
       {isRecipeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-2xl text-card-foreground border border-border">
+          <div className="w-full max-w-2xl rounded-2xl bg-card p-6 shadow-2xl text-card-foreground border border-border max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>🥗</span> Link Recipe Ingredient BOM
+                <span>🥗</span> Configure Dish Recipe BOM (Multi-Ingredient &amp; Unit Conversion)
               </h2>
               <button
                 type="button"
                 onClick={() => setIsRecipeModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -1199,11 +1397,11 @@ export function InventoryClient({
             <form onSubmit={handleLinkRecipe} className="mt-4 space-y-4">
               <div>
                 <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
-                  Select Restaurant Menu Dish *
+                  Restaurant Menu Dish *
                 </label>
                 <CustomDropdown
                   value={recipeDishId}
-                  onChange={setRecipeDishId}
+                  onChange={(val) => void loadDishRecipeForModal(val)}
                   placeholder="Select a menu item…"
                   options={menuCategories.flatMap((c) =>
                     (c.items || []).map((i) => ({
@@ -1214,50 +1412,159 @@ export function InventoryClient({
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
-                  Select Store Raw Material SKU *
-                </label>
-                <CustomDropdown
-                  value={recipeMaterialId}
-                  onChange={setRecipeMaterialId}
-                  placeholder="Select a raw material SKU…"
-                  options={materials.map((m) => ({
-                    value: m.id,
-                    label: `${m.name} (${m.unit} @ ₹${m.costPerUnit})`,
-                  }))}
-                />
-              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Ingredients Deducted Per 1 Portion ({recipeLines.length})
+                  </span>
+                  {recipeLines.length > 0 && (
+                    <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      Est. Plate Cost: ₹
+                      {recipeLines
+                        .reduce((sum, line) => {
+                          const mat = materials.find((m) => m.id === line.rawMaterialId);
+                          if (!mat) return sum;
+                          const { convertedQty } = convertToStorageUnit(
+                            line.quantityPerPortion,
+                            line.recipeUnit,
+                            mat.unit,
+                          );
+                          return sum + convertedQty * mat.costPerUnit;
+                        }, 0)
+                        .toFixed(2)}
+                    </span>
+                  )}
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
-                  Portion Quantity Required *
-                </label>
-                <input
-                  type="number"
-                  step="0.001"
-                  required
-                  value={recipeQty}
-                  onChange={(e) => setRecipeQty(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
-                  placeholder="e.g. 0.25 (250g) or 0.1 (100ml)"
-                />
+                {loadingRecipeLines ? (
+                  <p className="py-4 text-center text-xs text-muted-foreground">Loading existing BOM…</p>
+                ) : recipeLines.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                    No ingredients configured for this dish yet. Add one below!
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {recipeLines.map((line) => {
+                      const mat = materials.find((m) => m.id === line.rawMaterialId);
+                      const storageUnit = mat?.unit || 'kg';
+                      const { convertedQty } = convertToStorageUnit(
+                        line.quantityPerPortion,
+                        line.recipeUnit,
+                        storageUnit,
+                      );
+                      const unitOpts = getCompatibleRecipeUnits(storageUnit);
+                      return (
+                        <div
+                          key={line.rawMaterialId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
+                        >
+                          <div className="min-w-[140px] flex-1">
+                            <p className="font-bold text-foreground">{mat?.name || 'Material'}</p>
+                            <p className="text-[10px] text-muted-foreground">
+                              Depletes {convertedQty} {storageUnit} (Stock: {mat?.currentStock ?? 0} {storageUnit})
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <input
+                              type="number"
+                              step="0.001"
+                              min="0.001"
+                              required
+                              value={line.quantityPerPortion}
+                              onChange={(e) => {
+                                const q = parseFloat(e.target.value) || 0;
+                                setRecipeLines((prev) =>
+                                  prev.map((x) =>
+                                    x.rawMaterialId === line.rawMaterialId
+                                      ? { ...x, quantityPerPortion: q }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono font-bold text-foreground"
+                            />
+                            <div className="w-36">
+                              <CustomDropdown
+                                size="sm"
+                                value={line.recipeUnit}
+                                onChange={(u) =>
+                                  setRecipeLines((prev) =>
+                                    prev.map((x) =>
+                                      x.rawMaterialId === line.rawMaterialId ? { ...x, recipeUnit: u } : x,
+                                    ),
+                                  )
+                                }
+                                options={unitOpts}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRecipeLines((prev) =>
+                                  prev.filter((x) => x.rawMaterialId !== line.rawMaterialId),
+                                )
+                              }
+                              className="text-muted-foreground hover:text-rose-600 font-bold px-1.5 cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="pt-2">
+                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                    + Add Raw Material Ingredient to This Dish
+                  </label>
+                  <CustomDropdown
+                    value={recipeAddMaterialId}
+                    onChange={(matId) => {
+                      if (!matId) return;
+                      const mat = materials.find((m) => m.id === matId);
+                      if (!mat || recipeLines.some((r) => r.rawMaterialId === matId)) return;
+                      const defaultUnit = mat.unit.toLowerCase().startsWith('kg')
+                        ? 'grams'
+                        : mat.unit.toLowerCase().startsWith('l')
+                          ? 'ml'
+                          : mat.unit;
+                      setRecipeLines((prev) => [
+                        ...prev,
+                        {
+                          rawMaterialId: matId,
+                          quantityPerPortion: defaultUnit === 'grams' ? 150 : defaultUnit === 'ml' ? 100 : 1,
+                          recipeUnit: defaultUnit,
+                        },
+                      ]);
+                      setRecipeAddMaterialId('');
+                    }}
+                    placeholder="Select ingredient to add…"
+                    options={materials
+                      .filter((m) => !recipeLines.some((r) => r.rawMaterialId === m.id))
+                      .map((m) => ({
+                        value: m.id,
+                        label: `${m.name} (${m.currentStock} ${m.unit} @ ₹${m.costPerUnit})`,
+                      }))}
+                  />
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsRecipeModalOpen(false)}
-                  className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !recipeDishId}
                   className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
-                  {loading ? 'Linking…' : 'Save Recipe Link'}
+                  {loading ? 'Saving BOM…' : 'Save Full Recipe BOM'}
                 </button>
               </div>
             </form>
@@ -1601,6 +1908,46 @@ export function InventoryClient({
                       className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
                     />
                   )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                    Par Level (Weekly)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={editParLevel}
+                    onChange={(e) => setEditParLevel(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                    Lead Time (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    value={editLeadTime}
+                    onChange={(e) => setEditLeadTime(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-hidden"
+                  />
+                </div>
+                <div className="flex items-end pb-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editIsPerishable}
+                      onChange={(e) => setEditIsPerishable(e.target.checked)}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <span>Daily Perishable</span>
+                  </label>
                 </div>
               </div>
 

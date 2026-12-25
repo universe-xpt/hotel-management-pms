@@ -6,6 +6,7 @@ import { CustomDropdown } from '@/components/dropdown';
 import {
   turnaroundRoomAction,
   postMinibarChargeHousekeepingAction,
+  saveRoomAmenityStandardsAction,
   createLostAndFoundAction,
   claimLostAndFoundAction,
   updateLostAndFoundAction,
@@ -43,6 +44,10 @@ export interface MinibarItem {
   category: string;
   unitPrice: number;
   isActive: boolean;
+  rawMaterialId?: string | null;
+  linkedMaterialName?: string | null;
+  linkedMaterialStock?: number | null;
+  linkedMaterialUnit?: string | null;
 }
 
 export interface LostAndFoundItem {
@@ -89,6 +94,16 @@ interface HousekeepingClientProps {
   attendants?: HousekeepingAttendant[];
   guestRequests?: GuestRequestTicket[];
   lostFoundLockers?: { id: string; label: string; icon?: string }[];
+  rawMaterials?: { id: string; name: string; unit: string; currentStock: number; category: string }[];
+  amenityStandards?: Array<{
+    id: string;
+    roomTypeId: string | null;
+    rawMaterialId: string;
+    materialName: string;
+    storageUnit: string;
+    quantityPerTurnaround: number;
+    recipeUnit: string;
+  }>;
   initialTab?: 'turnaround' | 'audit' | 'lost_found' | 'requests';
   readOnly?: boolean;
 }
@@ -101,6 +116,8 @@ export function HousekeepingClient({
   attendants = [],
   guestRequests = [],
   lostFoundLockers = [],
+  rawMaterials = [],
+  amenityStandards = [],
   initialTab = 'turnaround',
   readOnly = false,
 }: HousekeepingClientProps) {
@@ -137,6 +154,18 @@ export function HousekeepingClient({
   const [lfBusy, setLfBusy] = useState(false);
   const [selectedMinibarItem, setSelectedMinibarItem] = useState(minibarCatalog[0]?.id || '');
   const [minibarQty, setMinibarQty] = useState(1);
+  const [isAmenityModalOpen, setIsAmenityModalOpen] = useState(false);
+  const [amenityLines, setAmenityLines] = useState<
+    Array<{ rawMaterialId: string; quantityPerTurnaround: number; recipeUnit: string }>
+  >(
+    amenityStandards.map((a) => ({
+      rawMaterialId: a.rawMaterialId,
+      quantityPerTurnaround: Number(a.quantityPerTurnaround) || 1,
+      recipeUnit: a.recipeUnit || a.storageUnit || 'pcs',
+    })),
+  );
+  const [addAmenityMatId, setAddAmenityMatId] = useState('');
+  const [savingAmenities, setSavingAmenities] = useState(false);
 
   const attendantDropdownOptions = [
     ...attendants.map((a) => ({
@@ -299,7 +328,17 @@ export function HousekeepingClient({
         </div>
 
         {activeTab === 'turnaround' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!readOnly && rawMaterials.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsAmenityModalOpen(true)}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted/50 text-foreground text-xs font-bold shadow-2xs transition cursor-pointer shrink-0"
+                title="Configure consumables auto-deducted when a room turns Cleaning -> Ready"
+              >
+                🛏️ Room Turnaround Amenities ({amenityLines.length})
+              </button>
+            )}
             <input
               type="text"
               placeholder="Search room #..."
@@ -996,7 +1035,9 @@ export function HousekeepingClient({
                 <CustomDropdown
                   options={minibarCatalog.map((item) => ({
                     value: item.id,
-                    label: `${item.itemName} — ₹${item.unitPrice}`,
+                    label: `${item.itemName} — ₹${item.unitPrice}${
+                      item.linkedMaterialName ? ` (${item.linkedMaterialStock ?? 0} ${item.linkedMaterialUnit || 'pcs'} in store)` : ''
+                    }`,
                     badge: item.category,
                   }))}
                   value={selectedMinibarItem}
@@ -1051,6 +1092,146 @@ export function HousekeepingClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Room Turnaround Amenity Standards Modal */}
+      {isAmenityModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl text-card-foreground space-y-4">
+            <div className="flex items-start justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-base font-black text-foreground">
+                  🛏️ Room Turnaround Amenity BOM
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Auto-deducted from store inventory whenever a room is turned from Cleaning → Clean &amp; Ready.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAmenityModalOpen(false)}
+                className="text-muted-foreground hover:text-foreground font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {amenityLines.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  No turnaround toiletries or consumables linked yet. Add from your Store SKUs below!
+                </div>
+              ) : (
+                amenityLines.map((line) => {
+                  const mat = rawMaterials.find((m) => m.id === line.rawMaterialId);
+                  return (
+                    <div
+                      key={line.rawMaterialId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-foreground truncate">{mat?.name || 'SKU'}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Store stock: {mat?.currentStock ?? 0} {mat?.unit || line.recipeUnit}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.1"
+                          value={line.quantityPerTurnaround}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setAmenityLines((prev) =>
+                              prev.map((x) =>
+                                x.rawMaterialId === line.rawMaterialId
+                                  ? { ...x, quantityPerTurnaround: val }
+                                  : x,
+                              ),
+                            );
+                          }}
+                          className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono font-bold text-foreground"
+                        />
+                        <span className="text-[11px] text-muted-foreground w-14 truncate">
+                          {mat?.unit || line.recipeUnit}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAmenityLines((prev) =>
+                              prev.filter((x) => x.rawMaterialId !== line.rawMaterialId),
+                            )
+                          }
+                          className="text-muted-foreground hover:text-rose-600 font-bold cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
+                + Add Housekeeping / Amenity SKU Per Room Clean
+              </label>
+              <CustomDropdown
+                value={addAmenityMatId}
+                onChange={(val) => {
+                  if (!val) return;
+                  const mat = rawMaterials.find((m) => m.id === val);
+                  if (!mat || amenityLines.some((l) => l.rawMaterialId === val)) return;
+                  setAmenityLines((prev) => [
+                    ...prev,
+                    { rawMaterialId: val, quantityPerTurnaround: 1, recipeUnit: mat.unit },
+                  ]);
+                  setAddAmenityMatId('');
+                }}
+                placeholder="Select store SKU (e.g. Dental Kit, Water, Linen)…"
+                options={rawMaterials
+                  .filter((m) => !amenityLines.some((l) => l.rawMaterialId === m.id))
+                  .map((m) => ({
+                    value: m.id,
+                    label: `${m.name} (${m.currentStock} ${m.unit})`,
+                  }))}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => setIsAmenityModalOpen(false)}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-muted-foreground hover:bg-muted/50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingAmenities}
+                onClick={async () => {
+                  setSavingAmenities(true);
+                  const res = await saveRoomAmenityStandardsAction({
+                    roomTypeId: null,
+                    items: amenityLines.filter((l) => l.quantityPerTurnaround > 0),
+                  });
+                  setSavingAmenities(false);
+                  if (res.ok) {
+                    setIsAmenityModalOpen(false);
+                    router.refresh();
+                  } else {
+                    alert(res.error || 'Failed to save amenity standards');
+                  }
+                }}
+                className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {savingAmenities ? 'Saving…' : 'Save Room Turnaround BOM'}
+              </button>
+            </div>
           </div>
         </div>
       )}
