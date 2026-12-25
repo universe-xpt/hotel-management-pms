@@ -7,6 +7,7 @@ export interface ApiEnv {
   guestDocumentEncryptionKey: string;
   resendApiKey: string;
   emailFrom: string;
+  googleClientId: string;
   appBaseUrl: string;
   sentryDsn?: string;
 }
@@ -61,6 +62,7 @@ export function parseApiEnv(source: NodeJS.ProcessEnv): ApiEnv {
     guestDocumentEncryptionKey: source.GUEST_DOCUMENT_ENCRYPTION_KEY ?? '',
     resendApiKey: source.RESEND_API_KEY?.trim() ?? '',
     emailFrom: source.EMAIL_FROM?.trim() ?? '',
+    googleClientId: source.GOOGLE_CLIENT_ID?.trim() || source.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || '',
     appBaseUrl: parsedAppBaseUrl.origin,
     sentryDsn: source.SENTRY_DSN?.trim(),
   };

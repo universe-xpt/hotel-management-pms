@@ -10,6 +10,7 @@ import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
 import { env } from '../config';
 import { createEmailChangeToken, emailVerificationUrl, hashEmailChangeToken } from './email-verification';
+import { verifyGoogleIdToken } from './google-token';
 
 // Compared against when the account is unknown, so response time does not reveal whether it exists.
 const DUMMY_HASH = hashSync('not-a-real-password', 10);
@@ -526,6 +527,116 @@ export class AuthService {
 
     return {
       token: await this.issueToken(member.id, tenant.id, member.property_id, member.auth_version),
+    };
+  }
+
+  getGoogleConfig() {
+    return {
+      enabled: Boolean(env.googleClientId),
+      clientId: env.googleClientId || null,
+    };
+  }
+
+  async googleLogin(idToken: string, tenantSlug?: string) {
+    if (!env.googleClientId) {
+      throw new ServiceUnavailableException({
+        code: 'GOOGLE_AUTH_NOT_CONFIGURED',
+        message: 'Google 1-Click Sign-In is not configured yet. Set GOOGLE_CLIENT_ID on the API server.',
+      });
+    }
+
+    const claims = await verifyGoogleIdToken(idToken, env.googleClientId);
+    const cleanTenantSlug = tenantSlug?.toLowerCase().trim() || undefined;
+
+    const tenantsRes = cleanTenantSlug
+      ? await this.db.query(
+          `select id, slug, name from tenants where slug = $1 and status = 'active'`,
+          [cleanTenantSlug],
+        )
+      : await this.db.query(
+          `select id, slug, name from tenants where status = 'active' order by created_at asc`,
+        );
+
+    const matches: Array<{
+      userId: string;
+      authVersion: number;
+      tenantId: string;
+      tenantSlug: string;
+      tenantName: string;
+      propertyId: string;
+      propertyName: string;
+      role: string;
+    }> = [];
+
+    for (const t of tenantsRes.rows) {
+      const row = await this.db.withTenant(t.id, null, async (c) => (
+        await c.query(
+          `select u.id, u.auth_version, pu.role, p.id as property_id, p.name as property_name
+           from users u
+           join property_users pu on pu.tenant_id = u.tenant_id and pu.user_id = u.id
+           join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
+           where lower(trim(u.email)) = $1 and u.is_active and p.status = 'active'
+           order by p.is_default desc, p.created_at asc
+           limit 1`,
+          [claims.email],
+        )
+      ).rows[0]);
+
+      if (row) {
+        matches.push({
+          userId: row.id,
+          authVersion: row.auth_version,
+          tenantId: t.id,
+          tenantSlug: t.slug,
+          tenantName: t.name,
+          propertyId: row.property_id,
+          propertyName: row.property_name,
+          role: row.role,
+        });
+      }
+    }
+
+    if (matches.length === 0) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_ACCOUNT_NOT_LINKED',
+        message: cleanTenantSlug
+          ? `No active staff account for ${claims.email} in workspace "${cleanTenantSlug}".`
+          : `No active hotel account is registered for ${claims.email}. Ask your hotel administrator to add this email or register a new property.`,
+      });
+    }
+
+    if (matches.length > 1 && !cleanTenantSlug) {
+      return {
+        requiresTenantSelection: true,
+        email: claims.email,
+        fullName: claims.fullName,
+        workspaces: matches.map((m) => ({
+          slug: m.tenantSlug,
+          name: m.tenantName,
+          propertyId: m.propertyId,
+          propertyName: m.propertyName,
+          role: m.role,
+        })),
+      };
+    }
+
+    const chosen = matches[0];
+    await this.db.withTenant(chosen.tenantId, chosen.propertyId, async (c) => {
+      await this.audit.log(c, {
+        tenantId: chosen.tenantId,
+        userId: chosen.userId,
+        action: 'user.login_google',
+        entity: 'user',
+        entityId: chosen.userId,
+        meta: { method: 'google_one_tap', email: claims.email },
+      }).catch(() => undefined);
+    });
+
+    return {
+      token: await this.issueToken(chosen.userId, chosen.tenantId, chosen.propertyId, chosen.authVersion),
+      tenantSlug: chosen.tenantSlug,
+      email: claims.email,
+      fullName: claims.fullName,
     };
   }
 

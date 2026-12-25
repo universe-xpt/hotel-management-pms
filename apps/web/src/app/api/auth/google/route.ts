@@ -1,0 +1,106 @@
+import { NextResponse } from 'next/server';
+import { API_URL } from '@/lib/api';
+import {
+  fetchAuthUpstream,
+  formatAuthUpstreamError,
+  resolvePostLoginRedirect,
+  storeAuthSessionCookie,
+} from '../_helpers';
+
+export async function GET() {
+  const localClientId =
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ||
+    process.env.GOOGLE_CLIENT_ID?.trim() ||
+    '';
+  if (localClientId) {
+    return NextResponse.json({ enabled: true, clientId: localClientId });
+  }
+
+  try {
+    const res = await fetch(`${API_URL}/auth/google/config`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data?.clientId) {
+        return NextResponse.json({ enabled: true, clientId: String(data.clientId) });
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return NextResponse.json({ enabled: false, clientId: null });
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const idToken = String(body.idToken || '').trim();
+    const tenant = body.tenant ? String(body.tenant).trim() : undefined;
+
+    if (!idToken) {
+      return NextResponse.json(
+        { ok: false, error: 'Google ID token is required.' },
+        { status: 400 },
+      );
+    }
+
+    const res = await fetchAuthUpstream(`${API_URL}/auth/google`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ idToken, ...(tenant ? { tenant } : {}) }),
+    });
+
+    const data = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: formatAuthUpstreamError(
+            res.status,
+            data,
+            'Could not complete Google 1-Click Sign-In.',
+          ),
+        },
+        { status: res.status || 401 },
+      );
+    }
+
+    if (data?.requiresTenantSelection) {
+      return NextResponse.json({
+        ok: true,
+        requiresTenantSelection: true,
+        email: data.email,
+        fullName: data.fullName,
+        workspaces: data.workspaces || [],
+      });
+    }
+
+    if (!data?.token || !data?.tenantSlug || !data?.email) {
+      return NextResponse.json(
+        { ok: false, error: 'Incomplete session response from authentication server.' },
+        { status: 502 },
+      );
+    }
+
+    await storeAuthSessionCookie(data.token);
+    return NextResponse.json({
+      ok: true,
+      redirectUrl: resolvePostLoginRedirect(data.tenantSlug, data.email),
+    });
+  } catch (err) {
+    console.error('[/api/auth/google] Error:', err);
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          'Sorry for the inconvenience — we could not reach the sign-in service. Please try again.',
+      },
+      { status: 502 },
+    );
+  }
+}

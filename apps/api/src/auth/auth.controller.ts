@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   changePasswordSchema,
+  googleLoginSchema,
   loginSchema,
   requestEmailChangeSchema,
   requestPasswordResetSchema,
@@ -11,6 +12,7 @@ import {
   verifyEmailChangeSchema,
   verifyEmailOtpSchema,
   type ChangePasswordInput,
+  type GoogleLoginInput,
   type RequestEmailChangeInput,
   type RequestPasswordResetInput,
   type ResetPasswordInput,
@@ -57,6 +59,21 @@ export class AuthController {
   @Post('email-otp/verify')
   verifyEmailOtp(@Body(new ZodPipe(verifyEmailOtpSchema)) body: VerifyEmailOtpInput) {
     return this.auth.verifyEmailOtp(body.tenant, body.email, body.otp);
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get('google/config')
+  getGoogleConfig() {
+    return this.auth.getGoogleConfig();
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('google')
+  googleLogin(@Body(new ZodPipe(googleLoginSchema)) body: GoogleLoginInput) {
+    return this.auth.googleLogin(body.idToken, body.tenant);
   }
 
   @Post('select-property')

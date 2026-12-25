@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
@@ -40,6 +41,7 @@ import {
   encodeKeycardSchema,
   sendEmailOtpSchema,
   verifyEmailOtpSchema,
+  googleLoginSchema,
   guestIdentityAttachmentSchema,
   FEATURES,
   HOSPITALITY_PLAN_TIERS,
@@ -50,6 +52,7 @@ import { AllExceptionsFilter } from '../src/common/pg-exception.filter';
 import { parseApiEnv } from '../src/env-validation';
 import { decodeGuestDocument, guestDocumentUploadSchema } from '../src/hotel/guest-document-validation';
 import { createEmailChangeToken, emailVerificationUrl, hashEmailChangeToken } from '../src/auth/email-verification';
+import { verifyGoogleIdToken } from '../src/auth/google-token';
 import { calculateGstTax } from '../src/hotel/tax-calculator';
 import { decryptSensitiveField, encryptSensitiveField } from '../src/common/field-encryption';
 
@@ -1691,6 +1694,56 @@ test('AI Assistant processQuery accurately responds to timeframes and hotel doma
   assert.match(resDash.answer, /Ready to Sell/);
   assert.match(resDash.answer, /Floor-by-Floor Live Room Board/);
   assert.match(resDash.answer, /Room \*\*101\*\*/);
+});
+
+test('googleLoginSchema and verifyGoogleIdToken enforce RS256 signature, audience, expiry, and verified email', async () => {
+  const clientId = '1234567890-testclient.apps.googleusercontent.com';
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const publicJwk = {
+    ...(publicKey.export({ format: 'jwk' }) as Record<string, unknown>),
+    kid: 'test-google-kid-1',
+    alg: 'RS256',
+    use: 'sig',
+  };
+
+  const makeJwt = (payloadOverrides: Record<string, unknown> = {}) => {
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'test-google-kid-1' })).toString('base64url');
+    const nowSec = Math.floor(Date.now() / 1000);
+    const payload = Buffer.from(
+      JSON.stringify({
+        iss: 'https://accounts.google.com',
+        aud: clientId,
+        sub: 'google-sub-101',
+        email: 'Manager@Hotel.com',
+        email_verified: true,
+        name: 'Aarav Mehta',
+        exp: nowSec + 300,
+        ...payloadOverrides,
+      }),
+    ).toString('base64url');
+    const signature = sign('RSA-SHA256', Buffer.from(`${header}.${payload}`), privateKey).toString('base64url');
+    return `${header}.${payload}.${signature}`;
+  };
+
+  const jwksLoader = async () => [publicJwk];
+  const validJwt = makeJwt();
+  assert.equal(googleLoginSchema.safeParse({ idToken: validJwt }).success, true);
+
+  const verified = await verifyGoogleIdToken(validJwt, clientId, { jwksLoader });
+  assert.equal(verified.email, 'manager@hotel.com');
+  assert.equal(verified.fullName, 'Aarav Mehta');
+  assert.equal(verified.sub, 'google-sub-101');
+
+  await assert.rejects(() => verifyGoogleIdToken(makeJwt({ aud: 'wrong-client-id' }), clientId, { jwksLoader }), /Client ID/);
+  await assert.rejects(() => verifyGoogleIdToken(makeJwt({ email_verified: false }), clientId, { jwksLoader }), /verified/);
+  await assert.rejects(
+    () => verifyGoogleIdToken(makeJwt({ exp: Math.floor(Date.now() / 1000) - 60 }), clientId, { jwksLoader }),
+    /expired/i,
+  );
+
+  const tamperedParts = validJwt.split('.');
+  const tamperedJwt = `${tamperedParts[0]}.${tamperedParts[1]}.tamperedSig000`;
+  await assert.rejects(() => verifyGoogleIdToken(tamperedJwt, clientId, { jwksLoader }), /signature/i);
 });
 
 

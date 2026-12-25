@@ -22,6 +22,12 @@ export const verifyEmailOtpSchema = z.object({
 });
 export type VerifyEmailOtpInput = z.infer<typeof verifyEmailOtpSchema>;
 
+export const googleLoginSchema = z.object({
+  idToken: z.string().min(20).max(8000),
+  tenant: z.string().trim().min(2).max(41).optional(),
+});
+export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
+
 export const createUserSchema = z.object({
   email: z.string().email().max(200),
   fullName: z.string().min(1).max(120),

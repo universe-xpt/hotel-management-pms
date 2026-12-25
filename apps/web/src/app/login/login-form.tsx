@@ -1,10 +1,49 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { btnCls, FieldError, inputCls } from '@/components/ui';
 import { validateEmail, validateOtp } from '@/lib/validation';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (cfg: {
+            client_id: string;
+            callback: (res: { credential?: string }) => void;
+            auto_select?: boolean;
+            cancel_on_tap_outside?: boolean;
+            use_fedcm_for_prompt?: boolean;
+          }) => void;
+          renderButton: (
+            el: HTMLElement,
+            options: {
+              type?: 'standard' | 'icon';
+              theme?: 'outline' | 'filled_blue' | 'filled_black';
+              size?: 'large' | 'medium' | 'small';
+              text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+              shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+              width?: string | number;
+            },
+          ) => void;
+          prompt: () => void;
+          cancel: () => void;
+        };
+      };
+    };
+  }
+}
+
+interface GoogleWorkspaceChoice {
+  slug: string;
+  name: string;
+  propertyId: string;
+  propertyName: string;
+  role: string;
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -55,12 +94,122 @@ export function LoginForm() {
   const [cooldown, setCooldown] = useState(0);
   const [isPending, startTransition] = useTransition();
 
+  // Google 1-Click Sign-In & One Tap state
+  const [googleClientId, setGoogleClientId] = useState<string | null>(
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || null,
+  );
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [googleAccountLabel, setGoogleAccountLabel] = useState<string>('');
+  const [googleWorkspaces, setGoogleWorkspaces] = useState<GoogleWorkspaceChoice[]>([]);
+  const googleBtnRef = useRef<HTMLDivElement>(null);
+
   const otpInputRef = useRef<HTMLInputElement>(null);
 
-  // Pre-warm the backend API on mount so cold-starting instances wake up while the user types
+  const completeGoogleLogin = useCallback(async (idToken: string, selectedTenant?: string) => {
+    setGoogleBusy(true);
+    setGoogleError(null);
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idToken,
+          ...(selectedTenant ? { tenant: selectedTenant } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setGoogleError(data.error || 'Google 1-Click Sign-In failed. Please try again.');
+        setGoogleBusy(false);
+        return;
+      }
+
+      if (data.requiresTenantSelection && Array.isArray(data.workspaces)) {
+        setPendingGoogleToken(idToken);
+        setGoogleAccountLabel(data.email || '');
+        setGoogleWorkspaces(data.workspaces);
+        setGoogleBusy(false);
+        return;
+      }
+
+      if (data.redirectUrl) {
+        window.location.href = data.redirectUrl;
+        return;
+      }
+      router.push('/dashboard');
+    } catch {
+      setGoogleError('Could not complete Google 1-Click Sign-In right now. Please try again.');
+      setGoogleBusy(false);
+    }
+  }, [router]);
+
+  // Pre-warm the backend API & load Google Client ID config on mount
   useEffect(() => {
     fetch('/api/auth/health', { cache: 'no-store' }).catch(() => {});
+    fetch('/api/auth/google', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.enabled && d?.clientId) {
+          setGoogleClientId(String(d.clientId));
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  // Load Google Identity Services (GIS) One Tap + Continue with Google button
+  useEffect(() => {
+    if (!googleClientId || typeof window === 'undefined') return;
+
+    const initGsi = () => {
+      const gsi = window.google?.accounts?.id;
+      if (!gsi) return;
+      gsi.initialize({
+        client_id: googleClientId,
+        callback: (response) => {
+          if (response?.credential) {
+            void completeGoogleLogin(response.credential, tenant.trim() || undefined);
+          }
+        },
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        use_fedcm_for_prompt: true,
+      });
+      if (googleBtnRef.current) {
+        googleBtnRef.current.innerHTML = '';
+        gsi.renderButton(googleBtnRef.current, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'rectangular',
+          width: 360,
+        });
+      }
+      gsi.prompt();
+    };
+
+    if (window.google?.accounts?.id) {
+      initGsi();
+      return;
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existing) {
+      existing.addEventListener('load', initGsi);
+      return () => existing.removeEventListener('load', initGsi);
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    document.head.appendChild(script);
+  }, [googleClientId, completeGoogleLogin, tenant]);
 
   // Cooldown countdown
   useEffect(() => {
@@ -204,6 +353,102 @@ export function LoginForm() {
 
   return (
     <div className="space-y-5">
+      {/* Multi-Workspace Google Account Picker (when same Google email belongs to 2+ hotels) */}
+      {pendingGoogleToken && googleWorkspaces.length > 1 ? (
+        <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 space-y-3 animate-in fade-in">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-black text-foreground">
+                Select Hotel Workspace
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Signed in with Google as <strong>{googleAccountLabel}</strong>. Choose which hotel to open:
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingGoogleToken(null);
+                setGoogleWorkspaces([]);
+              }}
+              className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="space-y-2">
+            {googleWorkspaces.map((ws) => (
+              <button
+                key={ws.slug}
+                type="button"
+                disabled={googleBusy}
+                onClick={() => void completeGoogleLogin(pendingGoogleToken, ws.slug)}
+                className="w-full flex items-center justify-between rounded-xl border border-border bg-card px-3.5 py-2.5 text-left hover:border-primary/50 hover:bg-muted/40 transition cursor-pointer"
+              >
+                <div>
+                  <p className="text-xs font-bold text-foreground">{ws.name}</p>
+                  <p className="text-[10.5px] text-muted-foreground">
+                    {ws.propertyName} · Code: <span className="font-mono">{ws.slug}</span>
+                  </p>
+                </div>
+                <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
+                  {ws.role}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {googleError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 flex items-start gap-2">
+              <span className="text-sm shrink-0">⚠️</span>
+              <span className="font-medium leading-relaxed">{googleError}</span>
+            </div>
+          )}
+
+          {googleClientId ? (
+            <div className="flex flex-col items-center">
+              <div
+                ref={googleBtnRef}
+                className={`min-h-[42px] w-full flex justify-center ${googleBusy ? 'opacity-60 pointer-events-none' : ''}`}
+              />
+              {googleBusy && (
+                <p className="mt-1.5 text-[11px] font-semibold text-muted-foreground">
+                  Signing you in with Google…
+                </p>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                setGoogleError(
+                  'Google 1-Click Sign-In is ready on this app. Add your free GOOGLE_CLIENT_ID (from Google Cloud Console -> OAuth 2.0 Web Client ID) to .env to activate live Google sign-in.',
+                )
+              }
+              className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground shadow-2xs hover:bg-muted/50 transition cursor-pointer"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.5 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.14H1.02v3.14C3.03 21.15 7.2 24 12 24Z" />
+                <path fill="#FBBC05" d="M5.03 14.03c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.17H1.02C.37 7.47 0 8.95 0 10.5s.37 3.03 1.02 4.33l4.01-3.14Z" transform="translate(0 1.17)" />
+                <path fill="#EA4335" d="M12 4.75c1.79 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.2 0 3.03 2.85 1.02 6.83l4.01 3.14c.98-2.95 3.73-5.22 6.97-5.22Z" />
+              </svg>
+              <span>Continue with Google (1-Click)</span>
+            </button>
+          )}
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="mx-3 shrink text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Or sign in with OTP / Password
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+        </div>
+      )}
+
       {/* Auth Method Switcher Tabs */}
       <div className="grid grid-cols-2 rounded-xl bg-muted/60 p-1 border border-border gap-1">
         <button
