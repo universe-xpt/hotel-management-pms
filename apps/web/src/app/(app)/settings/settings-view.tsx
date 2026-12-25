@@ -4232,10 +4232,13 @@ export function SettingsView({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-foreground/80 mb-1">Initial Password</label>
+                  <label className="block text-xs font-bold text-foreground/80 mb-1">Initial Password (Min 10 Characters)</label>
                   <input
                     name="password"
                     type="password"
+                    required
+                    minLength={10}
+                    data-validate="min-password:10"
                     defaultValue="ChangeMe-123!"
                     className={inputCls}
                   />
@@ -7118,22 +7121,26 @@ export function SettingsView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold text-foreground/80 mb-1">Min Occupancy %</label>
                   <input
                     name="conditionMinOccupancy"
                     type="number"
+                    min="0"
+                    max="100"
                     step="1"
                     placeholder="e.g. 75"
                     className={inputCls}
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold text-foreground/80 mb-1">Max Occupancy %</label>
                   <input
                     name="conditionMaxOccupancy"
                     type="number"
+                    min="0"
+                    max="100"
                     step="1"
                     placeholder="e.g. 40"
                     className={inputCls}
@@ -7146,6 +7153,8 @@ export function SettingsView({
                 <input
                   name="priceMultiplier"
                   type="number"
+                  min="0.1"
+                  max="5"
                   step="0.05"
                   required
                   defaultValue="1.15"
@@ -7576,19 +7585,19 @@ export function SettingsView({
                   <label className="block font-bold mb-1">Category Tag</label>
                   <input value={editingVendor.category} onChange={(e) => setEditingVendor({ ...editingVendor, category: e.target.value })} className={inputCls} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">Phone</label>
-                  <input value={editingVendor.phone} onChange={(e) => setEditingVendor({ ...editingVendor, phone: e.target.value })} className={inputCls} />
+                  <input name="phone" type="tel" value={editingVendor.phone} onChange={(e) => setEditingVendor({ ...editingVendor, phone: e.target.value })} className={inputCls} />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">Contact Person</label>
-                  <input value={editingVendor.contactPerson} onChange={(e) => setEditingVendor({ ...editingVendor, contactPerson: e.target.value })} className={inputCls} />
+                  <input name="contactPerson" value={editingVendor.contactPerson} onChange={(e) => setEditingVendor({ ...editingVendor, contactPerson: e.target.value })} className={inputCls} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">GSTIN</label>
-                  <input value={editingVendor.gstin} onChange={(e) => setEditingVendor({ ...editingVendor, gstin: e.target.value })} className={`${inputCls} font-mono uppercase`} />
+                  <input name="gstin" maxLength={15} value={editingVendor.gstin} onChange={(e) => setEditingVendor({ ...editingVendor, gstin: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-border">

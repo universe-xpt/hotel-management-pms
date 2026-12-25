@@ -5,6 +5,31 @@ import { getRoomTypeTheme } from '@/lib/room-types';
 export const inputCls =
   'min-h-[44px] w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground shadow-2xs placeholder:text-muted-foreground transition duration-150 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-muted/40 disabled:text-muted-foreground';
 
+export const inputErrorCls =
+  '!border-rose-500 dark:!border-rose-400 focus-visible:!border-rose-500 focus-visible:!ring-rose-500/30';
+
+export function FieldError({
+  message,
+  id,
+  className = '',
+}: {
+  message?: string | null;
+  id?: string;
+  className?: string;
+}) {
+  if (!message) return null;
+  return (
+    <p
+      id={id}
+      role="alert"
+      data-pms-error="true"
+      className={`mt-1.5 block w-full text-[11px] sm:text-xs font-medium text-rose-600 dark:text-rose-400 leading-snug break-words ${className}`}
+    >
+      {message}
+    </p>
+  );
+}
+
 export const selectCls =
   'min-h-[44px] w-full appearance-none cursor-pointer rounded-xl border border-border bg-card px-3.5 pr-10 py-2.5 text-sm font-semibold text-foreground shadow-2xs hover:border-muted-foreground/30 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 transition duration-150 disabled:cursor-not-allowed disabled:bg-muted/40 disabled:text-muted-foreground';
 

@@ -7,10 +7,12 @@ import {
   btnCls,
   btnGhostCls,
   CustomDropdown,
+  FieldError,
   inputCls,
   StatCard,
   StatusBadge,
 } from '@/components/ui';
+import { validateCashCompliance } from '@/lib/validation';
 import { FormSubmit } from '@/components/form-submit';
 import { formatStayDates, formatDateTime } from '@/lib/format';
 import {
@@ -275,6 +277,14 @@ export function FolioView({
     if (valid.length === 0) {
       setSplitError('Enter at least one positive tender amount.');
       return;
+    }
+    for (let idx = 0; idx < valid.length; idx++) {
+      const t = valid[idx];
+      const chk = validateCashCompliance(t.method, Number(t.amount), t.panNumber);
+      if (chk.amountError || chk.panError) {
+        setSplitError(`Tender #${idx + 1}: ${chk.amountError || chk.panError}`);
+        return;
+      }
     }
     setSplitError(null);
     setSplitSaving(true);
@@ -979,7 +989,9 @@ export function FolioView({
 
                   {splitMode ? (
                     <div className="space-y-2.5">
-                      {splitTenders.map((t, idx) => (
+                      {splitTenders.map((t, idx) => {
+                        const rowCheck = validateCashCompliance(t.method, Number(t.amount), t.panNumber);
+                        return (
                         <div key={idx} className="space-y-2 rounded-xl border border-border bg-muted/20 p-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-extrabold text-foreground">Tender #{idx + 1}</span>
@@ -993,41 +1005,48 @@ export function FolioView({
                               </button>
                             )}
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <CustomDropdown
-                              size="sm"
-                              value={t.method}
-                              onChange={(val) =>
-                                setSplitTenders((prev) =>
-                                  prev.map((r, i) => (i === idx ? { ...r, method: val as any } : r)),
-                                )
-                              }
-                              options={[
-                                { value: 'qr_box', label: 'Counter QR / Soundbox' },
-                                { value: 'upi', label: 'Dynamic UPI QR' },
-                                { value: 'pos_machine', label: 'POS EDC Machine' },
-                                { value: 'cash', label: 'Cash (INR)' },
-                                { value: 'card', label: 'Card Slip' },
-                                { value: 'bank_transfer', label: 'NEFT / RTGS' },
-                              ]}
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              value={t.amount}
-                              onChange={(e) =>
-                                setSplitTenders((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r,
-                                  ),
-                                )
-                              }
-                              placeholder="Amount ₹"
-                              className={inputCls}
-                            />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="min-w-0">
+                              <CustomDropdown
+                                size="sm"
+                                value={t.method}
+                                onChange={(val) =>
+                                  setSplitTenders((prev) =>
+                                    prev.map((r, i) => (i === idx ? { ...r, method: val as any } : r)),
+                                  )
+                                }
+                                options={[
+                                  { value: 'qr_box', label: 'Counter QR / Soundbox' },
+                                  { value: 'upi', label: 'Dynamic UPI QR' },
+                                  { value: 'pos_machine', label: 'POS EDC Machine' },
+                                  { value: 'cash', label: 'Cash (INR)' },
+                                  { value: 'card', label: 'Card Slip' },
+                                  { value: 'bank_transfer', label: 'NEFT / RTGS' },
+                                ]}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                data-error-managed="true"
+                                aria-invalid={Boolean(rowCheck.amountError)}
+                                value={t.amount}
+                                onChange={(e) =>
+                                  setSplitTenders((prev) =>
+                                    prev.map((r, i) =>
+                                      i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r,
+                                    ),
+                                  )
+                                }
+                                placeholder="Amount ₹"
+                                className={inputCls}
+                              />
+                              <FieldError message={rowCheck.amountError} />
+                            </div>
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
                               type="text"
                               value={t.payerName ?? ''}
@@ -1052,23 +1071,29 @@ export function FolioView({
                             />
                           </div>
                           {t.method === 'cash' && t.amount > 50000 && (
-                            <input
-                              type="text"
-                              maxLength={10}
-                              value={t.panNumber ?? ''}
-                              onChange={(e) =>
-                                setSplitTenders((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx ? { ...r, panNumber: e.target.value.toUpperCase() } : r,
-                                  ),
-                                )
-                              }
-                              placeholder="PAN Number (Required > ₹50k) *"
-                              className={`${inputCls} uppercase font-mono`}
-                            />
+                            <div className="min-w-0">
+                              <input
+                                type="text"
+                                maxLength={10}
+                                data-error-managed="true"
+                                aria-invalid={Boolean(rowCheck.panError)}
+                                value={t.panNumber ?? ''}
+                                onChange={(e) =>
+                                  setSplitTenders((prev) =>
+                                    prev.map((r, i) =>
+                                      i === idx ? { ...r, panNumber: e.target.value.toUpperCase() } : r,
+                                    ),
+                                  )
+                                }
+                                placeholder="PAN Number (Required > ₹50k) *"
+                                className={`${inputCls} uppercase font-mono`}
+                              />
+                              <FieldError message={rowCheck.panError} />
+                            </div>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
 
                       <button
                         type="button"
@@ -1414,6 +1439,8 @@ export function FolioView({
                   name="placeOfSupplyStateCode"
                   defaultValue="27"
                   maxLength={2}
+                  pattern="(0[1-9]|[12][0-9]|3[0-8])"
+                  title="Enter a 2-digit Indian GST state code between 01 and 38"
                   className={`${inputCls} mt-1.5 font-mono`}
                 />
                 <span className="mt-1 block text-[11px] text-muted-foreground">27 = Maharashtra, 29 = Karnataka, 07 = Delhi</span>

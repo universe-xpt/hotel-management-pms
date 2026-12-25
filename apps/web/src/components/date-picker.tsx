@@ -78,6 +78,8 @@ export function CustomDatePicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const hiddenInputRef = useRef<HTMLInputElement>(null);
+  const hasMountedRef = useRef(false);
 
   // Sync controlled value
   useEffect(() => {
@@ -85,6 +87,21 @@ export function CustomDatePicker({
       setInternalValue(controlledValue);
     }
   }, [controlledValue]);
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.dispatchEvent(
+        new CustomEvent('pms:field-change', {
+          bubbles: true,
+          detail: { target: hiddenInputRef.current },
+        }),
+      );
+    }
+  }, [internalValue]);
 
   // Selected date components or today fallback for viewing month
   const activeDate = useMemo(() => {
@@ -406,15 +423,19 @@ export function CustomDatePicker({
   return (
     <div
       ref={containerRef}
-      className={`relative inline-block w-full ${className}`}
+      data-pms-field-wrapper="true"
+      className={`relative inline-block w-full min-w-0 ${className}`}
     >
       {/* Hidden input ensuring native HTML form actions & Next.js Server Actions receive the exact YYYY-MM-DD */}
       {name && (
         <input
+          ref={hiddenInputRef}
+          data-pms-picker-input="true"
           type="hidden"
           name={name}
           value={internalValue}
           required={required}
+          aria-label={ariaLabel || placeholder}
         />
       )}
 
@@ -422,6 +443,7 @@ export function CustomDatePicker({
       <button
         ref={triggerRef}
         id={triggerId}
+        data-pms-picker-trigger="true"
         type="button"
         disabled={disabled}
         aria-haspopup="dialog"

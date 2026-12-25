@@ -4,6 +4,7 @@ import { Plus_Jakarta_Sans, Inter } from 'next/font/google';
 import './globals.css';
 import { NavigationProgressBar } from '@/components/navigation-progress';
 import { TelemetryMonitor } from '@/components/telemetry-monitor';
+import { GlobalFormValidator } from '@/components/global-form-validator';
 
 const display = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <NavigationProgressBar />
           <TelemetryMonitor />
+          <GlobalFormValidator />
         </Suspense>
         {children}
       </body>

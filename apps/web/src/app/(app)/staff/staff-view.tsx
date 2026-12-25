@@ -814,11 +814,15 @@ export function StaffView({
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="staff-password" className="block font-bold text-slate-900">Temporary Password</label>
+                <div className="min-w-0">
+                  <label htmlFor="staff-password" className="block font-bold text-slate-900">Temporary Password (Min 10 Chars) *</label>
                   <input
                     id="staff-password"
                     name="password"
+                    type="password"
+                    required
+                    minLength={10}
+                    data-validate="min-password:10"
                     defaultValue="HotelStaff123!"
                     className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3 font-mono font-medium text-slate-900 focus:border-teal-500 focus:outline-none"
                   />

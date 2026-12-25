@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { btnCls, inputCls } from '@/components/ui';
+import { btnCls, FieldError, inputCls } from '@/components/ui';
+import { validateUpiVpa } from '@/lib/validation';
 import { updateUpiSettingsAction } from './actions';
 
 interface UpiSettingsModalProps {
@@ -25,6 +26,10 @@ export function UpiSettingsModal({
 }: UpiSettingsModalProps) {
   const [upiId, setUpiId] = useState(currentUpiId || '');
   const [merchantName, setMerchantName] = useState(currentMerchantName || propertyName);
+  const [upiTouched, setUpiTouched] = useState(false);
+
+  const upiError = upiId.trim() || upiTouched ? validateUpiVpa(upiId, true) : null;
+  const isVpaValid = !validateUpiVpa(upiId, true);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -107,11 +112,16 @@ export function UpiSettingsModal({
               <input
                 name="upiId"
                 required
+                data-validate="upi"
+                data-error-managed="true"
+                aria-invalid={Boolean(upiError)}
                 placeholder="e.g. grandazure@hdfcbank or 9876543210@paytm"
                 value={upiId}
                 onChange={(e) => setUpiId(e.target.value)}
+                onBlur={() => setUpiTouched(true)}
                 className={`${inputCls} mt-1.5 font-mono text-sm`}
               />
+              <FieldError message={upiError} />
               <span className="text-[10px] text-slate-500 mt-1 block">
                 Standard format: <code className="font-mono">name@bank</code> (HDFC, ICICI, SBI, Axis, Paytm, etc.)
               </span>
@@ -135,7 +145,9 @@ export function UpiSettingsModal({
             <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs space-y-2">
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
                 <span>Live NPCI Scan-to-Pay Payload Preview</span>
-                <span className="text-emerald-700">✓ Valid VPA</span>
+                <span className={isVpaValid ? 'text-emerald-700' : 'text-rose-600'}>
+                  {isVpaValid ? '✓ Valid VPA' : '⚠️ Enter valid name@bank VPA'}
+                </span>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-2 font-mono text-[10px] text-slate-700 break-all select-all">
                 {sampleUri}

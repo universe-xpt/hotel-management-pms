@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CustomDropdown } from '@/components/ui';
+import { CustomDropdown, FieldError } from '@/components/ui';
+import { validateEmail, validateGstin, validatePan, validatePhone } from '@/lib/validation';
 import {
   createCorporateAccountAction,
   updateCorporateAccountAction,
@@ -178,8 +179,21 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
   const totalCreditExtended = accounts.reduce((sum, a) => sum + a.creditLimit, 0);
   const totalOutstandingBalance = accounts.reduce((sum, a) => sum + a.currentBalance, 0);
 
+  const createGstinErr = gstin.trim() ? validateGstin(gstin, false) : null;
+  const createPanErr = panNumber.trim() ? validatePan(panNumber, false) : null;
+  const createEmailErr = contactEmail.trim() ? validateEmail(contactEmail, false) : null;
+  const createPhoneErr = contactPhone.trim() ? validatePhone(contactPhone, false) : null;
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!companyName.trim()) {
+      setError('Company / Agency Legal Name is required.');
+      return;
+    }
+    if (createGstinErr || createPanErr || createEmailErr || createPhoneErr) {
+      setError(createGstinErr || createPanErr || createEmailErr || createPhoneErr);
+      return;
+    }
     setError(null);
     setLoading(true);
 
@@ -524,42 +538,51 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Corporate GSTIN (15 Digits)
                   </label>
                   <input
+                    name="gstin"
                     type="text"
                     maxLength={15}
+                    data-error-managed="true"
+                    aria-invalid={Boolean(createGstinErr)}
                     placeholder="e.g. 27AABCT3518Q1ZV"
                     value={gstin}
                     onChange={(e) => setGstin(e.target.value.toUpperCase())}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={createGstinErr} />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Company PAN (10 Digits)
                   </label>
                   <input
+                    name="panNumber"
                     type="text"
                     maxLength={10}
+                    data-error-managed="true"
+                    aria-invalid={Boolean(createPanErr)}
                     placeholder="e.g. AABCT3518Q"
                     value={panNumber}
                     onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={createPanErr} />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Contact Person
                   </label>
                   <input
+                    name="contactPerson"
                     type="text"
                     placeholder="e.g. Rajiv Menon"
                     value={contactPerson}
@@ -568,30 +591,38 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Work Email
                   </label>
                   <input
+                    name="contactEmail"
                     type="email"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(createEmailErr)}
                     placeholder="travel@company.com"
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={createEmailErr} />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Phone / Mobile
                   </label>
                   <input
+                    name="contactPhone"
                     type="tel"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(createPhoneErr)}
                     placeholder="+91 98450 12345"
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={createPhoneErr} />
                 </div>
               </div>
 

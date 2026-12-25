@@ -1419,15 +1419,17 @@ export function InventoryClient({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Quantity ({adjustItem.unit}) *
                   </label>
                   <input
+                    name="adjustQty"
                     type="number"
                     step="0.01"
+                    min="0.01"
                     required
-                    max={adjustItem.currentStock}
+                    max={adjustType === 'AUDIT_ADJUSTMENT' ? undefined : adjustItem.currentStock}
                     placeholder={`Max ${adjustItem.currentStock}`}
                     value={adjustQty}
                     onChange={(e) => setAdjustQty(e.target.value)}

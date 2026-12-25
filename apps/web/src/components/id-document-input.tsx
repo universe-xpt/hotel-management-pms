@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { inputCls, CustomDropdown } from './ui';
+import { inputCls, CustomDropdown, FieldError } from './ui';
+import { validateIdentityNumber } from '@/lib/validation';
 
 export interface IdDocumentInputProps {
   nameIdType?: string;
@@ -44,6 +45,8 @@ export function IdDocumentInput({
   const [numberValue, setNumberValue] = useState(
     controlledIdNumber !== undefined ? controlledIdNumber : defaultIdNumber || '',
   );
+  const [idError, setIdError] = useState<string | null>(null);
+  const [touchedId, setTouchedId] = useState(false);
 
   // Sync controlled values
   useEffect(() => {
@@ -55,17 +58,26 @@ export function IdDocumentInput({
   useEffect(() => {
     if (controlledIdNumber !== undefined && controlledIdNumber !== numberValue) {
       setNumberValue(controlledIdNumber);
+      if (touchedId || controlledIdNumber.trim() !== '') {
+        setIdError(validateIdentityNumber(selectedType, controlledIdNumber, required));
+      } else {
+        setIdError(null);
+      }
     }
-  }, [controlledIdNumber]);
+  }, [controlledIdNumber, selectedType, required, touchedId]);
 
   const handleTypeChange = (newType: string) => {
     setSelectedType(newType);
     onIdTypeChange?.(newType);
+    let nextVal = numberValue;
     // If switching to Aadhaar and number is longer than 4 digits, trim to last 4
     if (newType.toLowerCase() === 'aadhaar' && numberValue.length > 4) {
-      const trimmed = numberValue.slice(-4);
-      setNumberValue(trimmed);
-      onIdNumberChange?.(trimmed);
+      nextVal = numberValue.slice(-4);
+      setNumberValue(nextVal);
+      onIdNumberChange?.(nextVal);
+    }
+    if (touchedId || nextVal.trim() !== '') {
+      setIdError(validateIdentityNumber(newType, nextVal, required));
     }
   };
 
@@ -77,6 +89,11 @@ export function IdDocumentInput({
     }
     setNumberValue(sanitized);
     onIdNumberChange?.(sanitized);
+    setIdError(
+      sanitized.trim() !== '' || touchedId
+        ? validateIdentityNumber(selectedType, sanitized, required)
+        : null,
+    );
   };
 
   const isAadhaar = selectedType.toLowerCase() === 'aadhaar';
@@ -117,8 +134,15 @@ export function IdDocumentInput({
           type="text"
           required={required}
           disabled={disabled}
+          data-error-managed="true"
+          data-validate={isAadhaar ? 'aadhaar4' : undefined}
+          aria-invalid={Boolean(idError)}
           value={numberValue}
           onChange={(e) => handleNumberChange(e.target.value)}
+          onBlur={() => {
+            setTouchedId(true);
+            setIdError(validateIdentityNumber(selectedType, numberValue, required));
+          }}
           placeholder={
             isAadhaar
               ? 'Last 4 digits (e.g. 1234)'
@@ -133,6 +157,7 @@ export function IdDocumentInput({
             isAadhaar ? 'font-mono tracking-widest text-base' : ''
           }`}
         />
+        <FieldError message={idError} />
         {isAadhaar && (
           <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-300/90 leading-tight">
             🛡️ Section 29 Aadhaar Act: Never record full 12 digits. Only store the last 4.

@@ -2,7 +2,8 @@
 
 import { useId, useState } from 'react';
 import Link from 'next/link';
-import { Banner, btnCls, btnGhostCls, inputCls } from '@/components/ui';
+import { Banner, btnCls, btnGhostCls, FieldError, inputCls } from '@/components/ui';
+import { validateEmail, validatePassword, validatePhone, validateSlug } from '@/lib/validation';
 import { selfOnboardAction } from './actions';
 
 interface OnboardFormProps {
@@ -31,10 +32,42 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
   const [seedInitialRooms, setSeedInitialRooms] = useState(false); // Default to clean fresh blank slate!
   const [initialFloors, setInitialFloors] = useState(3);
   const [roomsPerFloor, setRoomsPerFloor] = useState(4);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | null>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  const checkOnboardField = (field: string, value: string, force = false): string | null => {
+    const trimmed = value.trim();
+    switch (field) {
+      case 'name':
+        if (!trimmed) return force ? 'Hotel or resort name is required.' : null;
+        return trimmed.length < 2 ? 'Hotel name must be at least 2 characters.' : null;
+      case 'slug':
+        if (!trimmed && !force) return null;
+        return validateSlug(trimmed, true);
+      case 'contactPhone':
+        if (!trimmed && !force) return null;
+        return validatePhone(trimmed, true);
+      case 'ownerName':
+        if (!trimmed) return force ? 'Owner or general manager full name is required.' : null;
+        return trimmed.length < 2 ? 'Full name must be at least 2 characters.' : null;
+      case 'contactEmail':
+        if (!trimmed && !force) return null;
+        return validateEmail(trimmed, true);
+      case 'ownerPassword':
+        if (!value && !force) return null;
+        return validatePassword(value, 8, true);
+      default:
+        return null;
+    }
+  };
 
   // Auto-generate slug when name changes if user hasn't manually tweaked it
   function handleNameChange(val: string) {
     setName(val);
+    setFieldErrors((prev) => ({
+      ...prev,
+      name: checkOnboardField('name', val, Boolean(touched.name)),
+    }));
     if (!slugManuallyEdited) {
       const generated = val
         .toLowerCase()
@@ -42,26 +75,27 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
         .replace(/^-+|-+$/g, '')
         .slice(0, 32);
       setSlug(generated);
+      if (generated || touched.slug) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          slug: checkOnboardField('slug', generated, Boolean(touched.slug)),
+        }));
+      }
     }
   }
 
   function validateStep(currStep: number): boolean {
     setLocalError(null);
     if (currStep === 1) {
-      if (!name.trim()) {
-        setLocalError('Please enter your hotel or resort name.');
-        return false;
-      }
-      if (!slug.trim() || slug.length < 2) {
-        setLocalError('Hotel organization code must be at least 2 characters.');
-        return false;
-      }
-      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) {
-        setLocalError('Hotel code must contain lowercase letters, numbers, and hyphens only.');
-        return false;
-      }
-      if (!contactPhone.trim()) {
-        setLocalError('Please provide a contact phone or WhatsApp number.');
+      const nextErrs = {
+        name: checkOnboardField('name', name, true),
+        slug: checkOnboardField('slug', slug, true),
+        contactPhone: checkOnboardField('contactPhone', contactPhone, true),
+      };
+      setTouched((prev) => ({ ...prev, name: true, slug: true, contactPhone: true }));
+      setFieldErrors((prev) => ({ ...prev, ...nextErrs }));
+      if (nextErrs.name || nextErrs.slug || nextErrs.contactPhone) {
+        setLocalError('Please fix the highlighted fields before continuing.');
         return false;
       }
     } else if (currStep === 2) {
@@ -70,16 +104,15 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
         return false;
       }
     } else if (currStep === 3) {
-      if (!ownerName.trim()) {
-        setLocalError('Please provide the owner or general manager name.');
-        return false;
-      }
-      if (!contactEmail.trim() || !contactEmail.includes('@')) {
-        setLocalError('Please provide a valid official work email address.');
-        return false;
-      }
-      if (ownerPassword.length < 8) {
-        setLocalError('Master password must be at least 8 characters long.');
+      const nextErrs = {
+        ownerName: checkOnboardField('ownerName', ownerName, true),
+        contactEmail: checkOnboardField('contactEmail', contactEmail, true),
+        ownerPassword: checkOnboardField('ownerPassword', ownerPassword, true),
+      };
+      setTouched((prev) => ({ ...prev, ownerName: true, contactEmail: true, ownerPassword: true }));
+      setFieldErrors((prev) => ({ ...prev, ...nextErrs }));
+      if (nextErrs.ownerName || nextErrs.contactEmail || nextErrs.ownerPassword) {
+        setLocalError('Please fix the highlighted owner account fields before continuing.');
         return false;
       }
     }
@@ -182,50 +215,69 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
             </div>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   Hotel / Resort Name *
                 </label>
                 <input
                   type="text"
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(fieldErrors.name)}
                   placeholder="e.g. Royal Orchid Resort &amp; Spa"
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, name: true }));
+                    setFieldErrors((prev) => ({ ...prev, name: checkOnboardField('name', name, true) }));
+                  }}
                   className={`${inputCls} text-base font-semibold`}
                   autoFocus
                 />
+                <FieldError message={fieldErrors.name} />
                 <p className="text-[11px] text-slate-500 mt-1">
                   Appears on guest registration cards, tax invoices, and room calendar headers.
                 </p>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   Hotel Code / Subdomain *
                 </label>
-                <div className="flex rounded-xl shadow-2xs">
+                <div className="flex rounded-xl shadow-2xs" data-pms-input-group="true" data-invalid={fieldErrors.slug ? 'true' : undefined}>
                   <span className="inline-flex items-center rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-3 text-xs font-mono font-bold text-slate-500">
                     app/
                   </span>
                   <input
                     type="text"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(fieldErrors.slug)}
                     placeholder="royal-orchid"
                     value={slug}
                     onChange={(e) => {
                       setSlugManuallyEdited(true);
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                      const cleaned = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
+                      setSlug(cleaned);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        slug: checkOnboardField('slug', cleaned, Boolean(touched.slug)),
+                      }));
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, slug: true }));
+                      setFieldErrors((prev) => ({ ...prev, slug: checkOnboardField('slug', slug, true) }));
                     }}
                     className={`${inputCls} rounded-l-none font-mono text-sm`}
                   />
                 </div>
+                <FieldError message={fieldErrors.slug} />
                 <p className="text-[11px] text-slate-500 mt-1">
                   Unique identifier used by your team to log in.
                 </p>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   City / Location
                 </label>
@@ -238,18 +290,32 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   Contact Phone / WhatsApp *
                 </label>
                 <input
                   type="tel"
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(fieldErrors.contactPhone)}
                   placeholder="+91 98765 43210"
                   value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setContactPhone(val);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      contactPhone: checkOnboardField('contactPhone', val, Boolean(touched.contactPhone)),
+                    }));
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, contactPhone: true }));
+                    setFieldErrors((prev) => ({ ...prev, contactPhone: checkOnboardField('contactPhone', contactPhone, true) }));
+                  }}
                   className={inputCls}
                 />
+                <FieldError message={fieldErrors.contactPhone} />
                 <p className="text-[11px] text-slate-500 mt-1">
                   Used for account security alerts and platform subscription notifications.
                 </p>
@@ -446,39 +512,67 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
             </div>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   Full Name (Owner / General Manager) *
                 </label>
                 <input
                   type="text"
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(fieldErrors.ownerName)}
                   placeholder="e.g. Vikram Singhania"
                   value={ownerName}
-                  onChange={(e) => setOwnerName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setOwnerName(val);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      ownerName: checkOnboardField('ownerName', val, Boolean(touched.ownerName)),
+                    }));
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, ownerName: true }));
+                    setFieldErrors((prev) => ({ ...prev, ownerName: checkOnboardField('ownerName', ownerName, true) }));
+                  }}
                   className={inputCls}
                   autoFocus
                 />
+                <FieldError message={fieldErrors.ownerName} />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   Official Work Email *
                 </label>
                 <input
                   type="email"
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(fieldErrors.contactEmail)}
                   placeholder="owner@hotel.com"
                   value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setContactEmail(val);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      contactEmail: checkOnboardField('contactEmail', val, Boolean(touched.contactEmail)),
+                    }));
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, contactEmail: true }));
+                    setFieldErrors((prev) => ({ ...prev, contactEmail: checkOnboardField('contactEmail', contactEmail, true) }));
+                  }}
                   className={inputCls}
                 />
+                <FieldError message={fieldErrors.contactEmail} />
                 <p className="text-[11px] text-slate-500 mt-1">
                   This will be your primary login ID.
                 </p>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
                     Master Password *
@@ -494,12 +588,26 @@ export function OnboardForm({ initialError }: OnboardFormProps) {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(fieldErrors.ownerPassword)}
                   minLength={8}
                   placeholder="••••••••••••"
                   value={ownerPassword}
-                  onChange={(e) => setOwnerPassword(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setOwnerPassword(val);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      ownerPassword: checkOnboardField('ownerPassword', val, Boolean(touched.ownerPassword)),
+                    }));
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, ownerPassword: true }));
+                    setFieldErrors((prev) => ({ ...prev, ownerPassword: checkOnboardField('ownerPassword', ownerPassword, true) }));
+                  }}
                   className={`${inputCls} font-mono`}
                 />
+                <FieldError message={fieldErrors.ownerPassword} />
                 <p className="text-[11px] text-slate-500 mt-1">
                   Minimum 8 characters. You can change this anytime.
                 </p>

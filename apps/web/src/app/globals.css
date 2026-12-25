@@ -426,3 +426,41 @@ aside select option,
     color-scheme: light;
   }
 }
+
+/* ==========================================================================
+   Global Live Per-Field Validation Styling (Zero-Overlap Responsive Rules)
+   ========================================================================== */
+input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]),
+textarea[aria-invalid="true"],
+select[aria-invalid="true"],
+[data-pms-picker-trigger][aria-invalid="true"],
+[data-pms-input-group][data-invalid="true"] {
+  border-color: rgb(225 29 72) !important;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.16) !important;
+}
+
+.dark input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]),
+.dark textarea[aria-invalid="true"],
+.dark select[aria-invalid="true"],
+.dark [data-pms-picker-trigger][aria-invalid="true"],
+.dark [data-pms-input-group][data-invalid="true"] {
+  border-color: rgb(251 113 133) !important;
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.2) !important;
+}
+
+[data-pms-error] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: rgb(225 29 72);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.dark [data-pms-error] {
+  color: rgb(251 113 133);
+}

@@ -9,9 +9,11 @@ import {
   CustomDatePicker,
   CustomDropdown,
   CustomTimePicker,
+  FieldError,
   inputCls,
   StatusBadge,
 } from '@/components/ui';
+import { validateEmail, validatePhone } from '@/lib/validation';
 import { formatStayDates } from '@/lib/format';
 import {
   addCompanionInlineAction,
@@ -118,6 +120,36 @@ export function StayManageModal({
   const [guestNationality, setGuestNationality] = useState('');
   const [guestVip, setGuestVip] = useState(false);
   const [guestNotes, setGuestNotes] = useState('');
+
+  const checkOutDateError =
+    checkIn && checkOut
+      ? rateMode === 'hourly'
+        ? checkOut < checkIn
+          ? 'Check-out date cannot be before check-in date.'
+          : null
+        : checkOut <= checkIn
+          ? 'Check-out date must be after check-in date.'
+          : null
+      : null;
+
+  const checkOutTimeError =
+    checkIn && checkOut && checkIn === checkOut && checkInTime && checkOutTime && checkOutTime <= checkInTime
+      ? 'Check-out time must be later than check-in time.'
+      : null;
+
+  const unitRateError =
+    overrideEnabled && unitRateOverride.trim() !== '' && (!Number.isFinite(Number(unitRateOverride)) || Number(unitRateOverride) < 0)
+      ? 'Enter a valid rate (₹0 or greater).'
+      : null;
+
+  const overrideReasonError =
+    overrideEnabled && unitRateOverride.trim() !== '' && !overrideReason.trim()
+      ? 'Enter a reason for the manual rate override.'
+      : null;
+
+  const guestNameError = !guestName.trim() ? 'Primary guest full name is required.' : null;
+  const guestPhoneError = guestPhone.trim() ? validatePhone(guestPhone, false) : null;
+  const guestEmailError = guestEmail.trim() ? validateEmail(guestEmail, false) : null;
 
   // Companion quick add state
   const [companionMode, setCompanionMode] = useState<'none' | 'search' | 'new'>('none');
@@ -256,6 +288,10 @@ export function StayManageModal({
     };
 
     if (!financialLocked) {
+      if (checkOutDateError || checkOutTimeError || unitRateError || overrideReasonError) {
+        setError(checkOutDateError || checkOutTimeError || unitRateError || overrideReasonError);
+        return;
+      }
       payload.checkIn = checkIn;
       payload.checkOut = checkOut;
       payload.checkInTime = checkInTime;
@@ -265,14 +301,6 @@ export function StayManageModal({
       if (canOverrideRate) {
         if (overrideEnabled) {
           const val = Number(unitRateOverride);
-          if (!Number.isFinite(val) || val < 0) {
-            setError('Enter a valid non-negative manual rate.');
-            return;
-          }
-          if (!overrideReason.trim()) {
-            setError('Enter an override reason when setting a custom rate.');
-            return;
-          }
           payload.unitRateOverride = val;
           payload.overrideReason = overrideReason.trim();
         } else if (detail.overrideReason || detail.priceOverride !== null) {
@@ -306,6 +334,10 @@ export function StayManageModal({
   async function handleSaveGuest(e: React.FormEvent) {
     e.preventDefault();
     if (!detail || readOnly) return;
+    if (guestNameError || guestPhoneError || guestEmailError) {
+      setError(guestNameError || guestPhoneError || guestEmailError);
+      return;
+    }
     setError(null);
     setNotice(null);
     setSaving(true);
@@ -683,9 +715,10 @@ export function StayManageModal({
                   )}
 
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1.5 block text-xs font-semibold text-foreground">Check-In Date</label>
                       <CustomDatePicker
+                        name="checkIn"
                         value={checkIn}
                         onChange={(val) => {
                           setCheckIn(val);
@@ -696,22 +729,32 @@ export function StayManageModal({
                         disabled={financialLocked}
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1.5 block text-xs font-semibold text-foreground">Check-Out Date</label>
                       <CustomDatePicker
+                        name="checkOut"
                         value={checkOut}
                         onChange={setCheckOut}
+                        aria-invalid={Boolean(checkOutDateError)}
                         min={rateMode === 'nightly' ? addDaysIso(checkIn, 1) : checkIn}
                         disabled={financialLocked}
                       />
+                      <FieldError message={checkOutDateError} />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1.5 block text-xs font-semibold text-foreground">Check-In Time</label>
-                      <CustomTimePicker value={checkInTime} onChange={setCheckInTime} disabled={financialLocked} />
+                      <CustomTimePicker name="checkInTime" value={checkInTime} onChange={setCheckInTime} disabled={financialLocked} />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1.5 block text-xs font-semibold text-foreground">Check-Out Time</label>
-                      <CustomTimePicker value={checkOutTime} onChange={setCheckOutTime} disabled={financialLocked} />
+                      <CustomTimePicker
+                        name="checkOutTime"
+                        value={checkOutTime}
+                        onChange={setCheckOutTime}
+                        aria-invalid={Boolean(checkOutTimeError)}
+                        disabled={financialLocked}
+                      />
+                      <FieldError message={checkOutTimeError} />
                     </div>
                   </div>
 
@@ -773,39 +816,44 @@ export function StayManageModal({
                         ]}
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="mb-1.5 block text-xs font-semibold text-foreground">
                         Manual Rate Override ({rateMode === 'hourly' ? '/hr' : '/night'})
                       </label>
                       {canOverrideRate && !financialLocked ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min={0}
-                            step="1"
-                            placeholder={`Std: ${rateMode === 'hourly' ? detail.roomHourlyRate : detail.roomBaseRate}`}
-                            value={overrideEnabled ? unitRateOverride : ''}
-                            onChange={(e) => {
-                              setOverrideEnabled(e.target.value !== '');
-                              setUnitRateOverride(e.target.value);
-                            }}
-                            className={inputCls}
-                          />
-                          {overrideEnabled && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOverrideEnabled(false);
-                                setUnitRateOverride('');
-                                setOverrideReason('');
+                        <>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              step="1"
+                              data-error-managed="true"
+                              aria-invalid={Boolean(unitRateError)}
+                              placeholder={`Std: ${rateMode === 'hourly' ? detail.roomHourlyRate : detail.roomBaseRate}`}
+                              value={overrideEnabled ? unitRateOverride : ''}
+                              onChange={(e) => {
+                                setOverrideEnabled(e.target.value !== '');
+                                setUnitRateOverride(e.target.value);
                               }}
-                              className="shrink-0 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs font-bold text-foreground hover:bg-muted/80 cursor-pointer"
-                              title="Reset to standard room tariff"
-                            >
-                              Reset
-                            </button>
-                          )}
-                        </div>
+                              className={inputCls}
+                            />
+                            {overrideEnabled && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOverrideEnabled(false);
+                                  setUnitRateOverride('');
+                                  setOverrideReason('');
+                                }}
+                                className="shrink-0 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs font-bold text-foreground hover:bg-muted/80 cursor-pointer"
+                                title="Reset to standard room tariff"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                          <FieldError message={unitRateError} />
+                        </>
                       ) : (
                         <input
                           type="text"
@@ -823,11 +871,14 @@ export function StayManageModal({
                       <input
                         type="text"
                         required
+                        data-error-managed="true"
+                        aria-invalid={Boolean(overrideReasonError)}
                         placeholder="e.g. Corporate negotiated tariff, repeat VIP discount"
                         value={overrideReason}
                         onChange={(e) => setOverrideReason(e.target.value)}
                         className={inputCls}
                       />
+                      <FieldError message={overrideReasonError} />
                     </div>
                   )}
 
@@ -915,36 +966,48 @@ export function StayManageModal({
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-foreground">Full Name</label>
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-xs font-semibold text-foreground">Full Name *</label>
                         <input
+                          name="guestName"
                           type="text"
                           required
+                          data-error-managed="true"
+                          aria-invalid={Boolean(guestNameError)}
                           value={guestName}
                           onChange={(e) => setGuestName(e.target.value)}
                           disabled={readOnly}
                           className={inputCls}
                         />
+                        <FieldError message={guestNameError} />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="mb-1 block text-xs font-semibold text-foreground">Phone Number</label>
                         <input
+                          name="guestPhone"
                           type="tel"
+                          data-error-managed="true"
+                          aria-invalid={Boolean(guestPhoneError)}
                           value={guestPhone}
                           onChange={(e) => setGuestPhone(e.target.value)}
                           disabled={readOnly}
                           className={inputCls}
                         />
+                        <FieldError message={guestPhoneError} />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="mb-1 block text-xs font-semibold text-foreground">Email Address</label>
                         <input
+                          name="guestEmail"
                           type="email"
+                          data-error-managed="true"
+                          aria-invalid={Boolean(guestEmailError)}
                           value={guestEmail}
                           onChange={(e) => setGuestEmail(e.target.value)}
                           disabled={readOnly}
                           className={inputCls}
                         />
+                        <FieldError message={guestEmailError} />
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-foreground">Nationality</label>

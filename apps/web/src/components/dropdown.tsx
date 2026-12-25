@@ -69,6 +69,8 @@ export function CustomDropdown({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listboxRef = useRef<HTMLDivElement>(null);
+  const hiddenInputRef = useRef<HTMLInputElement>(null);
+  const hasMountedRef = useRef(false);
   const typeaheadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typeaheadBufferRef = useRef<string>('');
 
@@ -78,6 +80,22 @@ export function CustomDropdown({
       setInternalValue(controlledValue);
     }
   }, [controlledValue]);
+
+  // Notify global form validator when picker value changes
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.dispatchEvent(
+        new CustomEvent('pms:field-change', {
+          bubbles: true,
+          detail: { target: hiddenInputRef.current },
+        }),
+      );
+    }
+  }, [internalValue]);
 
   // Determine direction & horizontal alignment when opened
   useEffect(() => {
@@ -281,15 +299,19 @@ export function CustomDropdown({
   return (
     <div
       ref={containerRef}
-      className={`relative inline-block w-full ${className}`}
+      data-pms-field-wrapper="true"
+      className={`relative inline-block w-full min-w-0 ${className}`}
     >
       {/* Hidden input to ensure native form submissions and server actions receive the value */}
       {name && (
         <input
+          ref={hiddenInputRef}
+          data-pms-picker-input="true"
           type="hidden"
           name={name}
           value={internalValue}
           required={required}
+          aria-label={ariaLabel || placeholder}
         />
       )}
 
@@ -297,6 +319,7 @@ export function CustomDropdown({
       <button
         ref={triggerRef}
         id={triggerId}
+        data-pms-picker-trigger="true"
         type="button"
         disabled={disabled}
         role="combobox"

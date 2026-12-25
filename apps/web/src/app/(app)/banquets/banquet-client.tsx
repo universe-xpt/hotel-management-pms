@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import { CustomDatePicker, CustomDropdown, FieldError } from '@/components/ui';
+import { validateEmail, validatePhone } from '@/lib/validation';
 import {
   createBanquetBookingAction,
   updateBanquetBookingAction,
@@ -236,10 +237,21 @@ export function BanquetClient({
     }
   };
 
+  const banquetPhoneErr = clientPhone.trim() ? validatePhone(clientPhone, true) : null;
+  const banquetEmailErr = clientEmail.trim() ? validateEmail(clientEmail, false) : null;
+  const banquetPaxErr =
+    paxCount.trim() && (!Number.isFinite(Number(paxCount)) || Number(paxCount) < 10)
+      ? 'Minimum 10 guests required for a banquet booking.'
+      : null;
+
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eventDate) {
       setError('Please select an Event Date.');
+      return;
+    }
+    if (banquetPhoneErr || banquetEmailErr || banquetPaxErr) {
+      setError(banquetPhoneErr || banquetEmailErr || banquetPaxErr);
       return;
     }
     setError(null);
@@ -725,31 +737,39 @@ export function BanquetClient({
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Client Mobile Phone *
                   </label>
                   <input
+                    name="clientPhone"
                     type="tel"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(banquetPhoneErr)}
                     placeholder="+91 98201 54321"
                     value={clientPhone}
                     onChange={(e) => setClientPhone(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={banquetPhoneErr} />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Client Email
                   </label>
                   <input
+                    name="clientEmail"
                     type="email"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(banquetEmailErr)}
                     placeholder="name@email.com"
                     value={clientEmail}
                     onChange={(e) => setClientEmail(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={banquetEmailErr} />
                 </div>
               </div>
 
@@ -784,18 +804,22 @@ export function BanquetClient({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Pax Count *
                   </label>
                   <input
+                    name="paxCount"
                     type="number"
                     min="10"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(banquetPaxErr)}
                     value={paxCount}
                     onChange={(e) => setPaxCount(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={banquetPaxErr} />
                 </div>
 
                 <div>

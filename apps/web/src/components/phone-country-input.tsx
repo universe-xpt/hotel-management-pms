@@ -101,11 +101,14 @@ export function PhoneCountryInput({
     : '';
 
   return (
-    <div className={`relative ${className}`} ref={dropdownRef}>
+    <div className={`relative min-w-0 ${className}`} ref={dropdownRef}>
       {/* Hidden input to submit full formatted international phone number to Server Action */}
       <input type="hidden" name={name} value={fullPhoneNumber} />
 
-      <div className="flex min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141417] shadow-2xs transition duration-150 focus-within:border-slate-900 dark:focus-within:border-white focus-within:ring-2 focus-within:ring-slate-950 dark:focus-within:ring-white focus-within:ring-offset-1">
+      <div
+        data-pms-input-group="true"
+        className="flex min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141417] shadow-2xs transition duration-150 focus-within:border-slate-900 dark:focus-within:border-white focus-within:ring-2 focus-within:ring-slate-950 dark:focus-within:ring-white focus-within:ring-offset-1"
+      >
         {/* Country Flag & Dial Code Trigger Button */}
         <button
           type="button"
@@ -137,6 +140,8 @@ export function PhoneCountryInput({
           ref={numberInputRef}
           id={inputId}
           type="tel"
+          data-validate="phone"
+          data-label="Phone number"
           required={required}
           disabled={disabled}
           value={localNumber}
@@ -148,9 +153,8 @@ export function PhoneCountryInput({
                 ? '(555) 012-3456'
                 : placeholder
           }
-          minLength={5}
           maxLength={18}
-          className="w-full bg-transparent px-3 py-2 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+          className="w-full min-w-0 bg-transparent px-3 py-2 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
         />
       </div>
 

@@ -257,6 +257,7 @@ export function GuestPortalClient({
             </div>
 
             <form
+              data-skip-validation="true"
               onSubmit={(e) => {
                 e.preventDefault();
                 handleRoomReload(roomNumber);

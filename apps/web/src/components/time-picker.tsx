@@ -73,12 +73,29 @@ export function CustomTimePicker({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const hourListRef = useRef<HTMLDivElement>(null);
   const minuteListRef = useRef<HTMLDivElement>(null);
+  const hiddenInputRef = useRef<HTMLInputElement>(null);
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
     if (controlledValue !== undefined) {
       setInternalValue(controlledValue);
     }
   }, [controlledValue]);
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.dispatchEvent(
+        new CustomEvent('pms:field-change', {
+          bubbles: true,
+          detail: { target: hiddenInputRef.current },
+        }),
+      );
+    }
+  }, [internalValue]);
 
   const parsed = useMemo(() => parseTime(internalValue), [internalValue]);
   const selectedHour = parsed?.hour ?? '12';
@@ -178,19 +195,27 @@ export function CustomTimePicker({
   const twelveHourHint = internalValue ? format12HourHint(internalValue) : '';
 
   return (
-    <div ref={containerRef} className={`relative inline-block w-full ${className}`}>
+    <div
+      ref={containerRef}
+      data-pms-field-wrapper="true"
+      className={`relative inline-block w-full min-w-0 ${className}`}
+    >
       {name && (
         <input
+          ref={hiddenInputRef}
+          data-pms-picker-input="true"
           type="hidden"
           name={name}
           value={internalValue}
           required={required}
+          aria-label={ariaLabel || placeholder}
         />
       )}
 
       <button
         ref={triggerRef}
         id={triggerId}
+        data-pms-picker-trigger="true"
         type="button"
         disabled={disabled}
         aria-haspopup="dialog"

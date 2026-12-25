@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CustomDropdown, type DropdownOption } from '@/components/ui';
+import { CustomDropdown, FieldError, type DropdownOption } from '@/components/ui';
+import { validateGstin, validatePhone } from '@/lib/validation';
 import {
   createExpenseAction,
   updateExpenseAction,
@@ -1480,21 +1481,32 @@ export function ExpenseClient({
                       onChange={(e) => setNewVendorName(e.target.value)}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                     />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="tel"
-                        placeholder="Phone (e.g. +91 98210 11223)"
-                        value={newVendorPhone}
-                        onChange={(e) => setNewVendorPhone(e.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                      />
-                      <input
-                        type="text"
-                        placeholder="GSTIN (Optional)"
-                        value={newVendorGstin}
-                        onChange={(e) => setNewVendorGstin(e.target.value.toUpperCase())}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <input
+                          type="tel"
+                          data-error-managed="true"
+                          aria-invalid={Boolean(newVendorPhone.trim() && validatePhone(newVendorPhone, false))}
+                          placeholder="Phone (e.g. +91 98210 11223)"
+                          value={newVendorPhone}
+                          onChange={(e) => setNewVendorPhone(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                        <FieldError message={newVendorPhone.trim() ? validatePhone(newVendorPhone, false) : null} />
+                      </div>
+                      <div className="min-w-0">
+                        <input
+                          type="text"
+                          maxLength={15}
+                          data-error-managed="true"
+                          aria-invalid={Boolean(newVendorGstin.trim() && validateGstin(newVendorGstin, false))}
+                          placeholder="GSTIN (Optional)"
+                          value={newVendorGstin}
+                          onChange={(e) => setNewVendorGstin(e.target.value.toUpperCase())}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                        <FieldError message={newVendorGstin.trim() ? validateGstin(newVendorGstin, false) : null} />
+                      </div>
                     </div>
                     <button
                       type="button"

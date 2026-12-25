@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { btnCls, inputCls } from '@/components/ui';
+import { btnCls, FieldError, inputCls } from '@/components/ui';
+import { validateEmail, validateOtp } from '@/lib/validation';
 
 export function LoginForm() {
   const router = useRouter();
@@ -14,6 +15,36 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    tenant?: string | null;
+    email?: string | null;
+    otp?: string | null;
+    password?: string | null;
+  }>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  const checkTenant = (val: string, force = false): string | null => {
+    const t = val.trim();
+    if (!t) return force ? 'Property organization code is required.' : null;
+    if (t.length < 2) return 'Organization code must be at least 2 characters.';
+    if (/\s/.test(t)) return 'Organization code cannot contain spaces.';
+    return null;
+  };
+
+  const checkEmail = (val: string, force = false): string | null => {
+    if (!val.trim() && !force) return null;
+    return validateEmail(val, true);
+  };
+
+  const checkOtpVal = (val: string, force = false): string | null => {
+    if (!val.trim() && !force) return null;
+    return validateOtp(val, true);
+  };
+
+  const checkPasswordVal = (val: string, force = false): string | null => {
+    if (!val && !force) return null;
+    return !val ? 'Password is required.' : null;
+  };
 
   // OTP workflow state
   const [otpStep, setOtpStep] = useState<'request' | 'verify'>('request');
@@ -54,14 +85,11 @@ export function LoginForm() {
     const cleanTenant = tenant.trim();
     const cleanEmail = email.trim();
 
-    if (!cleanTenant) {
-      setOtpError('Please enter your property organization code (e.g. saksham-hotel).');
-      return;
-    }
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setOtpError('Please enter a valid work email address.');
-      return;
-    }
+    const tErr = checkTenant(cleanTenant, true);
+    const eErr = checkEmail(cleanEmail, true);
+    setTouched((prev) => ({ ...prev, tenant: true, email: true }));
+    setFieldErrors((prev) => ({ ...prev, tenant: tErr, email: eErr }));
+    if (tErr || eErr) return;
 
     startTransition(async () => {
       try {
@@ -97,10 +125,10 @@ export function LoginForm() {
     setOtpError(null);
 
     const cleanOtp = otp.trim();
-    if (!cleanOtp || cleanOtp.length !== 6) {
-      setOtpError('Please enter the 6-digit code sent to your email.');
-      return;
-    }
+    const oErr = checkOtpVal(cleanOtp, true);
+    setTouched((prev) => ({ ...prev, otp: true }));
+    setFieldErrors((prev) => ({ ...prev, otp: oErr }));
+    if (oErr) return;
 
     startTransition(async () => {
       try {
@@ -133,6 +161,14 @@ export function LoginForm() {
   const handlePasswordSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setPasswordError(null);
+
+    const tErr = checkTenant(tenant, true);
+    const eErr = checkEmail(email, true);
+    const pErr = checkPasswordVal(password, true);
+    setTouched((prev) => ({ ...prev, tenant: true, email: true, password: true }));
+    setFieldErrors((prev) => ({ ...prev, tenant: tErr, email: eErr, password: pErr }));
+    if (tErr || eErr || pErr) return;
+
     setIsSubmittingPassword(true);
 
     try {
@@ -263,13 +299,27 @@ export function LoginForm() {
                   <input
                     name="tenant"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(fieldErrors.tenant)}
                     autoComplete="organization"
                     placeholder="e.g. saksham-hotel"
                     value={tenant}
-                    onChange={(e) => setTenant(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTenant(val);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        tenant: checkTenant(val, Boolean(touched.tenant)),
+                      }));
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, tenant: true }));
+                      setFieldErrors((prev) => ({ ...prev, tenant: checkTenant(tenant, true) }));
+                    }}
                     className={`${inputCls} pl-10 font-mono text-sm`}
                   />
                 </div>
+                <FieldError message={fieldErrors.tenant} />
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   The unique code of your hotel workspace.
                 </p>
@@ -288,13 +338,27 @@ export function LoginForm() {
                     name="email"
                     type="email"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(fieldErrors.email)}
                     autoComplete="username"
                     placeholder="name@yourhotel.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEmail(val);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        email: checkEmail(val, Boolean(touched.email)),
+                      }));
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, email: true }));
+                      setFieldErrors((prev) => ({ ...prev, email: checkEmail(email, true) }));
+                    }}
                     className={`${inputCls} pl-10 text-sm`}
                   />
                 </div>
+                <FieldError message={fieldErrors.email} />
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   We will send a 6-digit one-time code to verify your identity.
                 </p>
@@ -359,15 +423,26 @@ export function LoginForm() {
                     autoComplete="one-time-code"
                     maxLength={6}
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(fieldErrors.otp)}
                     placeholder="••••••"
                     value={otp}
                     onChange={(e) => {
                       const val = e.target.value.replace(/\D/g, '').slice(0, 6);
                       setOtp(val);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        otp: checkOtpVal(val, Boolean(touched.otp)),
+                      }));
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, otp: true }));
+                      setFieldErrors((prev) => ({ ...prev, otp: checkOtpVal(otp, true) }));
                     }}
                     className={`${inputCls} text-center font-mono text-xl tracking-[0.25em] sm:tracking-[0.4em] font-bold py-3.5`}
                   />
                 </div>
+                <FieldError message={fieldErrors.otp} />
                 <div className="mt-2 flex items-center justify-between text-xs">
                   <span className="text-slate-500 dark:text-slate-400">
                     Code valid for 10 minutes
@@ -436,13 +511,27 @@ export function LoginForm() {
               <input
                 name="tenant"
                 required
+                data-error-managed="true"
+                aria-invalid={Boolean(fieldErrors.tenant)}
                 autoComplete="organization"
                 placeholder="e.g. your-property-slug"
                 value={tenant}
-                onChange={(e) => setTenant(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTenant(val);
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    tenant: checkTenant(val, Boolean(touched.tenant)),
+                  }));
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, tenant: true }));
+                  setFieldErrors((prev) => ({ ...prev, tenant: checkTenant(tenant, true) }));
+                }}
                 className={`${inputCls} pl-10 font-mono text-sm`}
               />
             </div>
+            <FieldError message={fieldErrors.tenant} />
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
               The unique identifier assigned to your hotel organization.
             </p>
@@ -461,13 +550,27 @@ export function LoginForm() {
                 name="email"
                 type="email"
                 required
+                data-error-managed="true"
+                aria-invalid={Boolean(fieldErrors.email)}
                 autoComplete="username"
                 placeholder="name@yourhotel.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setEmail(val);
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    email: checkEmail(val, Boolean(touched.email)),
+                  }));
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, email: true }));
+                  setFieldErrors((prev) => ({ ...prev, email: checkEmail(email, true) }));
+                }}
                 className={`${inputCls} pl-10 text-sm`}
               />
             </div>
+            <FieldError message={fieldErrors.email} />
           </div>
 
           {/* Password */}
@@ -491,10 +594,23 @@ export function LoginForm() {
                 name="password"
                 type={showPassword ? 'text' : 'password'}
                 required
+                data-error-managed="true"
+                aria-invalid={Boolean(fieldErrors.password)}
                 autoComplete="current-password"
                 placeholder="••••••••••••"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPassword(val);
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    password: checkPasswordVal(val, Boolean(touched.password)),
+                  }));
+                }}
+                onBlur={() => {
+                  setTouched((prev) => ({ ...prev, password: true }));
+                  setFieldErrors((prev) => ({ ...prev, password: checkPasswordVal(password, true) }));
+                }}
                 className={`${inputCls} pl-10 pr-10 text-sm`}
               />
               <button
@@ -506,6 +622,7 @@ export function LoginForm() {
                 {showPassword ? <EyeOffIcon /> : <EyeIcon />}
               </button>
             </div>
+            <FieldError message={fieldErrors.password} />
           </div>
 
           {/* Submit Button */}

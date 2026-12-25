@@ -7,10 +7,12 @@ import {
   btnCls,
   btnGhostCls,
   CustomDropdown,
+  FieldError,
   inputCls,
   StatCard,
   StatusBadge,
 } from '@/components/ui';
+import { validateCashCompliance, validateGstin, validatePhone } from '@/lib/validation';
 import { formatDateTime, formatStayDates } from '@/lib/format';
 import {
   claimReceiptToGroupAction,
@@ -142,6 +144,12 @@ export function GroupBillingView({
     e.preventDefault();
     if (!groupName.trim() || !hostName.trim()) {
       setError('Enter an Event/Group Name and Primary Host Payer Name.');
+      return;
+    }
+    const phoneErr = hostPhone.trim() ? validatePhone(hostPhone, false) : null;
+    const gstErr = hostGstin.trim() ? validateGstin(hostGstin, false) : null;
+    if (phoneErr || gstErr) {
+      setError(phoneErr || gstErr);
       return;
     }
     setError(null);
@@ -724,12 +732,14 @@ export function GroupBillingView({
               </div>
 
               <div className="space-y-3">
-                {tenders.map((t, idx) => (
+                {tenders.map((t, idx) => {
+                  const rowCheck = validateCashCompliance(t.method, Number(t.amount), t.panNumber);
+                  return (
                   <div
                     key={idx}
-                    className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3 sm:grid-cols-12 items-end"
+                    className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3 sm:grid-cols-12 items-start"
                   >
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-3 min-w-0">
                       <label className="mb-1 block text-[11px] font-bold text-foreground">
                         Payer {idx + 1} Name
                       </label>
@@ -745,7 +755,7 @@ export function GroupBillingView({
                         className={inputCls}
                       />
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-3 min-w-0">
                       <label className="mb-1 block text-[11px] font-bold text-foreground">Payment Mode</label>
                       <CustomDropdown
                         value={t.method}
@@ -764,12 +774,14 @@ export function GroupBillingView({
                         ]}
                       />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <label className="mb-1 block text-[11px] font-bold text-foreground">Amount (₹)</label>
                       <input
                         type="number"
                         step="0.01"
-                        min="0"
+                        min="0.01"
+                        data-error-managed="true"
+                        aria-invalid={Boolean(rowCheck.amountError)}
                         value={t.amount}
                         onChange={(e) =>
                           setTenders((prev) =>
@@ -778,25 +790,31 @@ export function GroupBillingView({
                         }
                         className={inputCls}
                       />
+                      <FieldError message={rowCheck.amountError} />
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-3 min-w-0">
                       <label className="mb-1 block text-[11px] font-bold text-foreground">
                         {t.method === 'cash' && t.amount > 50000 ? 'PAN Number *' : 'UTR / Card Ref (Optional)'}
                       </label>
                       {t.method === 'cash' && t.amount > 50000 ? (
-                        <input
-                          type="text"
-                          required
-                          maxLength={10}
-                          placeholder="ABCDE1234F"
-                          value={t.panNumber ?? ''}
-                          onChange={(e) =>
-                            setTenders((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, panNumber: e.target.value.toUpperCase() } : row)),
-                            )
-                          }
-                          className={`${inputCls} uppercase font-mono`}
-                        />
+                        <>
+                          <input
+                            type="text"
+                            required
+                            maxLength={10}
+                            data-error-managed="true"
+                            aria-invalid={Boolean(rowCheck.panError)}
+                            placeholder="ABCDE1234F"
+                            value={t.panNumber ?? ''}
+                            onChange={(e) =>
+                              setTenders((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, panNumber: e.target.value.toUpperCase() } : row)),
+                              )
+                            }
+                            className={`${inputCls} uppercase font-mono`}
+                          />
+                          <FieldError message={rowCheck.panError} />
+                        </>
                       ) : (
                         <input
                           type="text"
@@ -811,7 +829,7 @@ export function GroupBillingView({
                         />
                       )}
                     </div>
-                    <div className="sm:col-span-1 flex justify-end">
+                    <div className="sm:col-span-1 flex justify-end pt-5">
                       {tenders.length > 1 && (
                         <button
                           type="button"
@@ -824,7 +842,8 @@ export function GroupBillingView({
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-3.5">
