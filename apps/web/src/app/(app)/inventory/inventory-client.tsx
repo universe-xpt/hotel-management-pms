@@ -1078,12 +1078,13 @@ export function InventoryClient({
               </div>
 
               <div className="grid grid-cols-3 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Initial Stock *
                   </label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     required
                     value={currentStock}
@@ -1092,12 +1093,13 @@ export function InventoryClient({
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Min Alert *
                   </label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     required
                     value={minimumAlertStock}
@@ -1106,12 +1108,13 @@ export function InventoryClient({
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Cost/Unit (₹) *
                   </label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     required
                     value={costPerUnit}
@@ -1537,12 +1540,13 @@ export function InventoryClient({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Min Alert Threshold *
                   </label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     required
                     value={editMinAlert}
@@ -1551,12 +1555,13 @@ export function InventoryClient({
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
                     Cost Per Unit (₹) *
                   </label>
                   <input
                     type="number"
+                    min="0"
                     step="0.01"
                     required
                     value={editCostPerUnit}

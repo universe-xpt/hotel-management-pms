@@ -13,7 +13,13 @@ import {
   inputCls,
   StatusBadge,
 } from '@/components/ui';
-import { validateEmail, validatePhone } from '@/lib/validation';
+import {
+  validateEmail,
+  validateIdentityNumber,
+  validateNationality,
+  validatePersonName,
+  validatePhone,
+} from '@/lib/validation';
 import { formatStayDates } from '@/lib/format';
 import {
   addCompanionInlineAction,
@@ -147,9 +153,12 @@ export function StayManageModal({
       ? 'Enter a reason for the manual rate override.'
       : null;
 
-  const guestNameError = !guestName.trim() ? 'Primary guest full name is required.' : null;
+  const guestNameError = validatePersonName(guestName, true, 'Primary guest full name');
   const guestPhoneError = guestPhone.trim() ? validatePhone(guestPhone, false) : null;
   const guestEmailError = guestEmail.trim() ? validateEmail(guestEmail, false) : null;
+  const guestNationalityError = guestNationality.trim()
+    ? validateNationality(guestNationality, false)
+    : null;
 
   // Companion quick add state
   const [companionMode, setCompanionMode] = useState<'none' | 'search' | 'new'>('none');
@@ -162,6 +171,18 @@ export function StayManageModal({
   const [newCompPhone, setNewCompPhone] = useState('');
   const [newCompIdType, setNewCompIdType] = useState('aadhaar');
   const [newCompIdNumber, setNewCompIdNumber] = useState('');
+  const [compTouched, setCompTouched] = useState(false);
+
+  const compNameError =
+    compTouched || newCompName.trim() !== ''
+      ? validatePersonName(newCompName, true, 'Companion full name')
+      : null;
+  const compPhoneError =
+    compTouched || newCompPhone.trim() !== '' ? validatePhone(newCompPhone, true) : null;
+  const compIdError =
+    compTouched || newCompIdNumber.trim() !== ''
+      ? validateIdentityNumber(newCompIdType, newCompIdNumber, true)
+      : null;
 
   // Room shift + Policy charge state
   const [targetRoomId, setTargetRoomId] = useState('');
@@ -170,6 +191,17 @@ export function StayManageModal({
   const [policyType, setPolicyType] = useState<'early_checkin' | 'late_checkout'>('late_checkout');
   const [policyAmount, setPolicyAmount] = useState('');
   const [policyNotes, setPolicyNotes] = useState('');
+
+  const tariffAdjustmentError =
+    tariffAdjustment.trim() !== '' &&
+    (!Number.isFinite(Number(tariffAdjustment)) || Number(tariffAdjustment) < 0)
+      ? 'Enter a valid adjustment (₹0 or greater).'
+      : null;
+  const policyAmountError =
+    policyAmount.trim() !== '' &&
+    (!Number.isFinite(Number(policyAmount)) || Number(policyAmount) <= 0)
+      ? 'Enter a positive surcharge amount greater than ₹0.'
+      : null;
 
   const hydrateForms = useCallback((d: ReservationStayDetail, allRooms: StayRoomOption[]) => {
     setCheckIn(d.checkIn);
@@ -334,8 +366,8 @@ export function StayManageModal({
   async function handleSaveGuest(e: React.FormEvent) {
     e.preventDefault();
     if (!detail || readOnly) return;
-    if (guestNameError || guestPhoneError || guestEmailError) {
-      setError(guestNameError || guestPhoneError || guestEmailError);
+    if (guestNameError || guestPhoneError || guestEmailError || guestNationalityError) {
+      setError(guestNameError || guestPhoneError || guestEmailError || guestNationalityError);
       return;
     }
     setError(null);
@@ -398,6 +430,14 @@ export function StayManageModal({
   async function handleCreateCompanion(e: React.FormEvent) {
     e.preventDefault();
     if (!detail) return;
+    setCompTouched(true);
+    const nErr = validatePersonName(newCompName, true, 'Companion full name');
+    const pErr = validatePhone(newCompPhone, true);
+    const idErr = validateIdentityNumber(newCompIdType, newCompIdNumber, true);
+    if (nErr || pErr || idErr) {
+      setError(nErr || pErr || idErr);
+      return;
+    }
     setError(null);
     setSaving(true);
     const res = await addCompanionInlineAction(detail.id, {
@@ -440,6 +480,10 @@ export function StayManageModal({
   async function handleShiftRoom(e: React.FormEvent) {
     e.preventDefault();
     if (!detail || !targetRoomId || readOnly) return;
+    if (tariffAdjustmentError) {
+      setError(tariffAdjustmentError);
+      return;
+    }
     setError(null);
     setNotice(null);
     setSaving(true);
@@ -1009,16 +1053,19 @@ export function StayManageModal({
                         />
                         <FieldError message={guestEmailError} />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="mb-1 block text-xs font-semibold text-foreground">Nationality</label>
                         <input
                           type="text"
+                          data-error-managed="true"
+                          aria-invalid={Boolean(guestNationalityError)}
                           placeholder="e.g. Indian"
                           value={guestNationality}
                           onChange={(e) => setGuestNationality(e.target.value)}
                           disabled={readOnly}
                           className={inputCls}
                         />
+                        <FieldError message={guestNationalityError} />
                       </div>
                     </div>
 
@@ -1134,22 +1181,34 @@ export function StayManageModal({
 
                     {companionMode === 'new' && (
                       <form onSubmit={handleCreateCompanion} className="grid gap-2.5 rounded-xl border border-border bg-card p-3 sm:grid-cols-2">
-                        <input
-                          type="text"
-                          required
-                          placeholder="Companion Full Name *"
-                          value={newCompName}
-                          onChange={(e) => setNewCompName(e.target.value)}
-                          className={inputCls}
-                        />
-                        <input
-                          type="tel"
-                          required
-                          placeholder="Mobile Number *"
-                          value={newCompPhone}
-                          onChange={(e) => setNewCompPhone(e.target.value)}
-                          className={inputCls}
-                        />
+                        <div className="min-w-0">
+                          <input
+                            type="text"
+                            required
+                            data-error-managed="true"
+                            aria-invalid={Boolean(compNameError)}
+                            placeholder="Companion Full Name *"
+                            value={newCompName}
+                            onChange={(e) => setNewCompName(e.target.value)}
+                            onBlur={() => setCompTouched(true)}
+                            className={inputCls}
+                          />
+                          <FieldError message={compNameError} />
+                        </div>
+                        <div className="min-w-0">
+                          <input
+                            type="tel"
+                            required
+                            data-error-managed="true"
+                            aria-invalid={Boolean(compPhoneError)}
+                            placeholder="Mobile Number *"
+                            value={newCompPhone}
+                            onChange={(e) => setNewCompPhone(e.target.value)}
+                            onBlur={() => setCompTouched(true)}
+                            className={inputCls}
+                          />
+                          <FieldError message={compPhoneError} />
+                        </div>
                         <CustomDropdown
                           value={newCompIdType}
                           onChange={setNewCompIdType}
@@ -1161,14 +1220,26 @@ export function StayManageModal({
                             { value: 'other', label: 'Other ID' },
                           ]}
                         />
-                        <input
-                          type="text"
-                          required
-                          placeholder={newCompIdType === 'aadhaar' ? 'Last 4 digits (e.g. 4821) *' : 'ID Number *'}
-                          value={newCompIdNumber}
-                          onChange={(e) => setNewCompIdNumber(e.target.value)}
-                          className={inputCls}
-                        />
+                        <div className="min-w-0">
+                          <input
+                            type="text"
+                            required
+                            data-error-managed="true"
+                            aria-invalid={Boolean(compIdError)}
+                            placeholder={newCompIdType === 'aadhaar' ? 'Last 4 digits (e.g. 4821) *' : 'ID Number *'}
+                            maxLength={newCompIdType === 'aadhaar' ? 4 : 60}
+                            value={newCompIdNumber}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setNewCompIdNumber(
+                                newCompIdType === 'aadhaar' ? raw.replace(/\D/g, '').slice(0, 4) : raw,
+                              );
+                            }}
+                            onBlur={() => setCompTouched(true)}
+                            className={inputCls}
+                          />
+                          <FieldError message={compIdError} />
+                        </div>
                         <div className="sm:col-span-2 flex justify-end gap-2">
                           <button type="button" onClick={() => setCompanionMode('none')} className={btnGhostCls}>
                             Cancel
@@ -1209,17 +1280,20 @@ export function StayManageModal({
                           }))}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="mb-1 block text-xs font-semibold text-foreground">Tariff Upgrade Adjustment (Pre-Tax)</label>
                         <input
                           type="number"
                           min={0}
                           step="1"
+                          data-error-managed="true"
+                          aria-invalid={Boolean(tariffAdjustmentError)}
                           value={tariffAdjustment}
                           onChange={(e) => setTariffAdjustment(e.target.value)}
                           disabled={readOnly || stayClosed}
                           className={inputCls}
                         />
+                        <FieldError message={tariffAdjustmentError} />
                       </div>
                     </div>
 
@@ -1265,18 +1339,21 @@ export function StayManageModal({
                           ]}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="mb-1 block text-xs font-semibold text-foreground">Amount (Pre-Tax)</label>
                         <input
                           type="number"
                           min={1}
                           step="1"
+                          data-error-managed="true"
+                          aria-invalid={Boolean(policyAmountError)}
                           placeholder="e.g. 1000"
                           value={policyAmount}
                           onChange={(e) => setPolicyAmount(e.target.value)}
                           disabled={readOnly || stayClosed}
                           className={inputCls}
                         />
+                        <FieldError message={policyAmountError} />
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-foreground">Note (Optional)</label>

@@ -246,10 +246,11 @@ function CompanionCard({
           <input
             id={nameId}
             name={`companion_${guest.clientKey}_fullName`}
+            data-validate="person-name"
             value={guest.fullName}
             onChange={(e) => onUpdate({ fullName: e.target.value })}
             required
-            minLength={1}
+            minLength={2}
             maxLength={120}
             placeholder="e.g. Priyadarshini Rathore"
             className={inputCls}
@@ -280,8 +281,6 @@ function CompanionCard({
             onChange={(e) => onUpdate({ email: e.target.value })}
             type="email"
             maxLength={200}
-            pattern="[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}"
-            title="Enter a valid email address (e.g. name@domain.com)"
             placeholder="e.g. companion@example.com"
             className={inputCls}
           />
@@ -627,8 +626,9 @@ export function GuestPicker() {
                 <input
                   id="new-guest-name"
                   name="guestName"
+                  data-validate="person-name"
                   required={!lead}
-                  minLength={1}
+                  minLength={2}
                   maxLength={120}
                   placeholder="e.g. Vikramaditya Rathore"
                   className={inputCls}
@@ -659,8 +659,6 @@ export function GuestPicker() {
                   name="guestEmail"
                   type="email"
                   maxLength={200}
-                  pattern="[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}"
-                  title="Enter a valid email address (e.g. name@domain.com)"
                   placeholder="e.g. guest@example.com"
                   className={inputCls}
                 />

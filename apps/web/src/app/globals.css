@@ -434,18 +434,32 @@ input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]),
 textarea[aria-invalid="true"],
 select[aria-invalid="true"],
 [data-pms-picker-trigger][aria-invalid="true"],
-[data-pms-input-group][data-invalid="true"] {
+[data-pms-input-group][data-invalid="true"],
+[data-pms-input-group]:has([aria-invalid="true"]),
+[data-pms-field-wrapper][data-invalid="true"] > [data-pms-picker-trigger] {
   border-color: rgb(225 29 72) !important;
   box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.16) !important;
+}
+
+[data-pms-input-group] input[aria-invalid="true"] {
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 .dark input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]),
 .dark textarea[aria-invalid="true"],
 .dark select[aria-invalid="true"],
 .dark [data-pms-picker-trigger][aria-invalid="true"],
-.dark [data-pms-input-group][data-invalid="true"] {
+.dark [data-pms-input-group][data-invalid="true"],
+.dark [data-pms-input-group]:has([aria-invalid="true"]),
+.dark [data-pms-field-wrapper][data-invalid="true"] > [data-pms-picker-trigger] {
   border-color: rgb(251 113 133) !important;
   box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.2) !important;
+}
+
+.dark [data-pms-input-group] input[aria-invalid="true"] {
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 [data-pms-error] {

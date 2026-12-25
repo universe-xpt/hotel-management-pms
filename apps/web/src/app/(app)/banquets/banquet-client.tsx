@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CustomDatePicker, CustomDropdown, FieldError } from '@/components/ui';
-import { validateEmail, validatePhone } from '@/lib/validation';
+import { validateEmail, validatePersonName, validatePhone } from '@/lib/validation';
 import {
   createBanquetBookingAction,
   updateBanquetBookingAction,
@@ -237,6 +237,9 @@ export function BanquetClient({
     }
   };
 
+  const banquetClientNameErr = clientName.trim()
+    ? validatePersonName(clientName, true, 'Host / Client name')
+    : null;
   const banquetPhoneErr = clientPhone.trim() ? validatePhone(clientPhone, true) : null;
   const banquetEmailErr = clientEmail.trim() ? validateEmail(clientEmail, false) : null;
   const banquetPaxErr =
@@ -250,8 +253,8 @@ export function BanquetClient({
       setError('Please select an Event Date.');
       return;
     }
-    if (banquetPhoneErr || banquetEmailErr || banquetPaxErr) {
-      setError(banquetPhoneErr || banquetEmailErr || banquetPaxErr);
+    if (banquetClientNameErr || banquetPhoneErr || banquetEmailErr || banquetPaxErr) {
+      setError(banquetClientNameErr || banquetPhoneErr || banquetEmailErr || banquetPaxErr);
       return;
     }
     setError(null);
@@ -723,18 +726,21 @@ export function BanquetClient({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Host / Client Name *
                   </label>
                   <input
                     type="text"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(banquetClientNameErr)}
                     placeholder="e.g. Sunil Verma"
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-white"
                   />
+                  <FieldError message={banquetClientNameErr} />
                 </div>
 
                 <div className="min-w-0">

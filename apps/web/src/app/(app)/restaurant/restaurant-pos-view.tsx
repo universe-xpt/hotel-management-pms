@@ -4,6 +4,8 @@ import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomDropdown } from '@/components/dropdown';
+import { FieldError } from '@/components/ui';
+import { validateCode, validateFssai, validateGstin, validatePhone } from '@/lib/validation';
 import { formatDeterministicTime, formatDeterministicDate } from '@/lib/dates';
 import { KotPrintModal, type KotPrintData } from './kot-print-modal';
 import { BillPrintModal, type BillPrintData } from './bill-print-modal';
@@ -820,6 +822,17 @@ export function RestaurantPosView({
         .toUpperCase()
         .replace(/[^A-Z0-9]/g, '')
         .slice(0, 6) + '-01';
+    const outletCodeErr = validateCode(generatedCode, true, 'Outlet Short Code');
+    const outletPhoneErr = newOutletPhone.trim() ? validatePhone(newOutletPhone, false) : null;
+    const outletFssaiErr = newOutletFssai.trim() ? validateFssai(newOutletFssai, false) : null;
+    const outletGstinErr = newOutletGstin.trim() ? validateGstin(newOutletGstin, false) : null;
+    if (outletCodeErr || outletPhoneErr || outletFssaiErr || outletGstinErr) {
+      setFeedbackMsg({
+        type: 'err',
+        text: (outletCodeErr || outletPhoneErr || outletFssaiErr || outletGstinErr)!,
+      });
+      return;
+    }
 
     setSubmitting(true);
     const res = await createRestaurantOutletAction({
@@ -6494,11 +6507,14 @@ export function RestaurantPosView({
                   <input
                     type="text"
                     required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(newOutletCode.trim() && validateCode(newOutletCode, true, 'Outlet Short Code'))}
                     placeholder="e.g. SRG-01"
                     value={newOutletCode}
                     onChange={(e) => setNewOutletCode(e.target.value.toUpperCase())}
                     className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-mono font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
+                  <FieldError message={newOutletCode.trim() ? validateCode(newOutletCode, true, 'Outlet Short Code') : null} />
                 </div>
 
                 <div className="min-w-0">
@@ -6576,12 +6592,15 @@ export function RestaurantPosView({
                     Contact Phone / Ext.
                   </label>
                   <input
-                    type="text"
-                    placeholder="e.g. +91 98200 12345 or Ext 104"
+                    type="tel"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(newOutletPhone.trim() && validatePhone(newOutletPhone, false))}
+                    placeholder="e.g. +91 98200 12345"
                     value={newOutletPhone}
                     onChange={(e) => setNewOutletPhone(e.target.value)}
                     className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
+                  <FieldError message={newOutletPhone.trim() ? validatePhone(newOutletPhone, false) : null} />
                 </div>
               </div>
 
@@ -6592,11 +6611,15 @@ export function RestaurantPosView({
                   </label>
                   <input
                     type="text"
+                    maxLength={14}
+                    data-error-managed="true"
+                    aria-invalid={Boolean(newOutletFssai.trim() && validateFssai(newOutletFssai, false))}
                     placeholder="14-digit FSSAI (optional)"
                     value={newOutletFssai}
-                    onChange={(e) => setNewOutletFssai(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                    onChange={(e) => setNewOutletFssai(e.target.value.replace(/\D/g, '').slice(0, 14))}
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-mono font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
+                  <FieldError message={newOutletFssai.trim() ? validateFssai(newOutletFssai, false) : null} />
                 </div>
 
                 <div className="min-w-0">
@@ -6605,11 +6628,15 @@ export function RestaurantPosView({
                   </label>
                   <input
                     type="text"
+                    maxLength={15}
+                    data-error-managed="true"
+                    aria-invalid={Boolean(newOutletGstin.trim() && validateGstin(newOutletGstin, false))}
                     placeholder="15-char GSTIN (optional)"
                     value={newOutletGstin}
                     onChange={(e) => setNewOutletGstin(e.target.value.toUpperCase())}
                     className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-mono font-semibold text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
+                  <FieldError message={newOutletGstin.trim() ? validateGstin(newOutletGstin, false) : null} />
                 </div>
               </div>
 

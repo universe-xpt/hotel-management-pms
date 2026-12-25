@@ -706,6 +706,7 @@ export function SuperAdminView({
                     Manager Full Name
                     <input
                       name="managerName"
+                      data-validate="person-name"
                       placeholder="e.g. Vikramaditya Rathore"
                       className={`${inputCls} mt-1 bg-white`}
                     />
@@ -725,6 +726,9 @@ export function SuperAdminView({
                   Manager Login Password
                   <input
                     name="managerPassword"
+                    type="password"
+                    minLength={8}
+                    data-validate="min-password:8"
                     defaultValue="HotelStaff123!"
                     placeholder="Minimum 8 characters"
                     className={`${inputCls} mt-1 bg-white font-mono`}

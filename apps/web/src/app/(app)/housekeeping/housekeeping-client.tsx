@@ -1182,6 +1182,7 @@ export function HousekeepingClient({
                 <input
                   type="text"
                   name="guestName"
+                  data-validate="person-name"
                   required
                   placeholder="e.g. Vikram Sharma"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/40 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
@@ -1191,8 +1192,9 @@ export function HousekeepingClient({
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">Guest Contact Phone *</label>
                 <input
-                  type="text"
+                  type="tel"
                   name="guestContact"
+                  data-validate="phone"
                   required
                   placeholder="e.g. +91 98210 11223"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/40 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"

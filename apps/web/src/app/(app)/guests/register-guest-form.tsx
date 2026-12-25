@@ -61,7 +61,9 @@ export function RegisterGuestForm() {
             Full name <span className="text-danger">*</span>
             <input
               name="fullName"
+              data-validate="person-name"
               required
+              minLength={2}
               maxLength={120}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -107,9 +109,8 @@ export function RegisterGuestForm() {
             <input
               name="email"
               type="email"
+              maxLength={200}
               placeholder="guest@example.com"
-              pattern="[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}"
-              title="Enter a valid email address (e.g. name@domain.com)"
               className={`${inputCls} mt-1.5`}
             />
           </label>

@@ -864,6 +864,8 @@ export function StaffView({
               <div>
                 <label className="block font-bold text-slate-900 mb-1">Full Name *</label>
                 <input
+                  name="fullName"
+                  data-validate="person-name"
                   required
                   value={editingStaff.fullName}
                   onChange={(e) => setEditingStaff({ ...editingStaff, fullName: e.target.value })}

@@ -1426,15 +1426,16 @@ export function ExpenseClient({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Amount (₹ INR) *
                   </label>
                   <input
                     type="number"
                     step="0.01"
-                    min="1"
+                    min="0.01"
                     required
+                    data-validate="gt0"
                     placeholder="e.g. 2400"
                     value={formAmount}
                     onChange={(e) => setFormAmount(e.target.value)}
@@ -1752,6 +1753,7 @@ export function ExpenseClient({
                   type="number"
                   step="0.01"
                   min="1"
+                  data-validate="gt0"
                   required
                   placeholder="e.g. 25000"
                   value={dropAmount}
@@ -1906,6 +1908,7 @@ export function ExpenseClient({
                   type="number"
                   step="0.01"
                   min="1"
+                  data-validate="gt0"
                   required
                   placeholder="e.g. 3000"
                   value={topUpAmt}

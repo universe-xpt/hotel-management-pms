@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { btnCls, btnGhostCls } from '@/components/ui';
+import { btnCls, btnGhostCls, FieldError } from '@/components/ui';
+import { validatePhone } from '@/lib/validation';
 import { formatDeterministicDate } from '@/lib/dates';
 
 interface WhatsAppInvoiceModalProps {
@@ -28,6 +29,8 @@ export function WhatsAppInvoiceModal({
   const cleanPhone = (guestPhone ?? '').replace(/[^0-9]/g, '');
   const [phone, setPhone] = useState(cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone}`);
   const [sent, setSent] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const phoneError = phone.trim() || phoneTouched ? validatePhone(`+${phone}`, true) : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,6 +55,8 @@ export function WhatsAppInvoiceModal({
   )}`;
 
   function handleDirectDispatch() {
+    setPhoneTouched(true);
+    if (validatePhone(`+${phone}`, true)) return;
     // Open WhatsApp Web or mobile app in new window
     window.open(waUrl, '_blank');
     setSent(true);
@@ -97,19 +102,27 @@ export function WhatsAppInvoiceModal({
           <label htmlFor="wa-recipient-phone" className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
             Recipient WhatsApp Mobile Number (with Country Code)
           </label>
-          <div className="flex rounded-xl shadow-2xs">
+          <div
+            data-pms-input-group="true"
+            data-invalid={phoneError ? 'true' : undefined}
+            className="flex rounded-xl shadow-2xs"
+          >
             <span className="inline-flex items-center rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-600" aria-hidden="true">
               🇮🇳 +
             </span>
             <input
               id="wa-recipient-phone"
               type="tel"
+              data-error-managed="true"
+              aria-invalid={Boolean(phoneError)}
               value={phone}
               onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, ''))}
+              onBlur={() => setPhoneTouched(true)}
               placeholder="919876543210"
               className="min-h-[44px] w-full rounded-r-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900"
             />
           </div>
+          <FieldError message={phoneError} />
         </div>
 
         {/* Message Preview (WhatsApp Bubble) */}

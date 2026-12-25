@@ -237,6 +237,30 @@ export function FolioView({
   const canDiscretionaryRefund =
     userRole === 'owner' || userRole === 'manager' || userRole === 'accountant';
   const isSettled = folio.balanceDue <= 0.01;
+  const singleCashCheck = validateCashCompliance(
+    paymentMethod,
+    Number(paymentAmount),
+    undefined,
+  );
+  const singlePaymentAmountErr =
+    paymentAmount > 0 &&
+    paymentMethod === 'cash' &&
+    Number(paymentAmount) >= 200_000
+      ? singleCashCheck.amountError
+      : null;
+
+  const refundAmtNum = parseFloat(refundAmount);
+  const liveRefundAmtErr =
+    refundAmount.trim() !== '' &&
+    (!Number.isFinite(refundAmtNum) || refundAmtNum <= 0)
+      ? 'Enter a refund amount greater than ₹0.'
+      : Number.isFinite(refundAmtNum) && folio.paidTotal > 0 && refundAmtNum > folio.paidTotal
+        ? `Refund cannot exceed total paid (${money(folio.paidTotal, currency)}).`
+        : null;
+  const liveRefundReasonErr =
+    refundReason.trim() !== '' && refundReason.trim().length < 3
+      ? 'Reason must be at least 3 characters.'
+      : null;
   const primaryInvoice = folio.invoices.find((inv) => inv.invoiceType === 'B2C' || inv.invoiceType === 'B2B');
   const hasIssuedInvoice = Boolean(primaryInvoice);
   const nextRecommendedStep: 2 | 3 | 4 = !isSettled ? 2 : !hasIssuedInvoice ? 3 : 4;
@@ -1148,12 +1172,15 @@ export function FolioView({
                           name="amount"
                           type="number"
                           step="0.01"
-                          min="1"
+                          min="0.01"
+                          data-error-managed={singlePaymentAmountErr ? 'true' : undefined}
+                          aria-invalid={Boolean(singlePaymentAmountErr)}
                           value={paymentAmount}
                           onChange={(e) => setPaymentAmount(parseFloat(e.target.value) || 0)}
                           required
                           className={inputCls}
                         />
+                        <FieldError message={singlePaymentAmountErr} />
                       </div>
 
                       {folio.balanceDue > 0 && (
@@ -1740,21 +1767,27 @@ export function FolioView({
                   step="0.01"
                   min="0.01"
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(liveRefundAmtErr)}
                   value={refundAmount}
                   onChange={(e) => setRefundAmount(e.target.value)}
                   className={inputCls}
                 />
+                <FieldError message={liveRefundAmtErr} />
               </div>
               <div>
                 <label className="block font-bold mb-1">Reason *</label>
                 <input
                   type="text"
                   required
+                  data-error-managed="true"
+                  aria-invalid={Boolean(liveRefundReasonErr)}
                   value={refundReason}
                   onChange={(e) => setRefundReason(e.target.value)}
                   placeholder="e.g. Early checkout / excess cash advance returned"
                   className={inputCls}
                 />
+                <FieldError message={liveRefundReasonErr} />
               </div>
               <div>
                 <label className="block font-bold mb-1">Reference / Slip (Optional)</label>

@@ -153,7 +153,7 @@ export function RoomInventory({
                         </div>
                         <div className="grid grid-cols-[1fr_100px] gap-2">
                           <label className="text-[11px] font-medium text-muted">Room number<input name="number" required defaultValue={room.number} className={`${inputCls} mt-1 min-h-9 py-1.5 text-xs`} /></label>
-                          <label className="text-[11px] font-medium text-muted">Floor<input name="floor" type="number" defaultValue={room.floor} className={`${inputCls} mt-1 min-h-9 py-1.5 text-xs`} /></label>
+                          <label className="text-[11px] font-medium text-muted">Floor<input name="floor" type="number" min="-5" max="200" defaultValue={room.floor} className={`${inputCls} mt-1 min-h-9 py-1.5 text-xs`} /></label>
                         </div>
                         <label className="text-[11px] font-medium text-muted">Nightly rate override<input name="baseRate" type="number" min="0" step="0.01" defaultValue={room.baseRateOverride ?? ''} placeholder="Use room-type default" className={`${inputCls} mt-1 min-h-9 py-1.5 text-xs`} /></label>
                         <label className="text-[11px] font-medium text-muted">Hourly rate override<input name="hourlyRate" type="number" min="0" step="0.01" defaultValue={room.hourlyRateOverride ?? ''} placeholder="Use room-type default" className={`${inputCls} mt-1 min-h-9 py-1.5 text-xs`} /></label>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { inputCls, CustomDropdown, FieldError } from './ui';
 import { validateIdentityNumber } from '@/lib/validation';
 
@@ -47,6 +47,22 @@ export function IdDocumentInput({
   );
   const [idError, setIdError] = useState<string | null>(null);
   const [touchedId, setTouchedId] = useState(false);
+  const numberInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const el = numberInputRef.current;
+    if (!el) return;
+    const onForceValidate = (e: Event) => {
+      setTouchedId(true);
+      const err = validateIdentityNumber(selectedType, numberValue, required);
+      setIdError(err);
+      if (err && e instanceof CustomEvent && e.detail) {
+        e.detail.invalid = true;
+      }
+    };
+    el.addEventListener('pms:force-validate', onForceValidate);
+    return () => el.removeEventListener('pms:force-validate', onForceValidate);
+  }, [selectedType, numberValue, required]);
 
   // Sync controlled values
   useEffect(() => {
@@ -130,6 +146,7 @@ export function IdDocumentInput({
           )}
         </label>
         <input
+          ref={numberInputRef}
           name={nameIdNumber}
           type="text"
           required={required}

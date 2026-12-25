@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CustomDatePicker, CustomDropdown } from '@/components/ui';
+import { CustomDatePicker, CustomDropdown, FieldError } from '@/components/ui';
+import { validateCode } from '@/lib/validation';
 import { formatMoney } from '@/lib/format';
 import {
   createChartAccountAction,
@@ -1011,7 +1012,18 @@ export function ChartOfAccountsManager({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold mb-1">Account Code *</label>
-                  <input type="text" required placeholder="e.g. 5070" value={code} onChange={(e) => setCode(e.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground" />
+                  <input
+                    type="text"
+                    name="accountCode"
+                    required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(code.trim() && validateCode(code, true, 'Account code'))}
+                    placeholder="e.g. 5070"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                  <FieldError message={code.trim() ? validateCode(code, true, 'Account code') : null} />
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Account Type *</label>
@@ -1098,6 +1110,8 @@ export function TaxAndExportsTab({
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
   const [busy, setBusy] = useState<string | null>(null);
+  const rangeError =
+    from && to && to < from ? 'To Date cannot be earlier than From Date.' : null;
 
   const downloadFile = (content: string, filename: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -1112,6 +1126,7 @@ export function TaxAndExportsTab({
   };
 
   const handleGstr1 = async () => {
+    if (rangeError) return;
     setBusy('gstr1');
     const res = await exportGstr1Action(from, to);
     setBusy(null);
@@ -1123,6 +1138,7 @@ export function TaxAndExportsTab({
   };
 
   const handleTally = async () => {
+    if (rangeError) return;
     setBusy('tally');
     const res = await exportTallyXmlAction(from, to);
     setBusy(null);
@@ -1150,9 +1166,10 @@ export function TaxAndExportsTab({
           </div>
           <div>
             <label className="block font-bold mb-1">To Date</label>
-            <CustomDatePicker value={to} onChange={setTo} />
+            <CustomDatePicker value={to} onChange={setTo} aria-invalid={Boolean(rangeError)} />
           </div>
         </div>
+        <FieldError message={rangeError} />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div className="rounded-2xl border border-border bg-muted/20 p-4 flex flex-col justify-between gap-3">

@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useState, useRef, useEffect, useId } from 'react';
+import { useState, useRef, useEffect, useId, useCallback } from 'react';
 import {
   COUNTRIES,
   DEFAULT_COUNTRY,
@@ -8,6 +8,8 @@ import {
   parsePhoneNumber,
   type CountryInfo,
 } from '@/lib/countries';
+import { FieldError } from './ui';
+import { validatePhone } from '@/lib/validation';
 
 export interface PhoneCountryInputProps {
   id?: string;
@@ -46,17 +48,49 @@ export function PhoneCountryInput({
   const [localNumber, setLocalNumber] = useState(initialParsed.localNumber || '');
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
 
+  const runValidation = useCallback(
+    (rawLocal: string, countryCode: string, forceShow: boolean): string | null => {
+      const trimmed = rawLocal.trim();
+      if (!trimmed && !forceShow) {
+        return null;
+      }
+      return validatePhone(trimmed, required, countryCode);
+    },
+    [required],
+  );
+
   // Sync with controlled country if passed from outside (e.g. Nationality selection)
   useEffect(() => {
     if (controlledCountry && controlledCountry.code !== selectedCountry.code) {
       setSelectedCountry(controlledCountry);
+      if (touched || localNumber.trim() !== '') {
+        setPhoneError(runValidation(localNumber, controlledCountry.code, touched));
+      }
     }
-  }, [controlledCountry]);
+  }, [controlledCountry, selectedCountry.code, touched, localNumber, runValidation]);
+
+  // Respond to GlobalFormValidator submit check synchronously
+  useEffect(() => {
+    const el = numberInputRef.current;
+    if (!el) return;
+    const onForceValidate = (e: Event) => {
+      setTouched(true);
+      const err = validatePhone(localNumber.trim(), required, selectedCountry.code);
+      setPhoneError(err);
+      if (err && e instanceof CustomEvent && e.detail) {
+        e.detail.invalid = true;
+      }
+    };
+    el.addEventListener('pms:force-validate', onForceValidate);
+    return () => el.removeEventListener('pms:force-validate', onForceValidate);
+  }, [localNumber, required, selectedCountry.code]);
 
   // Handle outside click to close popover
   useEffect(() => {
@@ -84,6 +118,9 @@ export function PhoneCountryInput({
     setSearchQuery('');
     const full = localNumber ? `${country.dialCode} ${localNumber.trim()}` : '';
     onChange?.(full);
+    if (touched || localNumber.trim() !== '') {
+      setPhoneError(runValidation(localNumber, country.code, touched));
+    }
     numberInputRef.current?.focus();
   };
 
@@ -91,6 +128,7 @@ export function PhoneCountryInput({
     // Only allow numbers, spaces, and hyphens in local part
     const cleaned = val.replace(/[^0-9 -]/g, '');
     setLocalNumber(cleaned);
+    setPhoneError(runValidation(cleaned, selectedCountry.code, touched));
     const full = cleaned.trim() ? `${selectedCountry.dialCode} ${cleaned.trim()}` : '';
     onChange?.(full);
   };
@@ -107,6 +145,7 @@ export function PhoneCountryInput({
 
       <div
         data-pms-input-group="true"
+        data-invalid={phoneError ? 'true' : undefined}
         className="flex min-h-[44px] w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141417] shadow-2xs transition duration-150 focus-within:border-slate-900 dark:focus-within:border-white focus-within:ring-2 focus-within:ring-slate-950 dark:focus-within:ring-white focus-within:ring-offset-1"
       >
         {/* Country Flag & Dial Code Trigger Button */}
@@ -140,12 +179,17 @@ export function PhoneCountryInput({
           ref={numberInputRef}
           id={inputId}
           type="tel"
-          data-validate="phone"
+          data-error-managed="true"
           data-label="Phone number"
+          aria-invalid={Boolean(phoneError)}
           required={required}
           disabled={disabled}
           value={localNumber}
           onChange={(e) => handleNumberChange(e.target.value)}
+          onBlur={() => {
+            setTouched(true);
+            setPhoneError(validatePhone(localNumber.trim(), required, selectedCountry.code));
+          }}
           placeholder={
             selectedCountry.code === 'IN'
               ? '98765 43210'
@@ -157,6 +201,7 @@ export function PhoneCountryInput({
           className="w-full min-w-0 bg-transparent px-3 py-2 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
         />
       </div>
+      <FieldError message={phoneError} />
 
       {/* Searchable Country Picker Popover */}
       {isOpen && (

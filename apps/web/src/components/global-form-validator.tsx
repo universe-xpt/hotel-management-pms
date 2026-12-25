@@ -105,12 +105,16 @@ function renderFieldError(el: FieldElement, message: string | null) {
 
   if (!message) {
     trigger.removeAttribute('aria-invalid');
+    trigger.removeAttribute('data-invalid');
+    anchor.removeAttribute('data-invalid');
     el.removeAttribute('aria-invalid');
     if (existing) existing.remove();
     return;
   }
 
   trigger.setAttribute('aria-invalid', 'true');
+  trigger.setAttribute('data-invalid', 'true');
+  anchor.setAttribute('data-invalid', 'true');
   el.setAttribute('aria-invalid', 'true');
 
   if (existing) {
@@ -218,6 +222,24 @@ export function GlobalFormValidator() {
       for (const node of elements) {
         if (!isFieldElement(node)) continue;
         touched.add(node);
+
+        if (node.hasAttribute('data-error-managed') || node.closest('[data-error-managed="true"]')) {
+          const detail = { invalid: false };
+          node.dispatchEvent(new CustomEvent('pms:force-validate', { bubbles: true, detail }));
+          if (
+            detail.invalid ||
+            node.getAttribute('aria-invalid') === 'true' ||
+            node.hasAttribute('data-invalid') ||
+            node.closest('[data-invalid="true"]') !== null
+          ) {
+            hasError = true;
+            if (!firstInvalidTrigger) {
+              firstInvalidTrigger = getVisualAnchor(node).trigger;
+            }
+          }
+          continue;
+        }
+
         const err = validateOne(node, true);
         if (err) {
           hasError = true;

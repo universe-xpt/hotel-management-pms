@@ -9,12 +9,14 @@ import {
   btnCls,
   btnGhostCls,
   btnDangerCls,
+  FieldError,
   inputCls,
   CustomDropdown,
   CustomTimePicker,
   type DropdownOption,
   EmptyState,
 } from '@/components/ui';
+import { validateIpv4, validateSacCode } from '@/lib/validation';
 import { getRoomTypeTheme } from '@/lib/room-types';
 import { TransferDeleteModal, type TransferItemPreview, type TransferTargetOption } from '@/components/transfer-delete-modal';
 import {
@@ -2034,11 +2036,11 @@ export function SettingsView({
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-foreground/80 mb-1">Nightly Override</label>
-                          <input name="baseRate" type="number" step="0.01" defaultValue={rm.baseRate ?? ''} placeholder="Inherit" className={inputCls} />
+                          <input name="baseRate" type="number" min="0" step="0.01" defaultValue={rm.baseRate ?? ''} placeholder="Inherit" className={inputCls} />
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-foreground/80 mb-1">Hourly Override</label>
-                          <input name="hourlyRate" type="number" step="0.01" defaultValue={rm.hourlyRate ?? ''} placeholder="Inherit" className={inputCls} />
+                          <input name="hourlyRate" type="number" min="0" step="0.01" defaultValue={rm.hourlyRate ?? ''} placeholder="Inherit" className={inputCls} />
                         </div>
                         <div className="sm:col-span-2">
                           <label className="block text-[11px] font-bold text-foreground/80 mb-1">Door Lock Hardware</label>
@@ -3833,11 +3835,14 @@ export function SettingsView({
                   <div>
                     <label className="block text-[11px] font-bold text-foreground/80 mb-1">SAC / HSN Code</label>
                     <input
+                      data-error-managed="true"
+                      aria-invalid={Boolean(newSvcSac.trim() && validateSacCode(newSvcSac, false))}
                       value={newSvcSac}
                       onChange={(e) => setNewSvcSac(e.target.value)}
                       placeholder="996311"
                       className={`${inputCls} font-mono`}
                     />
+                    <FieldError message={newSvcSac.trim() ? validateSacCode(newSvcSac, false) : null} />
                   </div>
                 </div>
                 <div>
@@ -5781,15 +5786,15 @@ export function SettingsView({
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="block text-[11px] font-bold text-foreground/80">Current Stock</label>
-                    <input name="currentStock" type="number" step="0.01" defaultValue="20" className={inputCls} />
+                    <input name="currentStock" type="number" min="0" step="0.01" defaultValue="20" className={inputCls} />
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-foreground/80">Min Alert</label>
-                    <input name="minimumAlertStock" type="number" step="0.01" defaultValue="5" className={inputCls} />
+                    <input name="minimumAlertStock" type="number" min="0" step="0.01" defaultValue="5" className={inputCls} />
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-foreground/80">Cost/Unit (₹)</label>
-                    <input name="costPerUnit" type="number" step="0.01" defaultValue="120" className={inputCls} />
+                    <input name="costPerUnit" type="number" min="0" step="0.01" defaultValue="120" className={inputCls} />
                   </div>
                 </div>
                 <button type="submit" disabled={readOnly} className={btnCls}>
@@ -6130,15 +6135,15 @@ export function SettingsView({
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label className="block text-[11px] font-bold text-foreground/80 mb-1">Current Stock</label>
-                      <input name="currentStock" type="number" step="0.01" defaultValue={editingSku.currentStock} className={inputCls} />
+                      <input name="currentStock" type="number" min="0" step="0.01" defaultValue={editingSku.currentStock} className={inputCls} />
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-foreground/80 mb-1">Reorder Threshold</label>
-                      <input name="minimumAlertStock" type="number" step="0.01" defaultValue={editingSku.minimumAlertStock} className={inputCls} />
+                      <input name="minimumAlertStock" type="number" min="0" step="0.01" defaultValue={editingSku.minimumAlertStock} className={inputCls} />
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-foreground/80 mb-1">Unit Cost (₹)</label>
-                      <input name="costPerUnit" type="number" step="0.01" defaultValue={editingSku.costPerUnit} className={inputCls} />
+                      <input name="costPerUnit" type="number" min="0" step="0.01" defaultValue={editingSku.costPerUnit} className={inputCls} />
                     </div>
                   </div>
 
@@ -7003,6 +7008,7 @@ export function SettingsView({
                 <input
                   name="unitPrice"
                   type="number"
+                  min="0"
                   step="0.01"
                   required
                   placeholder="e.g. 150.00"
@@ -7058,7 +7064,7 @@ export function SettingsView({
                             <input name="itemName" required defaultValue={item.itemName} className={inputCls} />
                           </div>
                           <div>
-                            <input name="unitPrice" type="number" step="0.01" required defaultValue={item.unitPrice} className={inputCls} />
+                            <input name="unitPrice" type="number" min="0" step="0.01" required defaultValue={item.unitPrice} className={inputCls} />
                           </div>
                           <div>
                             <button type="submit" disabled={readOnly} className={`${btnGhostCls} w-full text-[11px]`}>
@@ -8121,6 +8127,13 @@ export function SettingsView({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (editingTerminal.ipAddress.trim()) {
+                  const ipErr = validateIpv4(editingTerminal.ipAddress, false);
+                  if (ipErr) {
+                    setMsg({ type: 'error', text: ipErr }, 'payments');
+                    return;
+                  }
+                }
                 setEditBusy(true);
                 const res = await updatePosTerminalAction(editingTerminal.id, {
                   name: editingTerminal.name,
@@ -8178,7 +8191,16 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Local LAN IP</label>
-                  <input value={editingTerminal.ipAddress} onChange={(e) => setEditingTerminal({ ...editingTerminal, ipAddress: e.target.value })} placeholder="192.168.1.50" className={`${inputCls} font-mono`} />
+                  <input
+                    name="ipAddress"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editingTerminal.ipAddress.trim() && validateIpv4(editingTerminal.ipAddress, false))}
+                    value={editingTerminal.ipAddress}
+                    onChange={(e) => setEditingTerminal({ ...editingTerminal, ipAddress: e.target.value })}
+                    placeholder="192.168.1.50"
+                    className={`${inputCls} font-mono`}
+                  />
+                  <FieldError message={editingTerminal.ipAddress.trim() ? validateIpv4(editingTerminal.ipAddress, false) : null} />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
@@ -8221,7 +8243,7 @@ export function SettingsView({
             >
               <div>
                 <label className="block font-bold mb-1">Full Name *</label>
-                <input required value={editingStaff.fullName} onChange={(e) => setEditingStaff({ ...editingStaff, fullName: e.target.value })} className={inputCls} />
+                <input name="fullName" data-validate="person-name" required value={editingStaff.fullName} onChange={(e) => setEditingStaff({ ...editingStaff, fullName: e.target.value })} className={inputCls} />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -8349,6 +8371,13 @@ export function SettingsView({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (editingService.sacCode.trim()) {
+                  const sacErr = validateSacCode(editingService.sacCode, false);
+                  if (sacErr) {
+                    setMsg({ type: 'error', text: sacErr }, 'payments');
+                    return;
+                  }
+                }
                 setEditBusy(true);
                 const res = await updateAncillaryServiceAction(editingService.id, {
                   name: editingService.name.trim(),
@@ -8413,7 +8442,14 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">SAC / HSN</label>
-                  <input value={editingService.sacCode} onChange={(e) => setEditingService({ ...editingService, sacCode: e.target.value })} className={`${inputCls} font-mono`} />
+                  <input
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editingService.sacCode.trim() && validateSacCode(editingService.sacCode, false))}
+                    value={editingService.sacCode}
+                    onChange={(e) => setEditingService({ ...editingService, sacCode: e.target.value })}
+                    className={`${inputCls} font-mono`}
+                  />
+                  <FieldError message={editingService.sacCode.trim() ? validateSacCode(editingService.sacCode, false) : null} />
                 </div>
               </div>
               <div>

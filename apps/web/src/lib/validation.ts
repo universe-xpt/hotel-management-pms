@@ -18,6 +18,28 @@ export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const TIME_24_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const OTP_REGEX = /^\d{6}$/;
 export const AADHAAR_LAST4_REGEX = /^\d{4}$/;
+export const SAC_CODE_REGEX = /^\d{4,6}$/;
+export const CODE_REGEX = /^[A-Za-z0-9._-]{2,32}$/;
+
+const DIAL_TO_COUNTRY_PREFIX: Array<{ dial: string; code: string }> = [
+  { dial: '+971', code: 'AE' },
+  { dial: '+966', code: 'SA' },
+  { dial: '+968', code: 'OM' },
+  { dial: '+974', code: 'QA' },
+  { dial: '+965', code: 'KW' },
+  { dial: '+973', code: 'BH' },
+  { dial: '+977', code: 'NP' },
+  { dial: '+880', code: 'BD' },
+  { dial: '+94', code: 'LK' },
+  { dial: '+91', code: 'IN' },
+  { dial: '+65', code: 'SG' },
+  { dial: '+61', code: 'AU' },
+  { dial: '+44', code: 'GB' },
+  { dial: '+49', code: 'DE' },
+  { dial: '+33', code: 'FR' },
+  { dial: '+81', code: 'JP' },
+  { dial: '+1', code: 'US' },
+];
 
 export function validateEmail(value: string, required = false): string | null {
   const v = value.trim();
@@ -27,15 +49,150 @@ export function validateEmail(value: string, required = false): string | null {
   return null;
 }
 
-export function validatePhone(value: string, required = false): string | null {
+export function validatePhone(
+  value: string,
+  required = false,
+  countryCode?: string,
+): string | null {
   const v = value.trim();
   if (!v) return required ? 'Phone number is required.' : null;
   if (!/^\+?[0-9 ()-]+$/.test(v)) {
     return 'Phone number may only contain digits, spaces, +, -, and parentheses.';
   }
-  const digits = v.replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15) {
-    return 'Phone number must contain between 7 and 15 digits.';
+
+  let resolvedCountry = countryCode?.toUpperCase();
+  let localDigits = v.replace(/\D/g, '');
+
+  if (resolvedCountry) {
+    // Strip matching dial prefix if present in the input value
+    const matchedDial = DIAL_TO_COUNTRY_PREFIX.find((d) => d.code === resolvedCountry)?.dial.slice(1);
+    if (v.startsWith('+') && matchedDial && localDigits.startsWith(matchedDial)) {
+      localDigits = localDigits.slice(matchedDial.length);
+    }
+  } else if (v.startsWith('+')) {
+    const matched = DIAL_TO_COUNTRY_PREFIX.find((d) => v.startsWith(d.dial));
+    if (matched) {
+      resolvedCountry = matched.code;
+      localDigits = localDigits.slice(matched.dial.length - 1);
+    }
+  }
+
+  const totalDigits = v.replace(/\D/g, '');
+
+  if (resolvedCountry === 'IN') {
+    if (!/^[6-9]\d{9}$/.test(localDigits)) {
+      return 'Enter a valid 10-digit Indian mobile number starting with 6–9 (e.g. 98765 43210).';
+    }
+    if (/^(\d)\1{9}$/.test(localDigits)) {
+      return 'Enter a real mobile number (cannot be all identical digits).';
+    }
+    return null;
+  }
+
+  if (resolvedCountry === 'US' || resolvedCountry === 'CA') {
+    if (!/^[2-9]\d{2}[2-9]\d{6}$/.test(localDigits)) {
+      return 'Enter a valid 10-digit US/Canada phone number (e.g. 555 234 5678).';
+    }
+    return null;
+  }
+
+  if (resolvedCountry) {
+    if (localDigits.length < 6 || localDigits.length > 13 || totalDigits.length > 15) {
+      return 'Enter a valid phone number (6–13 local digits for the selected country).';
+    }
+    if (/^0+$/.test(localDigits) || /^0{3,}/.test(localDigits) || /^(\d)\1{5,}$/.test(localDigits)) {
+      return 'Enter a valid phone number (invalid leading zeroes or repeated digits).';
+    }
+    return null;
+  }
+
+  // Standalone phone field without explicit country code
+  if (totalDigits.length < 7 || totalDigits.length > 15) {
+    return 'Phone number must contain 7 to 15 digits (or 10 digits with 6–9 for India).';
+  }
+  if (/^0+$/.test(totalDigits) || /^0{3,}/.test(totalDigits) || /^(\d)\1{6,}$/.test(totalDigits)) {
+    return 'Enter a valid phone number (cannot start with 000 or repeat one digit).';
+  }
+  return null;
+}
+
+export function validatePersonName(
+  value: string,
+  required = false,
+  label = 'Full name',
+): string | null {
+  const v = value.trim();
+  if (!v) return required ? `${label} is required.` : null;
+  if (v.length < 2) return `${label} must be at least 2 characters.`;
+  if (v.length > 120) return `${label} cannot exceed 120 characters.`;
+  if (/\d/.test(v)) {
+    return `${label} cannot contain numbers (e.g. Aarav Mehta).`;
+  }
+  if (!/\p{L}/u.test(v)) {
+    return `Enter a valid ${label.toLowerCase()} with letters.`;
+  }
+  if (!/^[\p{L}\s.'’-]+$/u.test(v)) {
+    return `${label} may only contain letters, spaces, dots, hyphens, and apostrophes.`;
+  }
+  return null;
+}
+
+export function validateNationality(value: string, required = false): string | null {
+  const v = value.trim();
+  if (!v) return required ? 'Nationality is required.' : null;
+  if (/\d/.test(v) || v.startsWith('+')) {
+    return 'Select a valid country or nationality from the list (no digits or dial codes).';
+  }
+  if (v.length < 2 || !/\p{L}/u.test(v) || !/^[\p{L}\s.'()-]{2,80}$/u.test(v)) {
+    return 'Enter a valid country or nationality name (letters only).';
+  }
+  return null;
+}
+
+export function validateSacCode(value: string, required = false): string | null {
+  const v = value.trim();
+  if (!v) return required ? 'SAC code is required.' : null;
+  if (!SAC_CODE_REGEX.test(v)) {
+    return 'Enter a valid 4 to 6 digit GST SAC code (e.g. 996311).';
+  }
+  return null;
+}
+
+export function validateCode(
+  value: string,
+  required = false,
+  label = 'Code',
+): string | null {
+  const v = value.trim();
+  if (!v) return required ? `${label} is required.` : null;
+  if (!CODE_REGEX.test(v)) {
+    return `${label} must be 2–32 characters using letters, numbers, -, _, or . (no spaces).`;
+  }
+  return null;
+}
+
+export function validateIsoDate(
+  value: string,
+  required = false,
+  label = 'Date',
+  min?: string | null,
+  max?: string | null,
+): string | null {
+  const v = value.trim();
+  if (!v) return required ? `${label} is required.` : null;
+  if (!ISO_DATE_REGEX.test(v)) {
+    return `${label} must be a valid date (YYYY-MM-DD).`;
+  }
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+    return `Enter a valid calendar date for ${label.toLowerCase()}.`;
+  }
+  if (min && ISO_DATE_REGEX.test(min) && v < min) {
+    return `${label} cannot be earlier than ${min}.`;
+  }
+  if (max && ISO_DATE_REGEX.test(max) && v > max) {
+    return `${label} cannot be later than ${max}.`;
   }
   return null;
 }
@@ -276,6 +433,13 @@ export function validateFormField(
     return null;
   }
 
+  if (el instanceof HTMLInputElement && el.type === 'file') {
+    if (required && (!el.files || el.files.length === 0)) {
+      return `Please upload or capture ${label.toLowerCase()}.`;
+    }
+    return null;
+  }
+
   if (required && !trimmed) {
     return `${label} is required.`;
   }
@@ -342,6 +506,18 @@ export function validateFormField(
       if (err) return err;
     } else if (rule === 'aadhaar4') {
       if (!AADHAAR_LAST4_REGEX.test(trimmed)) return 'Enter only the last 4 digits of Aadhaar.';
+    } else if (rule === 'person-name') {
+      const err = validatePersonName(trimmed, required, label);
+      if (err) return err;
+    } else if (rule === 'nationality') {
+      const err = validateNationality(trimmed, required);
+      if (err) return err;
+    } else if (rule === 'sac') {
+      const err = validateSacCode(trimmed, required);
+      if (err) return err;
+    } else if (rule === 'code') {
+      const err = validateCode(trimmed, required, label);
+      if (err) return err;
     } else if (rule === 'gt0') {
       const num = Number(trimmed);
       if (!Number.isFinite(num) || num <= 0) return `${label} must be greater than 0.`;
@@ -416,6 +592,32 @@ export function validateFormField(
   if (lowerName === 'upiid') {
     return validateUpiVpa(trimmed, required);
   }
+  if (lowerName === 'ifsc' || lowerName === 'ifsccode') {
+    return validateIfsc(trimmed, required);
+  }
+  if (lowerName === 'saccode' || lowerName === 'sac') {
+    return validateSacCode(trimmed, required);
+  }
+  if (
+    lowerName === 'fullname' ||
+    lowerName === 'guestname' ||
+    lowerName === 'ownername' ||
+    lowerName === 'managername' ||
+    lowerName === 'contactperson' ||
+    lowerName === 'attendantname' ||
+    lowerName === 'findername' ||
+    lowerName === 'payername'
+  ) {
+    return validatePersonName(trimmed, required, label);
+  }
+  if (
+    lowerName === 'accountcode' ||
+    lowerName === 'outletcode' ||
+    lowerName === 'hotelcode' ||
+    lowerName === 'terminalid'
+  ) {
+    return validateCode(trimmed, required, label);
+  }
   if (lowerName === 'ipaddress') {
     return validateIpv4(trimmed, required);
   }
@@ -436,6 +638,14 @@ export function validateFormField(
     lowerName === 'guestcontact'
   ) {
     return validatePhone(trimmed, required);
+  }
+  if (el instanceof HTMLInputElement && el.hasAttribute('data-pms-picker-input')) {
+    const minDate = el.getAttribute('data-min-date');
+    const maxDate = el.getAttribute('data-max-date');
+    if (minDate !== null || maxDate !== null || lowerName === 'dateofbirth' || lowerName === 'checkin' || lowerName === 'checkout') {
+      const dateErr = validateIsoDate(trimmed, required, label, minDate, maxDate);
+      if (dateErr) return dateErr;
+    }
   }
   if (
     lowerName === 'email' ||

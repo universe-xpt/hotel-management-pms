@@ -7,6 +7,8 @@ import {
   findCountry,
   type CountryInfo,
 } from '@/lib/countries';
+import { FieldError } from './ui';
+import { validateNationality } from '@/lib/validation';
 
 export interface NationalityComboboxProps {
   id?: string;
@@ -41,6 +43,8 @@ export function NationalityCombobox({
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [natError, setNatError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,8 +53,29 @@ export function NationalityCombobox({
   useEffect(() => {
     if (controlledValue !== undefined && controlledValue !== selectedNationality) {
       setSelectedNationality(controlledValue);
+      if (touched || controlledValue.trim() !== '') {
+        setNatError(validateNationality(controlledValue, required));
+      } else {
+        setNatError(null);
+      }
     }
-  }, [controlledValue]);
+  }, [controlledValue, required, touched, selectedNationality]);
+
+  // Handle force-validate from GlobalFormValidator on form submit
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onForceValidate = (e: Event) => {
+      setTouched(true);
+      const err = validateNationality(selectedNationality, required);
+      setNatError(err);
+      if (err && e instanceof CustomEvent && e.detail) {
+        e.detail.invalid = true;
+      }
+    };
+    el.addEventListener('pms:force-validate', onForceValidate);
+    return () => el.removeEventListener('pms:force-validate', onForceValidate);
+  }, [selectedNationality, required]);
 
   // Handle outside click
   useEffect(() => {
@@ -74,6 +99,8 @@ export function NationalityCombobox({
     setSelectedNationality(country.name);
     setSearchQuery('');
     setIsOpen(false);
+    setTouched(true);
+    setNatError(null);
     onChange?.(country.name);
     onCountrySelect?.(country);
   };
@@ -82,11 +109,17 @@ export function NationalityCombobox({
     setSearchQuery(text);
     setSelectedNationality(text);
     onChange?.(text);
+    // Do not yell while actively typing a dial code search (e.g. "+91"), validate non-search values or once touched
+    if (touched || (text.trim() !== '' && !text.trim().startsWith('+'))) {
+      setNatError(
+        text.trim().startsWith('+') ? null : validateNationality(text, required),
+      );
+    }
     if (!isOpen) setIsOpen(true);
   };
 
   return (
-    <div className={`relative ${className}`} ref={containerRef}>
+    <div className={`relative min-w-0 ${className}`} ref={containerRef}>
       {/* Hidden input submitted with standard form data */}
       <input type="hidden" name={name} value={selectedNationality} />
 
@@ -105,12 +138,20 @@ export function NationalityCombobox({
           id={inputId}
           ref={inputRef}
           type="text"
+          data-error-managed="true"
+          aria-invalid={Boolean(natError)}
           disabled={disabled}
           required={required}
           value={isOpen ? searchQuery : selectedNationality}
           onFocus={() => {
             setIsOpen(true);
             setSearchQuery(selectedNationality);
+          }}
+          onBlur={() => {
+            setTimeout(() => {
+              setTouched(true);
+              setNatError(validateNationality(selectedNationality, required));
+            }, 120);
           }}
           onChange={(e) => handleCustomInputChange(e.target.value)}
           placeholder={placeholder}
@@ -140,6 +181,7 @@ export function NationalityCombobox({
           {isOpen ? '▲' : '▼'}
         </button>
       </div>
+      <FieldError message={natError} />
 
       {/* Searchable Options Popover */}
       {isOpen && (

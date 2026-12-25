@@ -477,7 +477,7 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                       <input type="hidden" name="id" value={guest.id} />
                       <label className="text-xs font-semibold text-foreground">
                         Full name <span className="text-danger">*</span>
-                        <input name="fullName" defaultValue={guest.fullName} required maxLength={120} className={`${inputCls} mt-1.5`} />
+                        <input name="fullName" data-validate="person-name" defaultValue={guest.fullName} required minLength={2} maxLength={120} className={`${inputCls} mt-1.5`} />
                       </label>
 
                       <div>
@@ -496,9 +496,8 @@ export function GuestDirectory({ guests, readOnly, currentUser }: GuestDirectory
                         <input
                           name="email"
                           type="email"
+                          maxLength={200}
                           defaultValue={guest.email ?? ''}
-                          pattern="[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}"
-                          title="Enter a valid email address (e.g. name@domain.com)"
                           className={`${inputCls} mt-1.5`}
                         />
                       </label>

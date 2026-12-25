@@ -431,6 +431,8 @@ export function CustomDatePicker({
         <input
           ref={hiddenInputRef}
           data-pms-picker-input="true"
+          data-min-date={min || undefined}
+          data-max-date={max || undefined}
           type="hidden"
           name={name}
           value={internalValue}

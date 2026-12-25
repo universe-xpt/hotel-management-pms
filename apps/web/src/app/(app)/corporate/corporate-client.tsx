@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CustomDropdown, FieldError } from '@/components/ui';
-import { validateEmail, validateGstin, validatePan, validatePhone } from '@/lib/validation';
+import { validateEmail, validateGstin, validatePan, validatePersonName, validatePhone } from '@/lib/validation';
 import {
   createCorporateAccountAction,
   updateCorporateAccountAction,
@@ -124,9 +124,29 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
+  const editGstinErr = editingAccount?.gstin.trim() ? validateGstin(editingAccount.gstin, false) : null;
+  const editPanErr = editingAccount?.panNumber.trim() ? validatePan(editingAccount.panNumber, false) : null;
+  const editEmailErr = editingAccount?.contactEmail.trim()
+    ? validateEmail(editingAccount.contactEmail, false)
+    : null;
+  const editPhoneErr = editingAccount?.contactPhone.trim()
+    ? validatePhone(editingAccount.contactPhone, false)
+    : null;
+  const editContactErr = editingAccount?.contactPerson.trim()
+    ? validatePersonName(editingAccount.contactPerson, false, 'Contact person')
+    : null;
+
   const handleSaveEditAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAccount) return;
+    if (!editingAccount.companyName.trim()) {
+      setEditError('Company / Travel Agency Name is required.');
+      return;
+    }
+    if (editGstinErr || editPanErr || editEmailErr || editPhoneErr || editContactErr) {
+      setEditError(editGstinErr || editPanErr || editEmailErr || editPhoneErr || editContactErr);
+      return;
+    }
     setEditBusy(true);
     setEditError(null);
     const res = await updateCorporateAccountAction(editingAccount.id, {
@@ -871,49 +891,67 @@ export function CorporateClient({ initialAccounts }: { initialAccounts: Corporat
                   className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">GSTIN</label>
                   <input
+                    maxLength={15}
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editGstinErr)}
                     value={editingAccount.gstin}
-                    onChange={(e) => setEditingAccount({ ...editingAccount, gstin: e.target.value })}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, gstin: e.target.value.toUpperCase() })}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono uppercase text-foreground"
                   />
+                  <FieldError message={editGstinErr} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">PAN Number</label>
                   <input
+                    maxLength={10}
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editPanErr)}
                     value={editingAccount.panNumber}
-                    onChange={(e) => setEditingAccount({ ...editingAccount, panNumber: e.target.value })}
+                    onChange={(e) => setEditingAccount({ ...editingAccount, panNumber: e.target.value.toUpperCase() })}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono uppercase text-foreground"
                   />
+                  <FieldError message={editPanErr} />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">Contact Person</label>
                   <input
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editContactErr)}
                     value={editingAccount.contactPerson}
                     onChange={(e) => setEditingAccount({ ...editingAccount, contactPerson: e.target.value })}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
                   />
+                  <FieldError message={editContactErr} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">Phone</label>
                   <input
+                    type="tel"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editPhoneErr)}
                     value={editingAccount.contactPhone}
                     onChange={(e) => setEditingAccount({ ...editingAccount, contactPhone: e.target.value })}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
                   />
+                  <FieldError message={editPhoneErr} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-bold mb-1">Email</label>
                   <input
                     type="email"
+                    data-error-managed="true"
+                    aria-invalid={Boolean(editEmailErr)}
                     value={editingAccount.contactEmail}
                     onChange={(e) => setEditingAccount({ ...editingAccount, contactEmail: e.target.value })}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 text-foreground"
                   />
+                  <FieldError message={editEmailErr} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">

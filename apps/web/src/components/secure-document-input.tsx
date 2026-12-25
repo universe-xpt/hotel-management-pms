@@ -82,10 +82,36 @@ export function SecureDocumentInput({
     } catch {
       // Fallback for environments where DataTransfer is restricted
     }
+    if (items.length > 0) {
+      setErrorMessage((prev) =>
+        prev === 'Please upload or capture at least one required identity document.' ? null : prev,
+      );
+    }
+    hiddenInputRef.current.dispatchEvent(
+      new CustomEvent('pms:field-change', {
+        bubbles: true,
+        detail: { target: hiddenInputRef.current },
+      }),
+    );
     if (onFilesChanged) {
       onFilesChanged(items.map((i) => i.file));
     }
   }, [items, onFilesChanged]);
+
+  useEffect(() => {
+    const el = hiddenInputRef.current;
+    if (!el) return;
+    const onForceValidate = (e: Event) => {
+      if (required && items.length === 0) {
+        setErrorMessage('Please upload or capture at least one required identity document.');
+        if (e instanceof CustomEvent && e.detail) {
+          e.detail.invalid = true;
+        }
+      }
+    };
+    el.addEventListener('pms:force-validate', onForceValidate);
+    return () => el.removeEventListener('pms:force-validate', onForceValidate);
+  }, [required, items.length]);
 
   const processSelectedFiles = useCallback(
     async (fileList: FileList | File[] | null) => {
@@ -392,17 +418,23 @@ export function SecureDocumentInput({
   };
 
   return (
-    <div className={`space-y-2.5 ${className}`}>
+    <div
+      data-pms-field-wrapper="true"
+      data-invalid={required && items.length === 0 && errorMessage ? 'true' : undefined}
+      className={`space-y-2.5 ${className}`}
+    >
       {/* Hidden real form input that gets submitted with FormData */}
       <input
         ref={hiddenInputRef}
         id={id}
         name={name}
         type="file"
+        data-error-managed="true"
         multiple={multiple}
         required={required && items.length === 0}
         accept="image/jpeg,image/png,image/webp,application/pdf"
         aria-label={ariaLabel}
+        aria-invalid={Boolean(required && items.length === 0 && errorMessage)}
         className="sr-only"
         tabIndex={-1}
       />

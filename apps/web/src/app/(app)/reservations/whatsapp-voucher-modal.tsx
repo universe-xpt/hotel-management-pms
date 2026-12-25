@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import type { ReservationRow } from './reservation-table';
+import { FieldError } from '@/components/ui';
+import { validatePhone } from '@/lib/validation';
 import { formatStayDates } from '@/lib/format';
 
 interface WhatsAppVoucherModalProps {
@@ -24,6 +26,8 @@ export function WhatsAppVoucherModal({
   const [templateType, setTemplateType] = useState<'voucher' | 'pre_arrival' | 'welcome'>('voucher');
   const [sent, setSent] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const phoneError = phone.trim() || phoneTouched ? validatePhone(`+${phone}`, true) : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -61,6 +65,8 @@ export function WhatsAppVoucherModal({
   )}`;
 
   const handleSend = () => {
+    setPhoneTouched(true);
+    if (validatePhone(`+${phone}`, true)) return;
     window.open(waUrl, '_blank');
     setSent(true);
     setTimeout(() => {
@@ -167,19 +173,27 @@ export function WhatsAppVoucherModal({
           >
             Recipient Mobile Number (with Country Code)
           </label>
-          <div className="flex rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
+          <div
+            data-pms-input-group="true"
+            data-invalid={phoneError ? 'true' : undefined}
+            className="flex rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500"
+          >
             <span className="inline-flex items-center px-3 text-xs font-bold text-slate-400 bg-slate-50 border-r border-slate-200">
               🇮🇳 +
             </span>
             <input
               id="wa-recipient-phone"
               type="tel"
+              data-error-managed="true"
+              aria-invalid={Boolean(phoneError)}
               value={phone}
               onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, ''))}
+              onBlur={() => setPhoneTouched(true)}
               placeholder="919876543210"
               className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none"
             />
           </div>
+          <FieldError message={phoneError} />
           <p className="text-[10px] text-slate-400 mt-1">
             Standard 10-digit Indian numbers will automatically route with 91 country code prefix.
           </p>
