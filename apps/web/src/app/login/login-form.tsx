@@ -109,6 +109,8 @@ export function LoginForm() {
   const [googleAccountLabel, setGoogleAccountLabel] = useState<string>('');
   const [googleWorkspaces, setGoogleWorkspaces] = useState<GoogleWorkspaceChoice[]>([]);
   const googleBtnRef = useRef<HTMLDivElement>(null);
+  const tenantRef = useRef(tenant);
+  tenantRef.current = tenant;
 
   const otpInputRef = useRef<HTMLInputElement>(null);
 
@@ -180,7 +182,7 @@ export function LoginForm() {
         client_id: googleClientId,
         callback: (response) => {
           if (response?.credential) {
-            void completeGoogleLogin(response.credential, tenant.trim() || undefined);
+            void completeGoogleLogin(response.credential, tenantRef.current.trim() || undefined);
           }
         },
         auto_select: false,
@@ -220,7 +222,7 @@ export function LoginForm() {
     script.defer = true;
     script.onload = initGsi;
     document.head.appendChild(script);
-  }, [googleClientId, completeGoogleLogin, tenant]);
+  }, [googleClientId, completeGoogleLogin]);
 
   // Cooldown countdown
   useEffect(() => {

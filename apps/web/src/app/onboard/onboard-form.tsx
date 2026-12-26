@@ -15,6 +15,7 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(initialError ?? null);
+  const [localOk, setLocalOk] = useState<string | null>(initialOk ?? null);
 
   // Form Fields State
   const [name, setName] = useState('');
@@ -169,17 +170,29 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
         ))}
       </div>
 
-      {initialOk && <Banner ok={initialOk} />}
+      {localOk && <Banner ok={localOk} />}
       {localError && <Banner error={localError} />}
 
       <form
-        action={selfOnboardAction}
-        onSubmit={(e) => {
-          if (!validateStep(1) || !validateStep(2) || !validateStep(3)) {
-            e.preventDefault();
-            return;
-          }
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (step !== 4 || isSubmitting) return;
+          if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
+          setLocalError(null);
+          setLocalOk(null);
           setIsSubmitting(true);
+          try {
+            const result = await selfOnboardAction(new FormData(e.currentTarget));
+            if (result.ok) {
+              setLocalOk(result.message);
+            } else {
+              setLocalError(result.message);
+            }
+          } catch {
+            setLocalError('Our onboarding service is temporarily unavailable. Please try again in a moment.');
+          } finally {
+            setIsSubmitting(false);
+          }
         }}
         className="rounded-2xl sm:rounded-3xl border border-border bg-card text-card-foreground p-4 sm:p-8 shadow-sm space-y-6 sm:space-y-8"
       >
@@ -813,6 +826,7 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
 
           {step < 4 ? (
             <button
+              key="next-step-btn"
               type="button"
               onClick={goNext}
               className={`${btnCls} bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold px-6`}
@@ -821,6 +835,7 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
             </button>
           ) : (
             <button
+              key="submit-onboard-btn"
               type="submit"
               disabled={isSubmitting}
               className={`${btnCls} text-sm font-black px-8 py-3 shadow-md flex items-center gap-2`}
