@@ -332,7 +332,7 @@ export function StaffView({
             <p className="text-muted-foreground leading-relaxed font-normal">
               • <strong>Property Owners</strong> have full authority to appoint General Managers (GM), Accountants, and all departmental staff.<br />
               • <strong>General Managers (GM)</strong> are strictly restricted to provisioning and approving Front Desk and Housekeeping staff. GMs cannot appoint, edit, or suspend Owners, Accountants, or Managers.<br />
-              • <strong>Google 1-Click Staff Requests:</strong> Any staff member who tries Google 1-Click Login with your Hotel Code can send an access request below for you to assign their role.
+              • <strong>Google 1-Click Staff Requests:</strong> Any staff member who signs in via Google 1-Click Login and selects your hotel can send an access request below for you to assign their role.
             </p>
           </div>
         </div>

@@ -308,12 +308,6 @@ export default function ShowcasePage() {
               {/* Action / Credentials Footer */}
               <div className="mt-6 pt-4 border-t border-border space-y-3">
                 <div className="rounded-xl bg-muted/40 border border-border p-2.5 text-[11px] space-y-1">
-                  <div className="flex items-center justify-between text-muted-foreground">
-                    <span className="font-semibold">Hotel Code:</span>
-                    <span className="font-mono font-bold text-foreground bg-card px-1.5 py-0.5 rounded border border-border">
-                      {item.tenantSlug}
-                    </span>
-                  </div>
                   <div className="flex items-center justify-between text-muted-foreground gap-2">
                     <span className="font-semibold shrink-0">Owner Login:</span>
                     <span className="font-mono text-foreground truncate" title={item.credentials.owner.email}>

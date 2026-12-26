@@ -22,7 +22,7 @@ export async function selfOnboardAction(fd: FormData): Promise<{ ok: boolean; me
       cache: 'no-store',
       body: JSON.stringify({
         name,
-        slug,
+        ...(slug ? { slug } : {}),
         contactEmail,
         contactPhone,
         ...(city ? { city } : {}),
@@ -37,7 +37,7 @@ export async function selfOnboardAction(fd: FormData): Promise<{ ok: boolean; me
     if (!res.ok) {
       return {
         ok: false,
-        message: body?.message || 'Could not submit onboarding request. Please check your hotel code and details.',
+        message: body?.message || 'Could not submit onboarding request. Please check your hotel details.',
       };
     }
 

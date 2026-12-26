@@ -1469,7 +1469,7 @@ export function PlatformAdminView({
           <table className="min-w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-                <th className="px-4 py-3.5">Hotel Organization &amp; Code</th>
+                <th className="px-4 py-3.5">Hotel Organization</th>
                 <th className="px-3 py-3.5">Properties &amp; Keys</th>
                 <th className="px-3 py-3.5">Plan Tier &amp; MRR</th>
                 <th className="px-3 py-3.5">Status</th>
@@ -1491,9 +1491,6 @@ export function PlatformAdminView({
                         {t.name}
                       </div>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                          {t.slug}
-                        </span>
                         <span className="text-[10px] text-slate-400">
                           Since {t.createdAt.slice(0, 10)}
                         </span>
@@ -1722,7 +1719,7 @@ export function PlatformAdminView({
             <form onSubmit={handleOnboardSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
               {newRequestId && <input type="hidden" name="requestId" value={newRequestId} />}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block text-xs font-bold text-slate-700">
+                <label className="block text-xs font-bold text-slate-700 sm:col-span-2">
                   Hotel / Brand Name:
                   <input
                     name="name"
@@ -1731,18 +1728,6 @@ export function PlatformAdminView({
                     onChange={(e) => handleAutoSlug(e.target.value)}
                     placeholder="e.g. Royal Orchid Resort"
                     className={`${inputCls} mt-1`}
-                  />
-                </label>
-
-                <label className="block text-xs font-bold text-slate-700">
-                  Unique Code / Slug:
-                  <input
-                    name="slug"
-                    required
-                    value={newSlug}
-                    onChange={(e) => setNewSlug(e.target.value.toLowerCase())}
-                    placeholder="e.g. royal-orchid"
-                    className={`${inputCls} mt-1 font-mono`}
                   />
                 </label>
               </div>

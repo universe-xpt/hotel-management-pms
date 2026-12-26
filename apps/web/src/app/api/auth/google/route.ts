@@ -5,6 +5,7 @@ import {
   formatAuthUpstreamError,
   resolvePostLoginRedirect,
   storeAuthSessionCookie,
+  storePendingHotelChoices,
 } from '../_helpers';
 
 function normalizeGoogleClientId(raw?: string | null): string {
@@ -75,13 +76,17 @@ export async function POST(req: Request) {
       );
     }
 
-    if (data?.requiresTenantSelection) {
+    if (data?.requiresHotelSelection && data?.selectionToken && Array.isArray(data?.hotels)) {
+      await storePendingHotelChoices({
+        selectionToken: data.selectionToken,
+        email: data.email || '',
+        fullName: data.fullName || '',
+        hotels: data.hotels,
+      });
       return NextResponse.json({
         ok: true,
-        requiresTenantSelection: true,
-        email: data.email,
-        fullName: data.fullName,
-        workspaces: data.workspaces || [],
+        requiresHotelSelection: true,
+        redirectUrl: '/select-hotel',
       });
     }
 
@@ -103,7 +108,7 @@ export async function POST(req: Request) {
       {
         ok: false,
         error:
-          'Sorry for the inconvenience — we could not reach the sign-in service. Please try again.',
+          'Sorry for the inconvenience — Google sign-in could not connect right now. Please try again in a moment.',
       },
       { status: 502 },
     );

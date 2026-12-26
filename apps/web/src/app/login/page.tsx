@@ -121,7 +121,7 @@ export default async function LoginPage({
                 Sign in to your property
               </h2>
               <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
-                Enter your property organization code and registered staff credentials to access your PMS workspace.
+                Sign in with your registered email address or Google account to access your hotel dashboard.
               </p>
             </div>
 

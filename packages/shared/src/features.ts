@@ -283,6 +283,15 @@ export interface EntitlementsDto {
   isExpiringSoon?: boolean;
 }
 
+export interface WorkspaceOption {
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  propertyId: string;
+  propertyName: string;
+  role: Role;
+}
+
 export interface MeDto {
   id: string;
   email: string;
@@ -301,4 +310,5 @@ export interface MeDto {
     contactPhone?: string | null;
   };
   properties: { id: string; name: string; role: Role }[];
+  workspaces?: WorkspaceOption[];
 }

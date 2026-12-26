@@ -129,11 +129,7 @@ export function SuperAdminView({
             {tenant.name} Hotel Portfolio
           </h1>
           <p className="mt-1 text-sm font-normal text-slate-500 max-w-2xl">
-            Organization Code:{' '}
-            <strong className="font-mono text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/80 font-bold">
-              {tenant.slug}
-            </strong>{' '}
-            · Multi-property governance, hotel provisioning, manager delegation &amp; centralized room rack.
+            Multi-property governance, hotel provisioning, manager delegation &amp; centralized room rack.
           </p>
         </div>
 
@@ -481,8 +477,7 @@ export function SuperAdminView({
                   Staff &amp; Management Accounts
                 </h3>
                 <p className="text-xs text-muted">
-                  All personnel registered across {tenant.name}. They sign in using organization code{' '}
-                  <strong className="font-mono text-teal-800">{tenant.slug}</strong>.
+                  All personnel registered across {tenant.name}. They sign in directly using their registered email or Google account.
                 </p>
               </div>
             </div>
@@ -601,7 +596,7 @@ export function SuperAdminView({
                   </h4>
                 </div>
                 <ul className="mt-3 space-y-2 text-xs text-slate-700 leading-normal">
-                  <li>• <strong>Signs In at /login:</strong> Uses organization code (<code className="font-mono text-teal-800">{tenant.slug}</code>) + email + password.</li>
+                  <li>• <strong>Signs In at /login:</strong> Uses registered email + password, OTP, or Google 1-Click Login.</li>
                   <li>• <strong>Room &amp; Rate Customization:</strong> Configures room categories, seasonal nightly &amp; hourly rates on <Link href="/rooms" className="text-teal-700 underline font-bold">Rooms page</Link>.</li>
                   <li>• <strong>Staff Management:</strong> Assigns Front Desk clerks and Housekeeping supervisors for their property.</li>
                   <li>• <strong>End-of-Day Night Audit:</strong> Executes daily revenue roll and business date rollover.</li>
@@ -895,7 +890,7 @@ export function SuperAdminView({
                       className={`${inputCls} mt-1 font-mono`}
                     />
                     <span className="text-[10px] text-muted">
-                      Organization code for login is <strong>{tenant.slug}</strong>.
+                      Staff sign in directly using their email address — no organization code needed.
                     </span>
                   </label>
                 </>

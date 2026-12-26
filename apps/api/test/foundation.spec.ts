@@ -1906,6 +1906,63 @@ test('Migration 070 and bank statement reconciler parse real CSV credits, extrac
   assert.match(migration, /cash_handover_status/);
 });
 
+test('Migration 071 and email-first auth schemas work without Property Organization Code', () => {
+  const {
+    loginSchema,
+    selectWorkspaceSchema,
+    switchWorkspaceSchema,
+    googleAccessRequestSchema,
+  } = require('@erp/shared');
+
+  // Login works with email + password only (no tenant/code required)
+  const pwRes = loginSchema.safeParse({ email: 'Owner@Hotel.com', password: 'SecretPassword123' });
+  assert.equal(pwRes.success, true);
+  assert.equal(pwRes.data.email, 'Owner@Hotel.com');
+  assert.equal(pwRes.data.tenant, undefined);
+
+  // OTP send/verify work without tenant
+  assert.equal(sendEmailOtpSchema.safeParse({ email: 'staff@hotel.com' }).success, true);
+  assert.equal(verifyEmailOtpSchema.safeParse({ email: 'staff@hotel.com', otp: '123456' }).success, true);
+
+  // Forgot password works with email only
+  assert.equal(requestPasswordResetSchema.safeParse({ email: 'owner@hotel.com' }).success, true);
+
+  // Multi-hotel chooser & switch schemas validate UUIDs
+  assert.equal(
+    selectWorkspaceSchema.safeParse({
+      selectionToken: 'tok_abc1234567890abcdef1234567890',
+      tenantId: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+      propertyId: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',
+    }).success,
+    true,
+  );
+  assert.equal(
+    switchWorkspaceSchema.safeParse({
+      tenantId: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+      propertyId: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',
+    }).success,
+    true,
+  );
+
+  // Google staff access request accepts tenantId without typing hotel code
+  assert.equal(
+    googleAccessRequestSchema.safeParse({
+      idToken: 'header.payload.signature123456',
+      tenantId: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+      note: 'Front desk',
+    }).success,
+    true,
+  );
+
+  const migration = readFileSync(
+    resolve(__dirname, '../../../db/migrations/071_global_email_login_and_hotel_chooser.sql'),
+    'utf8',
+  );
+  assert.match(migration, /create or replace function resolve_login_identities/);
+  assert.match(migration, /security definer/i);
+  assert.match(migration, /users_lower_email_active_idx/);
+});
+
 
 
 

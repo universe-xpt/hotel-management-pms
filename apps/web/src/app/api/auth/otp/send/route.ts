@@ -5,12 +5,12 @@ import { fetchAuthUpstream, formatAuthUpstreamError } from '../../_helpers';
 export async function POST(req: Request) {
   try {
     const { tenant, email } = await req.json();
-    const cleanTenant = String(tenant || '').trim();
+    const cleanTenant = tenant ? String(tenant).trim() : '';
     const cleanEmail = String(email || '').trim();
 
-    if (!cleanTenant || !cleanEmail) {
+    if (!cleanEmail) {
       return NextResponse.json(
-        { ok: false, error: 'Property organization code and email are required.' },
+        { ok: false, error: 'Work email address is required.' },
         { status: 400 },
       );
     }
@@ -18,7 +18,10 @@ export async function POST(req: Request) {
     const res = await fetchAuthUpstream(`${API_URL}/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tenant: cleanTenant, email: cleanEmail }),
+      body: JSON.stringify({
+        ...(cleanTenant ? { tenant: cleanTenant } : {}),
+        email: cleanEmail,
+      }),
     });
 
     const body = await res.json().catch(() => null);

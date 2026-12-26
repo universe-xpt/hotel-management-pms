@@ -5,18 +5,19 @@ import {
   formatAuthUpstreamError,
   resolvePostLoginRedirect,
   storeAuthSessionCookie,
+  storePendingHotelChoices,
 } from '../../_helpers';
 
 export async function POST(req: Request) {
   try {
     const { tenant, email, otp } = await req.json();
-    const cleanTenant = String(tenant || '').trim();
+    const cleanTenant = tenant ? String(tenant).trim() : '';
     const cleanEmail = String(email || '').trim();
     const cleanOtp = String(otp || '').trim();
 
-    if (!cleanTenant || !cleanEmail || !cleanOtp) {
+    if (!cleanEmail || !cleanOtp) {
       return NextResponse.json(
-        { ok: false, error: 'Organization code, email, and OTP code are required.' },
+        { ok: false, error: 'Email address and 6-digit OTP code are required.' },
         { status: 400 },
       );
     }
@@ -24,11 +25,15 @@ export async function POST(req: Request) {
     const res = await fetchAuthUpstream(`${API_URL}/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tenant: cleanTenant, email: cleanEmail, otp: cleanOtp }),
+      body: JSON.stringify({
+        ...(cleanTenant ? { tenant: cleanTenant } : {}),
+        email: cleanEmail,
+        otp: cleanOtp,
+      }),
     });
 
     const body = await res.json().catch(() => null);
-    if (!res.ok || !body?.token) {
+    if (!res.ok) {
       return NextResponse.json(
         {
           ok: false,
@@ -38,8 +43,29 @@ export async function POST(req: Request) {
       );
     }
 
+    if (body?.requiresHotelSelection && body?.selectionToken && Array.isArray(body?.hotels)) {
+      await storePendingHotelChoices({
+        selectionToken: body.selectionToken,
+        email: body.email || cleanEmail,
+        fullName: body.fullName || cleanEmail,
+        hotels: body.hotels,
+      });
+      return NextResponse.json({
+        ok: true,
+        requiresHotelSelection: true,
+        redirectUrl: '/select-hotel',
+      });
+    }
+
+    if (!body?.token) {
+      return NextResponse.json(
+        { ok: false, error: 'Incomplete session response from authentication server.' },
+        { status: 502 },
+      );
+    }
+
     await storeAuthSessionCookie(body.token);
-    const redirectUrl = resolvePostLoginRedirect(cleanTenant, cleanEmail);
+    const redirectUrl = resolvePostLoginRedirect(body.tenantSlug || cleanTenant || '', body.email || cleanEmail);
 
     return NextResponse.json({ ok: true, redirectUrl });
   } catch (err) {

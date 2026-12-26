@@ -1,9 +1,9 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { Banner, btnCls, btnGhostCls, FieldError, inputCls } from '@/components/ui';
-import { validateEmail, validatePassword, validatePhone, validateSlug } from '@/lib/validation';
+import { validateEmail, validatePhone } from '@/lib/validation';
 import { selfOnboardAction } from './actions';
 
 interface OnboardFormProps {
@@ -19,8 +19,6 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
 
   // Form Fields State
   const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [city, setCity] = useState('');
   const [contactPhone, setContactPhone] = useState('');
 
@@ -43,9 +41,6 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
       case 'name':
         if (!trimmed) return force ? 'Hotel or resort name is required.' : null;
         return trimmed.length < 2 ? 'Hotel name must be at least 2 characters.' : null;
-      case 'slug':
-        if (!trimmed && !force) return null;
-        return validateSlug(trimmed, true);
       case 'contactPhone':
         if (!trimmed && !force) return null;
         return validatePhone(trimmed, true);
@@ -60,27 +55,12 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
     }
   };
 
-  // Auto-generate slug when name changes if user hasn't manually tweaked it
   function handleNameChange(val: string) {
     setName(val);
     setFieldErrors((prev) => ({
       ...prev,
       name: checkOnboardField('name', val, Boolean(touched.name)),
     }));
-    if (!slugManuallyEdited) {
-      const generated = val
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 32);
-      setSlug(generated);
-      if (generated || touched.slug) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          slug: checkOnboardField('slug', generated, Boolean(touched.slug)),
-        }));
-      }
-    }
   }
 
   function validateStep(currStep: number): boolean {
@@ -88,12 +68,11 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
     if (currStep === 1) {
       const nextErrs = {
         name: checkOnboardField('name', name, true),
-        slug: checkOnboardField('slug', slug, true),
         contactPhone: checkOnboardField('contactPhone', contactPhone, true),
       };
-      setTouched((prev) => ({ ...prev, name: true, slug: true, contactPhone: true }));
+      setTouched((prev) => ({ ...prev, name: true, contactPhone: true }));
       setFieldErrors((prev) => ({ ...prev, ...nextErrs }));
-      if (nextErrs.name || nextErrs.slug || nextErrs.contactPhone) {
+      if (nextErrs.name || nextErrs.contactPhone) {
         setLocalError('Please fix the highlighted fields before continuing.');
         return false;
       }
@@ -198,7 +177,6 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
       >
         {/* Hidden inputs to preserve all state across wizard steps */}
         <input type="hidden" name="name" value={name} />
-        <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="contactPhone" value={contactPhone} />
         <input type="hidden" name="city" value={city} />
         <input type="hidden" name="planKey" value={planKey} />
@@ -250,44 +228,7 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
                 </p>
               </div>
 
-              <div className="min-w-0">
-                <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
-                  Hotel Code / Subdomain *
-                </label>
-                <div className="flex rounded-xl shadow-2xs" data-pms-input-group="true" data-invalid={fieldErrors.slug ? 'true' : undefined}>
-                  <span className="inline-flex items-center rounded-l-xl border border-r-0 border-slate-200 bg-slate-50 px-3 text-xs font-mono font-bold text-slate-500">
-                    app/
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    data-error-managed="true"
-                    aria-invalid={Boolean(fieldErrors.slug)}
-                    placeholder="royal-orchid"
-                    value={slug}
-                    onChange={(e) => {
-                      setSlugManuallyEdited(true);
-                      const cleaned = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
-                      setSlug(cleaned);
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        slug: checkOnboardField('slug', cleaned, Boolean(touched.slug)),
-                      }));
-                    }}
-                    onBlur={() => {
-                      setTouched((prev) => ({ ...prev, slug: true }));
-                      setFieldErrors((prev) => ({ ...prev, slug: checkOnboardField('slug', slug, true) }));
-                    }}
-                    className={`${inputCls} rounded-l-none font-mono text-sm`}
-                  />
-                </div>
-                <FieldError message={fieldErrors.slug} />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Unique identifier used by your team to log in.
-                </p>
-              </div>
-
-              <div className="min-w-0">
+              <div className="sm:col-span-2 min-w-0">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   City / Location
                 </label>
@@ -786,8 +727,8 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
                   <strong className="text-slate-950 font-bold">{name || 'Your Hotel'}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">Organization:</span>
-                  <strong className="font-mono text-slate-950 font-bold">{slug || 'code'}</strong>
+                  <span className="text-slate-500 block">Location:</span>
+                  <strong className="text-slate-950 font-bold">{city || 'India'}</strong>
                 </div>
                 <div>
                   <span className="text-slate-500 block">Plan:</span>

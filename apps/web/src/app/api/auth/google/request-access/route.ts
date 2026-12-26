@@ -6,12 +6,13 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
     const idToken = String(body.idToken || '').trim();
-    const tenant = String(body.tenant || '').trim().toLowerCase();
+    const tenantId = body.tenantId ? String(body.tenantId).trim() : undefined;
+    const tenant = body.tenant ? String(body.tenant).trim().toLowerCase() : undefined;
     const note = body.note ? String(body.note).trim() : undefined;
 
-    if (!idToken || !tenant) {
+    if (!idToken || (!tenantId && !tenant)) {
       return NextResponse.json(
-        { ok: false, error: 'Google token and Property Organization Code are required.' },
+        { ok: false, error: 'Google verification and hotel selection are required.' },
         { status: 400 },
       );
     }
@@ -19,7 +20,12 @@ export async function POST(req: Request) {
     const res = await fetchAuthUpstream(`${API_URL}/auth/google/request-access`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ idToken, tenant, ...(note ? { note } : {}) }),
+      body: JSON.stringify({
+        idToken,
+        ...(tenantId ? { tenantId } : {}),
+        ...(tenant ? { tenant } : {}),
+        ...(note ? { note } : {}),
+      }),
     });
 
     const data = await res.json().catch(() => null);
@@ -31,7 +37,7 @@ export async function POST(req: Request) {
           error: formatAuthUpstreamError(
             res.status,
             data,
-            'Could not send staff access request. Check the Hotel Code and try again.',
+            'Could not send staff access request. Please select a valid hotel and try again.',
           ),
         },
         { status: res.status || 400 },
@@ -40,7 +46,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      hotelName: data?.hotelName || tenant,
+      hotelName: data?.hotelName || '',
       email: data?.email || '',
       message: data?.message || 'Access request sent to hotel management.',
     });

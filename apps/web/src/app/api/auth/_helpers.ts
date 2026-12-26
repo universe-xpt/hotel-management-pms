@@ -60,9 +60,55 @@ export function formatAuthUpstreamError(
   return rawMessage || fallbackAuthMessage;
 }
 
+export const HOTEL_CHOICES_COOKIE = 'erp_hotel_choices';
+
+export interface PendingHotelChoice {
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  propertyId: string;
+  propertyName: string;
+  role: string;
+}
+
+export interface PendingHotelChoicesPayload {
+  selectionToken: string;
+  email: string;
+  fullName: string;
+  hotels: PendingHotelChoice[];
+}
+
+export async function storePendingHotelChoices(payload: PendingHotelChoicesPayload) {
+  const cookieStore = await cookies();
+  cookieStore.set(HOTEL_CHOICES_COOKIE, JSON.stringify(payload), {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 60 * 10,
+  });
+}
+
+export async function readPendingHotelChoices(): Promise<PendingHotelChoicesPayload | null> {
+  const raw = (await cookies()).get(HOTEL_CHOICES_COOKIE)?.value;
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed?.selectionToken || !Array.isArray(parsed?.hotels)) return null;
+    return parsed as PendingHotelChoicesPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingHotelChoices() {
+  (await cookies()).delete(HOTEL_CHOICES_COOKIE);
+}
+
 export async function storeAuthSessionCookie(token: string) {
   const cookieStore = await cookies();
   cookieStore.delete('erp_role_preview');
+  cookieStore.delete(HOTEL_CHOICES_COOKIE);
   cookieStore.set(TOKEN_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',

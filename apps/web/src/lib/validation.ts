@@ -248,10 +248,10 @@ export function validateIfsc(value: string, required = false): string | null {
   return null;
 }
 
-export function validateSlug(value: string, required = true): string | null {
+export function validateSlug(value: string, required = false): string | null {
   const v = value.trim();
-  if (!v) return required ? 'Organization code is required.' : null;
-  if (v.length < 2) return 'Organization code must be at least 2 characters.';
+  if (!v) return required ? 'Subdomain identifier is required.' : null;
+  if (v.length < 2) return 'Identifier must be at least 2 characters.';
   if (!SLUG_REGEX.test(v)) {
     return 'Use lowercase letters, numbers, and hyphens only (no spaces or special characters).';
   }
@@ -664,9 +664,8 @@ export function validateFormField(
   if (lowerName === 'cardlastfour') {
     if (!/^\d{4}$/.test(trimmed)) return 'Enter the last 4 digits of the card.';
   }
-  if (lowerName === 'slug' || lowerName === 'tenant') {
-    if (lowerName === 'slug') return validateSlug(trimmed, required);
-    if (trimmed.length < 2) return 'Organization code must be at least 2 characters.';
+  if (lowerName === 'slug') {
+    return validateSlug(trimmed, required);
   }
   if (lowerName === 'confirmpassword' && ownerForm) {
     const primaryPw = getFormValue(ownerForm, 'newPassword') || getFormValue(ownerForm, 'password');

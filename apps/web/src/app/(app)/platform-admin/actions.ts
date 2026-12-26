@@ -30,7 +30,7 @@ export async function onboardHotelAction(fd: FormData) {
       method: 'POST',
       body: JSON.stringify({
         name,
-        slug,
+        ...(slug ? { slug } : {}),
         contactEmail,
         contactPhone,
         planKey,

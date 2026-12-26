@@ -11,7 +11,6 @@ export async function sendPasswordReset(fd: FormData) {
       headers: { 'content-type': 'application/json' },
       cache: 'no-store',
       body: JSON.stringify({
-        tenant: String(fd.get('tenant') ?? '').trim(),
         email: String(fd.get('email') ?? '').trim(),
       }),
     });

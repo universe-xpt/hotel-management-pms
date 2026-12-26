@@ -93,8 +93,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <AppShell
+      tenantId={me.tenant.id}
       property={me.property}
       properties={me.properties}
+      workspaces={me.workspaces}
       fullName={me.fullName}
       role={me.role}
       plan={ent.plan}

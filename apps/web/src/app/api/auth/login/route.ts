@@ -5,6 +5,7 @@ import {
   formatAuthUpstreamError,
   resolvePostLoginRedirect,
   storeAuthSessionCookie,
+  storePendingHotelChoices,
 } from '../_helpers';
 
 export async function POST(req: Request) {
@@ -26,9 +27,9 @@ export async function POST(req: Request) {
       password = String(formData.get('password') || '');
     }
 
-    if (!tenant || !email || !password) {
+    if (!email || !password) {
       return NextResponse.json(
-        { ok: false, error: 'Please enter your property organization code, email, and password.' },
+        { ok: false, error: 'Please enter your email address and password.' },
         { status: 400 },
       );
     }
@@ -36,16 +37,20 @@ export async function POST(req: Request) {
     const res = await fetchAuthUpstream(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tenant, email, password }),
+      body: JSON.stringify({
+        ...(tenant ? { tenant } : {}),
+        email,
+        password,
+      }),
     });
 
     const body = await res.json().catch(() => null);
 
-    if (!res.ok || !body?.token) {
+    if (!res.ok) {
       const errorMsg = formatAuthUpstreamError(
         res.status,
         body,
-        'Invalid organization code, email, or password.',
+        'Invalid email address or password.',
       );
       if (!contentType.includes('application/json')) {
         return NextResponse.redirect(
@@ -56,10 +61,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: errorMsg }, { status: res.status || 401 });
     }
 
-    await storeAuthSessionCookie(body.token);
-    const redirectUrl = resolvePostLoginRedirect(tenant, email);
+    if (body?.requiresHotelSelection && body?.selectionToken && Array.isArray(body?.hotels)) {
+      await storePendingHotelChoices({
+        selectionToken: body.selectionToken,
+        email: body.email || email,
+        fullName: body.fullName || email,
+        hotels: body.hotels,
+      });
+      if (!contentType.includes('application/json')) {
+        return NextResponse.redirect(new URL('/select-hotel', req.url), 303);
+      }
+      return NextResponse.json({ ok: true, requiresHotelSelection: true, redirectUrl: '/select-hotel' });
+    }
 
-    // Handle standard browser form submit redirection
+    if (!body?.token) {
+      return NextResponse.json(
+        { ok: false, error: 'Incomplete session response from authentication server.' },
+        { status: 502 },
+      );
+    }
+
+    await storeAuthSessionCookie(body.token);
+    const redirectUrl = resolvePostLoginRedirect(body.tenantSlug || tenant || '', body.email || email);
+
     if (!contentType.includes('application/json')) {
       return NextResponse.redirect(new URL(redirectUrl, req.url), 303);
     }

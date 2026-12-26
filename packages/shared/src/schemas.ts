@@ -3,37 +3,64 @@ import { PLAN_KEYS, ROLES } from './features';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
 
+const optionalTenant = z
+  .string()
+  .trim()
+  .max(41)
+  .optional()
+  .or(z.literal(''))
+  .transform((v) => (v && v.trim() ? v.trim().toLowerCase() : undefined))
+  .refine((v) => v === undefined || v.length >= 2, 'Tenant identifier must be at least 2 characters');
+
 export const loginSchema = z.object({
-  tenant: z.string().min(2).max(41),
-  email: z.string().email().max(200),
+  tenant: optionalTenant,
+  email: z.string().trim().email().max(200),
   password: z.string().min(1).max(200),
 });
 
 export const sendEmailOtpSchema = z.object({
-  tenant: z.string().min(2).max(41),
-  email: z.string().email().max(200),
+  tenant: optionalTenant,
+  email: z.string().trim().email().max(200),
 });
 export type SendEmailOtpInput = z.infer<typeof sendEmailOtpSchema>;
 
 export const verifyEmailOtpSchema = z.object({
-  tenant: z.string().min(2).max(41),
-  email: z.string().email().max(200),
+  tenant: optionalTenant,
+  email: z.string().trim().email().max(200),
   otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code'),
 });
 export type VerifyEmailOtpInput = z.infer<typeof verifyEmailOtpSchema>;
 
 export const googleLoginSchema = z.object({
   idToken: z.string().min(20).max(8000),
-  tenant: z.string().trim().min(2).max(41).optional(),
+  tenant: optionalTenant,
 });
 export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
 
-export const googleAccessRequestSchema = z.object({
-  idToken: z.string().min(20).max(8000),
-  tenant: z.string().trim().min(2).max(41),
-  note: z.string().trim().max(300).optional(),
-});
+export const googleAccessRequestSchema = z
+  .object({
+    idToken: z.string().min(20).max(8000),
+    tenant: optionalTenant,
+    tenantId: z.string().uuid().optional(),
+    note: z.string().trim().max(300).optional(),
+  })
+  .refine((val) => Boolean(val.tenant || val.tenantId), {
+    message: 'Please select a hotel to request access.',
+  });
 export type GoogleAccessRequestInput = z.infer<typeof googleAccessRequestSchema>;
+
+export const selectWorkspaceSchema = z.object({
+  selectionToken: z.string().min(20).max(4000),
+  tenantId: z.string().uuid(),
+  propertyId: z.string().uuid(),
+});
+export type SelectWorkspaceInput = z.infer<typeof selectWorkspaceSchema>;
+
+export const switchWorkspaceSchema = z.object({
+  tenantId: z.string().uuid(),
+  propertyId: z.string().uuid(),
+});
+export type SwitchWorkspaceInput = z.infer<typeof switchWorkspaceSchema>;
 
 export const approveStaffRequestSchema = z.object({
   role: z.enum(['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']),
@@ -153,7 +180,7 @@ export const changePasswordSchema = z.object({
 });
 
 export const requestPasswordResetSchema = z.object({
-  tenant: z.string().trim().min(2).max(41),
+  tenant: optionalTenant,
   email: z.string().trim().email('Enter a valid email address').max(200).transform((value) => value.toLowerCase()),
 });
 

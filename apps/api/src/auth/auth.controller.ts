@@ -8,7 +8,9 @@ import {
   requestEmailChangeSchema,
   requestPasswordResetSchema,
   resetPasswordSchema,
+  selectWorkspaceSchema,
   sendEmailOtpSchema,
+  switchWorkspaceSchema,
   updateOwnProfileSchema,
   verifyEmailChangeSchema,
   verifyEmailOtpSchema,
@@ -18,7 +20,9 @@ import {
   type RequestEmailChangeInput,
   type RequestPasswordResetInput,
   type ResetPasswordInput,
+  type SelectWorkspaceInput,
   type SendEmailOtpInput,
+  type SwitchWorkspaceInput,
   type UpdateOwnProfileInput,
   type VerifyEmailOtpInput,
 } from '@erp/shared';
@@ -43,8 +47,8 @@ export class AuthController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @HttpCode(200)
   @Post('login')
-  login(@Body(new ZodPipe(loginSchema)) body: { tenant: string; email: string; password: string }) {
-    return this.auth.login(body.tenant, body.email, body.password);
+  login(@Body(new ZodPipe(loginSchema)) body: { tenant?: string; email: string; password: string }) {
+    return this.auth.login(body.email, body.password, body.tenant);
   }
 
   @Public()
@@ -52,7 +56,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('email-otp/send')
   sendEmailOtp(@Body(new ZodPipe(sendEmailOtpSchema)) body: SendEmailOtpInput) {
-    return this.auth.sendEmailOtp(body.tenant, body.email);
+    return this.auth.sendEmailOtp(body.email, body.tenant);
   }
 
   @Public()
@@ -60,7 +64,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('email-otp/verify')
   verifyEmailOtp(@Body(new ZodPipe(verifyEmailOtpSchema)) body: VerifyEmailOtpInput) {
-    return this.auth.verifyEmailOtp(body.tenant, body.email, body.otp);
+    return this.auth.verifyEmailOtp(body.email, body.otp, body.tenant);
   }
 
   @Public()
@@ -68,6 +72,13 @@ export class AuthController {
   @Get('google/config')
   getGoogleConfig() {
     return this.auth.getGoogleConfig();
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get('public-hotels')
+  getPublicHotels() {
+    return this.auth.getPublicHotels();
   }
 
   @Public()
@@ -79,13 +90,29 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('select-workspace')
+  selectWorkspace(@Body(new ZodPipe(selectWorkspaceSchema)) body: SelectWorkspaceInput) {
+    return this.auth.selectWorkspace(body.selectionToken, body.tenantId, body.propertyId);
+  }
+
+  @Post('switch-workspace')
+  switchWorkspace(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(switchWorkspaceSchema)) body: SwitchWorkspaceInput,
+  ) {
+    return this.auth.switchWorkspace(user, body.tenantId, body.propertyId);
+  }
+
+  @Public()
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @HttpCode(200)
   @Post('google/request-access')
   requestGoogleStaffAccess(
     @Body(new ZodPipe(googleAccessRequestSchema)) body: GoogleAccessRequestInput,
   ) {
-    return this.auth.requestGoogleStaffAccess(body.idToken, body.tenant, body.note);
+    return this.auth.requestGoogleStaffAccess(body.idToken, body.tenantId || body.tenant || '', body.note);
   }
 
   @Post('select-property')

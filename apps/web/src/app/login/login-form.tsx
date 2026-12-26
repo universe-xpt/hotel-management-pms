@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { btnCls, FieldError, inputCls } from '@/components/ui';
+import { btnCls, CustomDropdown, FieldError, inputCls } from '@/components/ui';
 import { validateEmail, validateOtp } from '@/lib/validation';
 
 declare global {
@@ -37,38 +37,26 @@ declare global {
   }
 }
 
-interface GoogleWorkspaceChoice {
+interface PublicHotelOption {
+  id: string;
   slug: string;
   name: string;
-  propertyId: string;
-  propertyName: string;
-  role: string;
 }
 
 export function LoginForm() {
   const router = useRouter();
   const [authMode, setAuthMode] = useState<'otp' | 'password'>('otp');
-  const [tenant, setTenant] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
-    tenant?: string | null;
     email?: string | null;
     otp?: string | null;
     password?: string | null;
   }>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-
-  const checkTenant = (val: string, force = false): string | null => {
-    const t = val.trim();
-    if (!t) return force ? 'Property organization code is required.' : null;
-    if (t.length < 2) return 'Organization code must be at least 2 characters.';
-    if (/\s/.test(t)) return 'Organization code cannot contain spaces.';
-    return null;
-  };
 
   const checkEmail = (val: string, force = false): string | null => {
     if (!val.trim() && !force) return null;
@@ -100,21 +88,17 @@ export function LoginForm() {
   );
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
-  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
   const [unlinkedGoogleToken, setUnlinkedGoogleToken] = useState<string | null>(null);
-  const [requestHotelCode, setRequestHotelCode] = useState<string>('');
+  const [publicHotels, setPublicHotels] = useState<PublicHotelOption[]>([]);
+  const [requestHotelId, setRequestHotelId] = useState<string>('');
   const [requestNote, setRequestNote] = useState<string>('');
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestSuccess, setRequestSuccess] = useState<string | null>(null);
-  const [googleAccountLabel, setGoogleAccountLabel] = useState<string>('');
-  const [googleWorkspaces, setGoogleWorkspaces] = useState<GoogleWorkspaceChoice[]>([]);
   const googleBtnRef = useRef<HTMLDivElement>(null);
-  const tenantRef = useRef(tenant);
-  tenantRef.current = tenant;
 
   const otpInputRef = useRef<HTMLInputElement>(null);
 
-  const completeGoogleLogin = useCallback(async (idToken: string, selectedTenant?: string) => {
+  const completeGoogleLogin = useCallback(async (idToken: string) => {
     setGoogleBusy(true);
     setGoogleError(null);
     setRequestSuccess(null);
@@ -123,26 +107,22 @@ export function LoginForm() {
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          idToken,
-          ...(selectedTenant ? { tenant: selectedTenant } : {}),
-        }),
+        body: JSON.stringify({ idToken }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         if (data?.code === 'GOOGLE_ACCOUNT_NOT_LINKED') {
           setUnlinkedGoogleToken(idToken);
-          setRequestHotelCode(selectedTenant || '');
+          fetch('/api/auth/public-hotels', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (Array.isArray(d?.hotels)) {
+                setPublicHotels(d.hotels);
+              }
+            })
+            .catch(() => {});
         }
         setGoogleError(data.error || 'Google 1-Click Sign-In failed. Please try again.');
-        setGoogleBusy(false);
-        return;
-      }
-
-      if (data.requiresTenantSelection && Array.isArray(data.workspaces)) {
-        setPendingGoogleToken(idToken);
-        setGoogleAccountLabel(data.email || '');
-        setGoogleWorkspaces(data.workspaces);
         setGoogleBusy(false);
         return;
       }
@@ -182,7 +162,7 @@ export function LoginForm() {
         client_id: googleClientId,
         callback: (response) => {
           if (response?.credential) {
-            void completeGoogleLogin(response.credential, tenantRef.current.trim() || undefined);
+            void completeGoogleLogin(response.credential);
           }
         },
         auto_select: false,
@@ -244,21 +224,19 @@ export function LoginForm() {
     setOtpError(null);
     setOtpSuccess(null);
 
-    const cleanTenant = tenant.trim();
     const cleanEmail = email.trim();
 
-    const tErr = checkTenant(cleanTenant, true);
     const eErr = checkEmail(cleanEmail, true);
-    setTouched((prev) => ({ ...prev, tenant: true, email: true }));
-    setFieldErrors((prev) => ({ ...prev, tenant: tErr, email: eErr }));
-    if (tErr || eErr) return;
+    setTouched((prev) => ({ ...prev, email: true }));
+    setFieldErrors((prev) => ({ ...prev, email: eErr }));
+    if (eErr) return;
 
     startTransition(async () => {
       try {
         const res = await fetch('/api/auth/otp/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tenant: cleanTenant, email: cleanEmail }),
+          body: JSON.stringify({ email: cleanEmail }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
@@ -297,7 +275,7 @@ export function LoginForm() {
         const res = await fetch('/api/auth/otp/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tenant: tenant.trim(), email: email.trim(), otp: cleanOtp }),
+          body: JSON.stringify({ email: email.trim(), otp: cleanOtp }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
@@ -324,12 +302,11 @@ export function LoginForm() {
     e.preventDefault();
     setPasswordError(null);
 
-    const tErr = checkTenant(tenant, true);
     const eErr = checkEmail(email, true);
     const pErr = checkPasswordVal(password, true);
-    setTouched((prev) => ({ ...prev, tenant: true, email: true, password: true }));
-    setFieldErrors((prev) => ({ ...prev, tenant: tErr, email: eErr, password: pErr }));
-    if (tErr || eErr || pErr) return;
+    setTouched((prev) => ({ ...prev, email: true, password: true }));
+    setFieldErrors((prev) => ({ ...prev, email: eErr, password: pErr }));
+    if (eErr || pErr) return;
 
     setIsSubmittingPassword(true);
 
@@ -338,7 +315,6 @@ export function LoginForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          tenant: tenant.trim(),
           email: email.trim(),
           password,
         }),
@@ -351,7 +327,7 @@ export function LoginForm() {
           data.error ||
             (res.status >= 500
               ? 'Sorry for the inconvenience — our service is temporarily unavailable. Please try again in a moment.'
-              : 'Invalid organization code, email, or password.'),
+              : 'Invalid email or password.'),
         );
         setIsSubmittingPassword(false);
         return;
@@ -366,138 +342,97 @@ export function LoginForm() {
 
   return (
     <div className="space-y-5">
-      {/* Multi-Workspace Google Account Picker (when same Google email belongs to 2+ hotels) */}
-      {pendingGoogleToken && googleWorkspaces.length > 1 ? (
-        <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 space-y-3 animate-in fade-in">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-black text-foreground">
-                Select Hotel Workspace
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Signed in with Google as <strong>{googleAccountLabel}</strong>. Choose which hotel to open:
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPendingGoogleToken(null);
-                setGoogleWorkspaces([]);
-              }}
-              className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              ✕
-            </button>
+      {/* Google 1-Click Sign-In & One Tap */}
+      <div className="space-y-2.5">
+        {googleError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 flex items-start gap-2">
+            <span className="text-sm shrink-0">⚠️</span>
+            <span className="font-medium leading-relaxed">{googleError}</span>
           </div>
-          <div className="space-y-2">
-            {googleWorkspaces.map((ws) => (
+        )}
+
+        {requestSuccess && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200 flex items-start gap-2">
+            <span className="text-sm shrink-0">✓</span>
+            <span className="font-semibold leading-relaxed">{requestSuccess}</span>
+          </div>
+        )}
+
+        {unlinkedGoogleToken && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/80 dark:border-amber-800/60 dark:bg-amber-950/30 p-4 space-y-3 animate-in fade-in">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-black text-foreground">
+                  Request Staff Role Access to Your Hotel
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Your Google identity is verified. Select your hotel to ask the Owner or Manager to assign your role.
+                </p>
+              </div>
               <button
-                key={ws.slug}
                 type="button"
-                disabled={googleBusy}
-                onClick={() => void completeGoogleLogin(pendingGoogleToken, ws.slug)}
-                className="w-full flex items-center justify-between rounded-xl border border-border bg-card px-3.5 py-2.5 text-left hover:border-primary/50 hover:bg-muted/40 transition cursor-pointer"
+                onClick={() => setUnlinkedGoogleToken(null)}
+                className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <div>
-                  <p className="text-xs font-bold text-foreground">{ws.name}</p>
-                  <p className="text-[10.5px] text-muted-foreground">
-                    {ws.propertyName} · Code: <span className="font-mono">{ws.slug}</span>
-                  </p>
-                </div>
-                <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
-                  {ws.role}
-                </span>
+                ✕
               </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {googleError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 flex items-start gap-2">
-              <span className="text-sm shrink-0">⚠️</span>
-              <span className="font-medium leading-relaxed">{googleError}</span>
             </div>
-          )}
-
-          {requestSuccess && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200 flex items-start gap-2">
-              <span className="text-sm shrink-0">✓</span>
-              <span className="font-semibold leading-relaxed">{requestSuccess}</span>
-            </div>
-          )}
-
-          {unlinkedGoogleToken && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 dark:border-amber-800/60 dark:bg-amber-950/30 p-4 space-y-3 animate-in fade-in">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-black text-foreground">
-                    Request Staff Role Access to Your Hotel
-                  </p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Your Google identity is verified. Enter your hotel code to ask the Owner or Manager to assign your role.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setUnlinkedGoogleToken(null)}
-                  className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  placeholder="Hotel Organization Code (e.g. royal-orchid)"
-                  value={requestHotelCode}
-                  onChange={(e) => setRequestHotelCode(e.target.value.toLowerCase())}
-                  className="h-9 w-full rounded-xl border border-border bg-card px-3 text-xs font-mono text-foreground"
-                />
-                <input
-                  type="text"
-                  placeholder="Optional note (e.g. Front Desk morning shift)"
-                  value={requestNote}
-                  onChange={(e) => setRequestNote(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-border bg-card px-3 text-xs text-foreground"
-                />
-                <button
-                  type="button"
-                  disabled={requestBusy || !requestHotelCode.trim()}
-                  onClick={async () => {
-                    setRequestBusy(true);
-                    setGoogleError(null);
-                    try {
-                      const res = await fetch('/api/auth/google/request-access', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          idToken: unlinkedGoogleToken,
-                          tenant: requestHotelCode.trim(),
-                          note: requestNote.trim() || undefined,
-                        }),
-                      });
-                      const data = await res.json().catch(() => ({}));
-                      if (!res.ok || !data.ok) {
-                        setGoogleError(data.error || 'Could not send access request.');
-                      } else {
-                        setRequestSuccess(data.message || 'Access request sent!');
-                        setUnlinkedGoogleToken(null);
-                        setRequestNote('');
-                      }
-                    } catch {
-                      setGoogleError('Network error while sending request.');
-                    } finally {
-                      setRequestBusy(false);
+            <div className="space-y-2">
+              <CustomDropdown
+                size="sm"
+                value={requestHotelId}
+                onChange={(val) => setRequestHotelId(val)}
+                placeholder="Select your hotel..."
+                options={publicHotels.map((h) => ({
+                  value: h.id,
+                  label: h.name,
+                }))}
+                aria-label="Select Hotel"
+              />
+              <input
+                type="text"
+                placeholder="Optional note (e.g. Front Desk morning shift)"
+                value={requestNote}
+                onChange={(e) => setRequestNote(e.target.value)}
+                className="h-9 w-full rounded-xl border border-border bg-card px-3 text-xs text-foreground"
+              />
+              <button
+                type="button"
+                disabled={requestBusy || !requestHotelId.trim()}
+                onClick={async () => {
+                  setRequestBusy(true);
+                  setGoogleError(null);
+                  try {
+                    const res = await fetch('/api/auth/google/request-access', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        idToken: unlinkedGoogleToken,
+                        tenantId: requestHotelId.trim(),
+                        note: requestNote.trim() || undefined,
+                      }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.ok) {
+                      setGoogleError(data.error || 'Could not send access request.');
+                    } else {
+                      setRequestSuccess(data.message || 'Access request sent!');
+                      setUnlinkedGoogleToken(null);
+                      setRequestNote('');
                     }
-                  }}
-                  className="w-full rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
-                >
-                  {requestBusy ? 'Sending Request…' : 'Send Access Request to Owner / Manager'}
-                </button>
-              </div>
+                  } catch {
+                    setGoogleError('Network error while sending request.');
+                  } finally {
+                    setRequestBusy(false);
+                  }
+                }}
+                className="w-full rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+              >
+                {requestBusy ? 'Sending Request…' : 'Send Access Request to Owner / Manager'}
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
           {googleClientId ? (
             <div className="flex flex-col items-center">
@@ -538,8 +473,7 @@ export function LoginForm() {
             </span>
             <div className="flex-grow border-t border-border" />
           </div>
-        </div>
-      )}
+      </div>
 
       {/* Auth Method Switcher Tabs */}
       <div className="grid grid-cols-2 rounded-xl bg-muted/60 p-1 border border-border gap-1">
@@ -624,44 +558,6 @@ export function LoginForm() {
         <div className="space-y-4">
           {otpStep === 'request' ? (
             <div className="space-y-4">
-              {/* Property Organization Code */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  Property Organization Code
-                </label>
-                <div className="relative mt-1.5">
-                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                    <BuildingIcon />
-                  </div>
-                  <input
-                    name="tenant"
-                    required
-                    data-error-managed="true"
-                    aria-invalid={Boolean(fieldErrors.tenant)}
-                    autoComplete="organization"
-                    placeholder="e.g. saksham-hotel"
-                    value={tenant}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setTenant(val);
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        tenant: checkTenant(val, Boolean(touched.tenant)),
-                      }));
-                    }}
-                    onBlur={() => {
-                      setTouched((prev) => ({ ...prev, tenant: true }));
-                      setFieldErrors((prev) => ({ ...prev, tenant: checkTenant(tenant, true) }));
-                    }}
-                    className={`${inputCls} pl-10 font-mono text-sm`}
-                  />
-                </div>
-                <FieldError message={fieldErrors.tenant} />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  The unique code of your hotel workspace.
-                </p>
-              </div>
-
               {/* Work Email */}
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -729,9 +625,7 @@ export function LoginForm() {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 p-3 text-xs">
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] uppercase font-bold text-muted-foreground">Signing into</p>
-                  <p className="font-semibold text-foreground truncate">
-                    {tenant} · <span className="text-muted-foreground font-normal">{email}</span>
-                  </p>
+                  <p className="font-semibold text-foreground truncate">{email}</p>
                 </div>
                 <button
                   type="button"
@@ -835,44 +729,6 @@ export function LoginForm() {
               <span className="font-medium leading-relaxed">{passwordError}</span>
             </div>
           )}
-
-          {/* Property Organization Code */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
-              Property Organization Code
-            </label>
-            <div className="relative mt-1.5">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                <BuildingIcon />
-              </div>
-              <input
-                name="tenant"
-                required
-                data-error-managed="true"
-                aria-invalid={Boolean(fieldErrors.tenant)}
-                autoComplete="organization"
-                placeholder="e.g. your-property-slug"
-                value={tenant}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setTenant(val);
-                  setFieldErrors((prev) => ({
-                    ...prev,
-                    tenant: checkTenant(val, Boolean(touched.tenant)),
-                  }));
-                }}
-                onBlur={() => {
-                  setTouched((prev) => ({ ...prev, tenant: true }));
-                  setFieldErrors((prev) => ({ ...prev, tenant: checkTenant(tenant, true) }));
-                }}
-                className={`${inputCls} pl-10 font-mono text-sm`}
-              />
-            </div>
-            <FieldError message={fieldErrors.tenant} />
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              The unique identifier assigned to your hotel organization.
-            </p>
-          </div>
 
           {/* Work Email */}
           <div>
@@ -1023,14 +879,6 @@ function Spinner() {
     <svg className="animate-spin h-4 w-4 text-current" fill="none" viewBox="0 0 24 24">
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-    </svg>
-  );
-}
-
-function BuildingIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 21h18M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M9 8h1M14 8h1M9 12h1M14 12h1M9 16h1M14 16h1" />
     </svg>
   );
 }

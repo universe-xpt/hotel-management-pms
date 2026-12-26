@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 export function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   const publicPath = path.startsWith('/login')
+    || path.startsWith('/select-hotel')
     || path.startsWith('/verify-email')
     || path.startsWith('/forgot-password')
     || path.startsWith('/reset-password')

@@ -15,11 +15,25 @@ async function storeToken(token: string) {
 }
 
 export async function selectProperty(fd: FormData) {
-  const propertyId = String(fd.get('propertyId') ?? '').trim();
-  if (!propertyId) redirect('/dashboard');
+  const rawValue = String(fd.get('propertyId') ?? '').trim();
+  if (!rawValue) redirect('/dashboard');
+
+  if (rawValue.includes(':')) {
+    const [tenantId, propertyId] = rawValue.split(':');
+    if (!tenantId || !propertyId) redirect('/dashboard');
+    const result = await api<{ token: string; tenantSlug?: string }>('/auth/switch-workspace', {
+      method: 'POST',
+      body: JSON.stringify({ tenantId, propertyId }),
+    });
+    clearSessionCache();
+    await storeToken(result.token);
+    revalidatePath('/', 'layout');
+    redirect(result.tenantSlug === 'platform-hq' ? '/platform-admin' : '/dashboard');
+  }
+
   const result = await api<{ token: string }>('/auth/select-property', {
     method: 'POST',
-    body: JSON.stringify({ propertyId }),
+    body: JSON.stringify({ propertyId: rawValue }),
   });
   clearSessionCache();
   await storeToken(result.token);

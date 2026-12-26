@@ -29,14 +29,21 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { parseBankStatementCredits } from './bank-reconcile';
 
+const optionalSlugSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .optional()
+  .or(z.literal(''))
+  .transform((v) => (v && v.trim() ? v.trim().toLowerCase() : undefined))
+  .refine(
+    (v) => v === undefined || /^[a-z0-9][a-z0-9-]{1,39}$/.test(v),
+    'Internal identifier must be lower-case alphanumeric with hyphens',
+  );
+
 const onboardHotelSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  slug: z
-    .string()
-    .trim()
-    .min(2)
-    .max(40)
-    .regex(/^[a-z0-9][a-z0-9-]{1,39}$/, 'Slug must be lower-case alphanumeric with hyphens'),
+  slug: optionalSlugSchema,
   contactEmail: z.string().trim().toLowerCase().email(),
   contactPhone: z.string().trim().min(5).max(30),
   planKey: z.enum(['starter', 'growth', 'enterprise']).default('growth'),
@@ -71,12 +78,7 @@ const onboardHotelSchema = z.object({
 
 const publicOnboardRequestSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  slug: z
-    .string()
-    .trim()
-    .min(2)
-    .max(40)
-    .regex(/^[a-z0-9][a-z0-9-]{1,39}$/, 'Slug must be lower-case alphanumeric with hyphens'),
+  slug: optionalSlugSchema,
   contactEmail: z.string().trim().toLowerCase().email(),
   contactPhone: z.string().trim().min(5).max(30),
   city: z.string().trim().max(100).optional(),
@@ -859,6 +861,34 @@ export class PlatformController {
     });
   }
 
+  /** Generates a clean unique internal slug from a hotel name (hidden from end users) */
+  private async resolveUniqueInternalSlug(c: any, name: string, explicitSlug?: string): Promise<string> {
+    if (explicitSlug) {
+      const taken = (await c.query('SELECT id FROM tenants WHERE slug = $1', [explicitSlug])).rows[0];
+      if (!taken) return explicitSlug;
+    }
+
+    const base =
+      (explicitSlug || name)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 32) || 'hotel';
+    const normalizedBase = base.length >= 2 ? base : `${base}01`;
+
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const candidate =
+        attempt === 0
+          ? normalizedBase
+          : `${normalizedBase.slice(0, 30)}-${attempt + 1}`;
+      const conflict = (
+        await c.query('SELECT id FROM tenants WHERE slug = $1', [candidate])
+      ).rows[0];
+      if (!conflict) return candidate;
+    }
+    return `${normalizedBase.slice(0, 26)}-${randomBytes(3).toString('hex')}`;
+  }
+
   /**
    * Public self-serve onboarding creates ONLY a pending setup request.
    * No tenant, owner login, or active subscription is minted without Platform HQ verification/payment.
@@ -869,24 +899,25 @@ export class PlatformController {
     @Body(new ZodPipe(publicOnboardRequestSchema)) body: z.infer<typeof publicOnboardRequestSchema>,
   ) {
     return this.db.withTenant('', null, async (c) => {
-      const existingSlug = (await c.query('SELECT id FROM tenants WHERE slug = $1', [body.slug])).rows[0];
-      if (existingSlug) {
-        throw new BadRequestException({
-          code: 'SLUG_TAKEN',
-          message: `The hotel code '${body.slug}' is already taken. Please pick another.`,
-        });
+      const resolvedSlug = await this.resolveUniqueInternalSlug(c, body.name, body.slug);
+
+      const hasTable = (
+        await c.query(`SELECT to_regclass('public.hotel_onboarding_requests') IS NOT NULL AS ok`)
+      ).rows[0]?.ok;
+      if (!hasTable) {
+        throw new BadRequestException('Onboarding request queue is being initialized. Contact Platform HQ directly.');
       }
 
       const existingReq = (
         await c.query(
-          `SELECT id FROM hotel_onboarding_requests WHERE requested_slug = $1 AND status = 'pending'`,
-          [body.slug],
+          `SELECT id FROM hotel_onboarding_requests WHERE lower(owner_email) = $1 AND lower(hotel_name) = lower($2) AND status = 'pending'`,
+          [body.contactEmail.toLowerCase(), body.name.trim()],
         )
       ).rows[0];
       if (existingReq) {
         throw new BadRequestException({
           code: 'REQUEST_PENDING',
-          message: `An onboarding request for '${body.slug}' is already in review. Our team will contact you shortly.`,
+          message: `An onboarding request for '${body.name}' is already in review. Our team will contact you shortly.`,
         });
       }
 
@@ -898,7 +929,7 @@ export class PlatformController {
          RETURNING id, created_at as "createdAt"`,
         [
           body.name,
-          body.slug,
+          resolvedSlug,
           body.ownerName,
           body.contactEmail,
           body.contactPhone,
@@ -912,7 +943,7 @@ export class PlatformController {
       return {
         success: true,
         requestId: res.rows[0].id,
-        message: `Setup request submitted for '${body.name}'. Once our team activates your subscription, sign in anytime with Google 1-Click using ${body.contactEmail}.`,
+        message: `Setup request submitted for '${body.name}'. Once our team activates your subscription, sign in anytime using ${body.contactEmail}.`,
       };
     });
   }
@@ -926,15 +957,7 @@ export class PlatformController {
     return this.db.withTenant(user.tenantId, null, async (c) => {
       const actor = await this.ensurePlatformAuthorized(c, user);
       const attributed = await this.resolveAttributedSeller(c, actor, body.sellerId);
-
-      // Check for slug conflict
-      const existingSlug = (await c.query('SELECT id FROM tenants WHERE slug = $1', [body.slug])).rows[0];
-      if (existingSlug) {
-        throw new BadRequestException({
-          code: 'SLUG_TAKEN',
-          message: `The hotel code '${body.slug}' is already taken. Please pick another.`,
-        });
-      }
+      const resolvedSlug = await this.resolveUniqueInternalSlug(c, body.name, body.slug);
 
       const feeMap: Record<string, number> = { starter: 1999, growth: 5999, enterprise: 19999 };
       const baseMonthly = feeMap[body.planKey] ?? 5999;
@@ -952,7 +975,7 @@ export class PlatformController {
          VALUES ($1, $2, 'hotel', 'active', $3, $4, $5, $6, $7, $8, $9)
          RETURNING id`,
         [
-          body.slug,
+          resolvedSlug,
           body.name,
           body.contactEmail,
           body.contactPhone,
@@ -1067,7 +1090,7 @@ export class PlatformController {
       }
 
       // 6. Record SaaS Invoice + Proof + Commission (if Confirmed Paid)
-      const invNum = `INV-${body.slug.toUpperCase()}-${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}-${Math.floor(100 + Math.random() * 900)}`;
+      const invNum = `INV-${resolvedSlug.toUpperCase()}-${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}-${Math.floor(100 + Math.random() * 900)}`;
 
       if (body.billingStatus === 'paid' || body.billingStatus === 'pending_payment') {
         if (body.billingStatus === 'paid') {
@@ -1155,7 +1178,7 @@ export class PlatformController {
         entityId: newTenantId,
         meta: {
           name: body.name,
-          slug: body.slug,
+          slug: resolvedSlug,
           plan: body.planKey,
           billingStatus: body.billingStatus,
           awaitingHqVerify,
@@ -1178,7 +1201,7 @@ export class PlatformController {
         message: `Successfully onboarded '${body.name}' (${statusMsg}) · Credited to ${attributed.sellerName}. Owner ${body.contactEmail} can sign in via Google 1-Click!`,
         tenant: {
           id: newTenantId,
-          slug: body.slug,
+          slug: resolvedSlug,
           name: body.name,
           planKey: body.planKey,
           billingStatus: body.billingStatus,

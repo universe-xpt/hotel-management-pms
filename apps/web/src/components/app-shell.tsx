@@ -12,6 +12,8 @@ import { PaletteSelector } from './palette-selector';
 import { SubscriptionReminderPopup } from './subscription-reminder-popup';
 import { AiAssistantWidget } from './ai-assistant-widget';
 
+import type { WorkspaceOption } from '@erp/shared';
+
 type PropertyOption = { id: string; name: string };
 type FormAction = (formData: FormData) => void | Promise<void>;
 
@@ -42,8 +44,10 @@ const pageNames: Record<string, string> = {
 
 export function AppShell({
   children,
+  tenantId,
   property,
   properties,
+  workspaces = [],
   fullName,
   role,
   plan,
@@ -54,8 +58,10 @@ export function AppShell({
   logout,
 }: {
   children: ReactNode;
+  tenantId: string;
   property: PropertyOption;
   properties: PropertyOption[];
+  workspaces?: WorkspaceOption[];
   fullName: string;
   role: string;
   plan: string | null;
@@ -177,8 +183,8 @@ export function AppShell({
           </button>
         </div>
 
-        {/* Multi-Property Switcher */}
-        {properties.length > 1 && (
+        {/* Multi-Hotel / Multi-Property Switcher */}
+        {(workspaces.length > 1 || properties.length > 1) && (
           <form
             ref={propertyFormRef}
             action={selectProperty}
@@ -186,29 +192,52 @@ export function AppShell({
               collapsed ? 'lg:hidden' : ''
             }`}
           >
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
               <label
                 htmlFor="sidebar-property"
                 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
               >
-                Active Property
+                {workspaces.some((w) => w.tenantId !== tenantId) ? 'Hotel Dashboard' : 'Active Property'}
               </label>
+              {workspaces.length > 1 && (
+                <Link
+                  href="/select-hotel"
+                  className="text-[10px] font-semibold text-primary hover:underline"
+                >
+                  All Hotels
+                </Link>
+              )}
             </div>
             <CustomDropdown
               id="sidebar-property"
               name="propertyId"
-              defaultValue={property.id}
+              defaultValue={
+                workspaces.length > 1
+                  ? `${tenantId}:${property.id}`
+                  : property.id
+              }
               size="sm"
-              options={properties.map((item) => ({
-                value: item.id,
-                label: item.name,
-              }))}
+              options={
+                workspaces.length > 1
+                  ? workspaces.map((w) => ({
+                      value: `${w.tenantId}:${w.propertyId}`,
+                      label:
+                        w.propertyName &&
+                        w.propertyName.trim().toLowerCase() !== w.tenantName.trim().toLowerCase()
+                          ? `${w.tenantName} — ${w.propertyName}`
+                          : w.tenantName,
+                    }))
+                  : properties.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                    }))
+              }
               onChange={() => {
                 setTimeout(() => {
                   propertyFormRef.current?.requestSubmit();
                 }, 50);
               }}
-              aria-label="Active Property"
+              aria-label="Active Hotel Workspace"
             />
           </form>
         )}
