@@ -153,17 +153,23 @@ export class EntitlementsController {
       ).rows[0];
 
       // 3. Platform Subscription Invoices (SaaS Invoices + Proofs for this hotel)
+      const colFlags = (
+        await c.query(
+          `SELECT
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'platform_subscription_invoices' AND column_name = 'reference_number') AS "hasRefCols",
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'platform_subscription_invoices' AND column_name = 'sold_by_name') AS "hasSellerCols",
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'platform_subscription_invoices' AND column_name = 'verification_source') AS "hasVerifyCols"`,
+        )
+      ).rows[0] || {};
+
       const invoices = (
         await c.query(
           `SELECT id, invoice_number AS "invoiceNumber", plan_key AS "planKey", amount::float8 as amount, currency,
                   status, billing_period_start AS "billingPeriodStart", billing_period_end AS "billingPeriodEnd",
                   paid_at AS "paidAt", payment_method AS "paymentMethod",
-                  reference_number AS "referenceNumber", notes, payer_notes AS "payerNotes",
-                  proof_image_data AS "proofImageData", sold_by_name AS "soldByName",
-                  verified_by_name AS "verifiedByName", verified_at AS "verifiedAt",
-                  rejection_reason AS "rejectionReason",
-                  verification_source AS "verificationSource",
-                  cash_handover_status AS "cashHandoverStatus",
+                  ${colFlags.hasRefCols ? 'reference_number AS "referenceNumber", notes,' : 'null::text AS "referenceNumber", null::text AS notes,'}
+                  ${colFlags.hasSellerCols ? 'payer_notes AS "payerNotes", proof_image_data AS "proofImageData", sold_by_name AS "soldByName", verified_by_name AS "verifiedByName", verified_at AS "verifiedAt", rejection_reason AS "rejectionReason",' : 'null::text AS "payerNotes", null::text AS "proofImageData", null::text AS "soldByName", null::text AS "verifiedByName", null::timestamptz AS "verifiedAt", null::text AS "rejectionReason",'}
+                  ${colFlags.hasVerifyCols ? 'verification_source AS "verificationSource", cash_handover_status AS "cashHandoverStatus",' : 'null::text AS "verificationSource", null::text AS "cashHandoverStatus",'}
                   created_at AS "createdAt"
            FROM platform_subscription_invoices
            WHERE tenant_id = $1

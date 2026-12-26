@@ -264,6 +264,7 @@ export interface PlatformOverviewDto {
   recentPaidInvoices: PlatformInvoiceQueueDto[];
   commissions: PlatformCommissionDto[];
   bankEntries: BankStatementEntryDto[];
+  pendingMigrations?: string[];
   timeline: {
     month: string;
     label: string;
@@ -284,6 +285,57 @@ export class PlatformController {
     private readonly audit: AuditService,
   ) {}
 
+  private async probePlatformSchema(c: any) {
+    const row = (
+      await c.query(
+        `SELECT
+           to_regclass('public.hotel_onboarding_requests') IS NOT NULL AS "hasOnboardingRequests",
+           to_regclass('public.platform_sellers') IS NOT NULL AS "hasSellers",
+           to_regclass('public.platform_commissions') IS NOT NULL AS "hasCommissions",
+           to_regclass('public.platform_bank_statement_entries') IS NOT NULL AS "hasBankEntries",
+           EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'tenants' AND column_name = 'onboarded_by_seller_id'
+           ) AS "hasTenantSellerCols",
+           EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'platform_subscription_invoices' AND column_name = 'reference_number'
+           ) AS "hasInvoiceRefCols",
+           EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'platform_subscription_invoices' AND column_name = 'sold_by_seller_id'
+           ) AS "hasInvoiceSellerCols",
+           EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'platform_subscription_invoices' AND column_name = 'verification_source'
+           ) AS "hasInvoiceVerifyCols"`,
+      )
+    ).rows[0] || {};
+
+    const pendingMigrations: string[] = [];
+    if (!row.hasOnboardingRequests || !row.hasInvoiceRefCols) {
+      pendingMigrations.push('068_onboarding_and_staff_requests.sql');
+    }
+    if (!row.hasSellers || !row.hasCommissions || !row.hasTenantSellerCols || !row.hasInvoiceSellerCols) {
+      pendingMigrations.push('069_platform_sellers_proofs_commissions.sql');
+    }
+    if (!row.hasBankEntries || !row.hasInvoiceVerifyCols) {
+      pendingMigrations.push('070_authentic_payment_verification.sql');
+    }
+
+    return {
+      hasOnboardingRequests: Boolean(row.hasOnboardingRequests),
+      hasSellers: Boolean(row.hasSellers),
+      hasCommissions: Boolean(row.hasCommissions),
+      hasBankEntries: Boolean(row.hasBankEntries),
+      hasTenantSellerCols: Boolean(row.hasTenantSellerCols),
+      hasInvoiceRefCols: Boolean(row.hasInvoiceRefCols),
+      hasInvoiceSellerCols: Boolean(row.hasInvoiceSellerCols),
+      hasInvoiceVerifyCols: Boolean(row.hasInvoiceVerifyCols),
+      pendingMigrations,
+    };
+  }
+
   /** Resolves whether caller is Master HQ Founder (Saksham) or an active Platform Seller / Shared Sales Account */
   private async ensurePlatformAuthorized(c: any, user: AuthUser): Promise<ResolvedPlatformActor> {
     const tenantRes = await c.query('SELECT id, slug FROM tenants WHERE id = $1', [user.tenantId]);
@@ -302,15 +354,21 @@ export class PlatformController {
       });
     }
 
-    const sellerRow = (
-      await c.query(
-        `SELECT id, full_name, account_mode, can_auto_mark_paid, is_active
-         FROM platform_sellers
-         WHERE user_id = $1 OR (email IS NOT NULL AND lower(email) = $2)
-         ORDER BY created_at ASC LIMIT 1`,
-        [user.id, email],
-      )
-    ).rows[0];
+    const hasSellersTable = (
+      await c.query(`SELECT to_regclass('public.platform_sellers') IS NOT NULL AS ok`)
+    ).rows[0]?.ok;
+
+    const sellerRow = hasSellersTable
+      ? (
+          await c.query(
+            `SELECT id, full_name, account_mode, can_auto_mark_paid, is_active
+             FROM platform_sellers
+             WHERE user_id = $1 OR (email IS NOT NULL AND lower(email) = $2)
+             ORDER BY created_at ASC LIMIT 1`,
+            [user.id, email],
+          )
+        ).rows[0]
+      : null;
 
     if (sellerRow && !sellerRow.is_active) {
       throw new ForbiddenException({
@@ -459,15 +517,22 @@ export class PlatformController {
   async getOverview(@CurrentUser() user: AuthUser): Promise<PlatformOverviewDto> {
     return this.db.withTenant(user.tenantId, null, async (c) => {
       const actor = await this.ensurePlatformAuthorized(c, user);
+      const schema = await this.probePlatformSchema(c);
 
       // 1. Fetch all tenants (excluding platform-hq internal operations tenant from client metrics)
       const tenantsRes = await c.query(
         `SELECT t.id, t.slug, t.name, t.status, t.contact_email AS "contactEmail",
                 t.contact_phone AS "contactPhone", t.churn_reason AS "churnReason",
-                t.churned_at AS "churnedAt", t.created_at AS "createdAt",
-                t.onboarded_by_seller_id AS "onboardedBySellerId",
-                t.onboarded_by_name AS "onboardedByName",
-                t.contracted_monthly_fee::float8 AS "contractedMonthlyFee"
+                t.churned_at AS "churnedAt", t.created_at AS "createdAt"
+                ${
+                  schema.hasTenantSellerCols
+                    ? `, t.onboarded_by_seller_id AS "onboardedBySellerId",
+                         t.onboarded_by_name AS "onboardedByName",
+                         t.contracted_monthly_fee::float8 AS "contractedMonthlyFee"`
+                    : `, null::uuid AS "onboardedBySellerId",
+                         null::text AS "onboardedByName",
+                         null::float8 AS "contractedMonthlyFee"`
+                }
          FROM tenants t
          WHERE t.slug != 'platform-hq'
          ORDER BY t.created_at DESC`,
@@ -634,45 +699,50 @@ export class PlatformController {
          ORDER BY 1 ASC`,
       );
 
-      const reqRes = await c.query(
-        `SELECT id, hotel_name as "hotelName", requested_slug as "requestedSlug",
-                owner_name as "ownerName", owner_email as "ownerEmail",
-                contact_phone as "contactPhone", city, plan_key as "planKey",
-                billing_cycle as "billingCycle", notes, status, created_at as "createdAt"
-         FROM hotel_onboarding_requests
-         WHERE status = 'pending'
-         ORDER BY created_at DESC
-         LIMIT 50`,
-      );
+      const reqRes = schema.hasOnboardingRequests
+        ? await c.query(
+            `SELECT id, hotel_name as "hotelName", requested_slug as "requestedSlug",
+                    owner_name as "ownerName", owner_email as "ownerEmail",
+                    contact_phone as "contactPhone", city, plan_key as "planKey",
+                    billing_cycle as "billingCycle", notes, status, created_at as "createdAt"
+             FROM hotel_onboarding_requests
+             WHERE status = 'pending'
+             ORDER BY created_at DESC
+             LIMIT 50`,
+          )
+        : { rows: [] };
 
       // 6. Seller Directory & Aggregated Performance Metrics
-      const sellersRes = await c.query(
-        `SELECT s.id, s.user_id as "userId", s.full_name as "fullName", s.email, s.phone,
-                s.account_mode as "accountMode", s.can_auto_mark_paid as "canAutoMarkPaid",
-                s.commission_type as "commissionType", s.commission_value::float8 as "commissionValue",
-                s.renewal_commission_percent::float8 as "renewalCommissionPercent",
-                s.is_active as "isActive", s.created_at as "createdAt",
-                coalesce((SELECT count(*)::int FROM tenants t WHERE t.onboarded_by_seller_id = s.id), 0) as "hotelsCount",
-                coalesce((SELECT sum(i.amount)::float8 FROM platform_subscription_invoices i WHERE i.sold_by_seller_id = s.id AND i.status = 'paid'), 0) as "totalRevenueCollected",
-                coalesce((SELECT sum(c2.commission_amount)::float8 FROM platform_commissions c2 WHERE c2.seller_id = s.id AND c2.status != 'void'), 0) as "commissionEarned",
-                coalesce((SELECT sum(c3.commission_amount)::float8 FROM platform_commissions c3 WHERE c3.seller_id = s.id AND c3.status = 'paid'), 0) as "commissionPaid"
-         FROM platform_sellers s
-         ORDER BY s.is_active DESC, s.full_name ASC`,
-      );
+      const sellersRes =
+        schema.hasSellers && schema.hasCommissions && schema.hasTenantSellerCols && schema.hasInvoiceSellerCols
+          ? await c.query(
+              `SELECT s.id, s.user_id as "userId", s.full_name as "fullName", s.email, s.phone,
+                      s.account_mode as "accountMode", s.can_auto_mark_paid as "canAutoMarkPaid",
+                      s.commission_type as "commissionType", s.commission_value::float8 as "commissionValue",
+                      s.renewal_commission_percent::float8 as "renewalCommissionPercent",
+                      s.is_active as "isActive", s.created_at as "createdAt",
+                      coalesce((SELECT count(*)::int FROM tenants t WHERE t.onboarded_by_seller_id = s.id), 0) as "hotelsCount",
+                      coalesce((SELECT sum(i.amount)::float8 FROM platform_subscription_invoices i WHERE i.sold_by_seller_id = s.id AND i.status = 'paid'), 0) as "totalRevenueCollected",
+                      coalesce((SELECT sum(c2.commission_amount)::float8 FROM platform_commissions c2 WHERE c2.seller_id = s.id AND c2.status != 'void'), 0) as "commissionEarned",
+                      coalesce((SELECT sum(c3.commission_amount)::float8 FROM platform_commissions c3 WHERE c3.seller_id = s.id AND c3.status = 'paid'), 0) as "commissionPaid"
+               FROM platform_sellers s
+               ORDER BY s.is_active DESC, s.full_name ASC`,
+            )
+          : { rows: [] };
+
+      const invExtraCols = `
+        ${schema.hasInvoiceRefCols ? 'i.reference_number as "referenceNumber", i.notes,' : 'null::text as "referenceNumber", null::text as notes,'}
+        ${schema.hasInvoiceSellerCols ? 'i.payer_notes as "payerNotes", i.proof_image_data as "proofImageData", i.sold_by_seller_id as "soldBySellerId", i.sold_by_name as "soldByName", i.verified_by_name as "verifiedByName", i.verified_at as "verifiedAt", i.rejection_reason as "rejectionReason",' : 'null::text as "payerNotes", null::text as "proofImageData", null::uuid as "soldBySellerId", null::text as "soldByName", null::text as "verifiedByName", null::timestamptz as "verifiedAt", null::text as "rejectionReason",'}
+        ${schema.hasInvoiceVerifyCols ? 'i.verification_source as "verificationSource", i.cash_handover_status as "cashHandoverStatus", i.bank_matched_entry_id as "bankMatchedEntryId",' : 'null::text as "verificationSource", null::text as "cashHandoverStatus", null::uuid as "bankMatchedEntryId",'}
+      `;
 
       // 7. Payment Proofs & Pending Verification Invoices
       const pendingInvRes = await c.query(
         `SELECT i.id, i.tenant_id as "tenantId", t.name as "tenantName", t.slug as "tenantSlug",
                 i.invoice_number as "invoiceNumber", i.plan_key as "planKey", i.amount::float8 as amount,
                 i.status, i.billing_period_start as "billingPeriodStart", i.billing_period_end as "billingPeriodEnd",
-                i.paid_at as "paidAt", i.payment_method as "paymentMethod", i.reference_number as "referenceNumber",
-                i.notes, i.payer_notes as "payerNotes", i.proof_image_data as "proofImageData",
-                i.sold_by_seller_id as "soldBySellerId", i.sold_by_name as "soldByName",
-                i.verified_by_name as "verifiedByName", i.verified_at as "verifiedAt",
-                i.rejection_reason as "rejectionReason",
-                i.verification_source as "verificationSource",
-                i.cash_handover_status as "cashHandoverStatus",
-                i.bank_matched_entry_id as "bankMatchedEntryId",
+                i.paid_at as "paidAt", i.payment_method as "paymentMethod",
+                ${invExtraCols}
                 i.created_at as "createdAt"
          FROM platform_subscription_invoices i
          JOIN tenants t ON t.id = i.tenant_id
@@ -681,60 +751,67 @@ export class PlatformController {
          LIMIT 50`,
       );
 
+      const sellerFilterSql =
+        schema.hasInvoiceSellerCols && !actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId
+          ? 'AND i.sold_by_seller_id = $1'
+          : '';
+      const sellerFilterParams =
+        schema.hasInvoiceSellerCols && !actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId
+          ? [actor.sellerId]
+          : [];
+
       const paidInvRes = await c.query(
         `SELECT i.id, i.tenant_id as "tenantId", t.name as "tenantName", t.slug as "tenantSlug",
                 i.invoice_number as "invoiceNumber", i.plan_key as "planKey", i.amount::float8 as amount,
                 i.status, i.billing_period_start as "billingPeriodStart", i.billing_period_end as "billingPeriodEnd",
-                i.paid_at as "paidAt", i.payment_method as "paymentMethod", i.reference_number as "referenceNumber",
-                i.notes, i.payer_notes as "payerNotes", i.proof_image_data as "proofImageData",
-                i.sold_by_seller_id as "soldBySellerId", i.sold_by_name as "soldByName",
-                i.verified_by_name as "verifiedByName", i.verified_at as "verifiedAt",
-                i.rejection_reason as "rejectionReason",
-                i.verification_source as "verificationSource",
-                i.cash_handover_status as "cashHandoverStatus",
-                i.bank_matched_entry_id as "bankMatchedEntryId",
+                i.paid_at as "paidAt", i.payment_method as "paymentMethod",
+                ${invExtraCols}
                 i.created_at as "createdAt"
          FROM platform_subscription_invoices i
          JOIN tenants t ON t.id = i.tenant_id
          WHERE i.status = 'paid'
-         ${!actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId ? 'AND i.sold_by_seller_id = $1' : ''}
+         ${sellerFilterSql}
          ORDER BY coalesce(i.paid_at, i.created_at) DESC
          LIMIT 30`,
-        !actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId ? [actor.sellerId] : [],
+        sellerFilterParams,
       );
 
-      const bankEntriesRes = actor.isMasterFounder
-        ? await c.query(
-            `SELECT b.id, b.txn_date::text as "txnDate", b.utr_number as "utrNumber", b.narration,
-                    b.credit_amount::float8 as "creditAmount", b.matched_invoice_id as "matchedInvoiceId",
-                    inv.invoice_number as "matchedInvoiceNumber",
-                    b.claimed_tenant_id as "claimedTenantId", t.name as "claimedTenantName",
-                    b.batch_label as "batchLabel", b.created_at as "createdAt"
-             FROM platform_bank_statement_entries b
-             LEFT JOIN platform_subscription_invoices inv ON inv.id = b.matched_invoice_id
-             LEFT JOIN tenants t ON t.id = b.claimed_tenant_id
-             ORDER BY (b.matched_invoice_id IS NULL AND b.claimed_tenant_id IS NULL) DESC, b.created_at DESC
-             LIMIT 60`,
-          )
-        : { rows: [] };
+      const bankEntriesRes =
+        actor.isMasterFounder && schema.hasBankEntries
+          ? await c.query(
+              `SELECT b.id, b.txn_date::text as "txnDate", b.utr_number as "utrNumber", b.narration,
+                      b.credit_amount::float8 as "creditAmount", b.matched_invoice_id as "matchedInvoiceId",
+                      inv.invoice_number as "matchedInvoiceNumber",
+                      b.claimed_tenant_id as "claimedTenantId", t.name as "claimedTenantName",
+                      b.batch_label as "batchLabel", b.created_at as "createdAt"
+               FROM platform_bank_statement_entries b
+               LEFT JOIN platform_subscription_invoices inv ON inv.id = b.matched_invoice_id
+               LEFT JOIN tenants t ON t.id = b.claimed_tenant_id
+               ORDER BY (b.matched_invoice_id IS NULL AND b.claimed_tenant_id IS NULL) DESC, b.created_at DESC
+               LIMIT 60`,
+            )
+          : { rows: [] };
 
-      const commRes = await c.query(
-        `SELECT pc.id, pc.seller_id as "sellerId", s.full_name as "sellerName",
-                pc.tenant_id as "tenantId", t.name as "tenantName",
-                pc.invoice_id as "invoiceId", i.invoice_number as "invoiceNumber",
-                pc.collected_amount::float8 as "collectedAmount", pc.commission_type as "commissionType",
-                pc.commission_rate::float8 as "commissionRate", pc.commission_amount::float8 as "commissionAmount",
-                pc.status, pc.payout_reference as "payoutReference", pc.payout_notes as "payoutNotes",
-                pc.paid_at as "paidAt", pc.created_at as "createdAt"
-         FROM platform_commissions pc
-         JOIN platform_sellers s ON s.id = pc.seller_id
-         JOIN tenants t ON t.id = pc.tenant_id
-         JOIN platform_subscription_invoices i ON i.id = pc.invoice_id
-         ${!actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId ? 'WHERE pc.seller_id = $1' : ''}
-         ORDER BY case when pc.status = 'earned' then 1 else 2 end, pc.created_at DESC
-         LIMIT 100`,
-        !actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId ? [actor.sellerId] : [],
-      );
+      const commRes =
+        schema.hasCommissions && schema.hasSellers
+          ? await c.query(
+              `SELECT pc.id, pc.seller_id as "sellerId", s.full_name as "sellerName",
+                      pc.tenant_id as "tenantId", t.name as "tenantName",
+                      pc.invoice_id as "invoiceId", i.invoice_number as "invoiceNumber",
+                      pc.collected_amount::float8 as "collectedAmount", pc.commission_type as "commissionType",
+                      pc.commission_rate::float8 as "commissionRate", pc.commission_amount::float8 as "commissionAmount",
+                      pc.status, pc.payout_reference as "payoutReference", pc.payout_notes as "payoutNotes",
+                      pc.paid_at as "paidAt", pc.created_at as "createdAt"
+               FROM platform_commissions pc
+               JOIN platform_sellers s ON s.id = pc.seller_id
+               JOIN tenants t ON t.id = pc.tenant_id
+               JOIN platform_subscription_invoices i ON i.id = pc.invoice_id
+               ${!actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId ? 'WHERE pc.seller_id = $1' : ''}
+               ORDER BY case when pc.status = 'earned' then 1 else 2 end, pc.created_at DESC
+               LIMIT 100`,
+              !actor.isMasterFounder && !actor.isSharedLogin && actor.sellerId ? [actor.sellerId] : [],
+            )
+          : { rows: [] };
 
       const pendingProofsCount = pendingInvRes.rows.filter((inv) => inv.status === 'proof_submitted').length;
       const commissionOwedTotal = commRes.rows
@@ -775,6 +852,7 @@ export class PlatformController {
         recentPaidInvoices: paidInvRes.rows,
         commissions: commRes.rows,
         bankEntries: bankEntriesRes.rows,
+        pendingMigrations: schema.pendingMigrations,
         timeline: timelineRes.rows,
         planTiers: HOSPITALITY_PLAN_TIERS,
       };

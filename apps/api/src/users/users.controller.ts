@@ -81,15 +81,21 @@ export class UsersController {
         housekeeping: rows.filter((r) => r.role === 'housekeeping'),
       };
 
-      const pendingRequests = (
-        await c.query(
-          `select id, email, full_name as "fullName", requested_note as "requestedNote", created_at as "createdAt"
-           from staff_access_requests
-           where property_id = $1 and status = 'pending'
-           order by created_at desc`,
-          [user.propertyId],
-        )
-      ).rows;
+      const hasStaffRequests = (
+        await c.query(`SELECT to_regclass('public.staff_access_requests') IS NOT NULL AS ok`)
+      ).rows[0]?.ok;
+
+      const pendingRequests = hasStaffRequests
+        ? (
+            await c.query(
+              `select id, email, full_name as "fullName", requested_note as "requestedNote", created_at as "createdAt"
+               from staff_access_requests
+               where property_id = $1 and status = 'pending'
+               order by created_at desc`,
+              [user.propertyId],
+            )
+          ).rows
+        : [];
 
       return {
         staff: rows,

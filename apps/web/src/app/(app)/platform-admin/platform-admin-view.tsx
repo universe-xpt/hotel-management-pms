@@ -200,6 +200,7 @@ export interface PlatformOverviewDto {
   recentPaidInvoices?: PlatformInvoiceQueueDto[];
   commissions?: PlatformCommissionDto[];
   bankEntries?: BankStatementEntryDto[];
+  pendingMigrations?: string[];
   timeline: {
     month: string;
     label: string;
@@ -607,6 +608,18 @@ export function PlatformAdminView({
         error={localFeedback?.error ?? initialError}
         ok={localFeedback?.ok ?? initialOk}
       />
+
+      {data.pendingMigrations && data.pendingMigrations.length > 0 && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-2xs">
+          <div className="font-extrabold">
+            ⚠️ Pending Database Migrations Detected on Live DB ({data.pendingMigrations.length})
+          </div>
+          <p className="mt-1">
+            Platform HQ loaded in safe compatibility mode. Run <code className="font-mono font-bold">pnpm db:migrate</code> (or apply in Neon SQL Editor) for:{' '}
+            <span className="font-mono font-semibold">{data.pendingMigrations.join(', ')}</span> so Seller Commissions, Onboarding Requests, and Bank CSV Auto-Matching work in full.
+          </p>
+        </div>
+      )}
 
       {/* 2. SaaS Financial & Operational KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-4">

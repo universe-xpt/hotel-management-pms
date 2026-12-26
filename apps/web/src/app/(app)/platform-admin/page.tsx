@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { api, getMe } from '@/lib/api';
+import { api, errorMessage, getMe } from '@/lib/api';
 import { PlatformAdminView, type PlatformOverviewDto } from './platform-admin-view';
 
 export default async function PlatformAdminPage({
@@ -22,13 +22,15 @@ export default async function PlatformAdminPage({
     );
   }
 
+  let overviewError = 'Could not load Platform HQ data. Ensure backend is running.';
   const overview = await api<PlatformOverviewDto>('/platform/overview').catch((err) => {
     console.error('Failed to load platform overview:', err);
+    overviewError = errorMessage(err) || overviewError;
     return null;
   });
 
   if (!overview) {
-    redirect('/dashboard?error=' + encodeURIComponent('Could not load Platform HQ data. Ensure backend is running.'));
+    redirect('/dashboard?error=' + encodeURIComponent(overviewError));
   }
 
   return (
