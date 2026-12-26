@@ -62,7 +62,9 @@ export function parseApiEnv(source: NodeJS.ProcessEnv): ApiEnv {
     guestDocumentEncryptionKey: source.GUEST_DOCUMENT_ENCRYPTION_KEY ?? '',
     resendApiKey: source.RESEND_API_KEY?.trim() ?? '',
     emailFrom: source.EMAIL_FROM?.trim() ?? '',
-    googleClientId: source.GOOGLE_CLIENT_ID?.trim() || source.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || '',
+    googleClientId: (source.GOOGLE_CLIENT_ID?.trim() || source.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || '')
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, ''),
     appBaseUrl: parsedAppBaseUrl.origin,
     sentryDsn: source.SENTRY_DSN?.trim(),
   };

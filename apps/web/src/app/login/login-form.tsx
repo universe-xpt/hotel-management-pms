@@ -96,7 +96,7 @@ export function LoginForm() {
 
   // Google 1-Click Sign-In & One Tap state
   const [googleClientId, setGoogleClientId] = useState<string | null>(
-    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || null,
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '') || null,
   );
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);

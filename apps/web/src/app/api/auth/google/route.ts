@@ -7,11 +7,14 @@ import {
   storeAuthSessionCookie,
 } from '../_helpers';
 
+function normalizeGoogleClientId(raw?: string | null): string {
+  return (raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+
 export async function GET() {
   const localClientId =
-    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ||
-    process.env.GOOGLE_CLIENT_ID?.trim() ||
-    '';
+    normalizeGoogleClientId(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) ||
+    normalizeGoogleClientId(process.env.GOOGLE_CLIENT_ID);
   if (localClientId) {
     return NextResponse.json({ enabled: true, clientId: localClientId });
   }
@@ -24,8 +27,9 @@ export async function GET() {
     });
     if (res.ok) {
       const data = await res.json().catch(() => null);
-      if (data?.clientId) {
-        return NextResponse.json({ enabled: true, clientId: String(data.clientId) });
+      const clientId = normalizeGoogleClientId(data?.clientId);
+      if (clientId) {
+        return NextResponse.json({ enabled: true, clientId });
       }
     }
   } catch {
