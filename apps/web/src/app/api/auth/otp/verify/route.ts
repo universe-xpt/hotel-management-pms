@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     const redirectUrl = resolvePostLoginRedirect(
       body.tenantSlug || cleanTenant || '',
       body.email || cleanEmail,
-      body.role,
+      body.roles ?? body.role,
     );
 
     return NextResponse.json({ ok: true, redirectUrl });

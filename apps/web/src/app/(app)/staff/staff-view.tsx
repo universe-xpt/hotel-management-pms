@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { ROLE_LABELS, ROLES, type Role } from '@erp/shared';
 import { CustomDropdown } from '@/components/dropdown';
+import { MultiRolePicker } from '@/components/multi-role-picker';
 import {
   createStaff,
   updateStaffAction,
@@ -26,6 +27,7 @@ interface StaffUser {
   email: string;
   fullName: string;
   role: Role | string;
+  roles?: string[];
   department: string;
   shift: string;
   isActive: boolean;
@@ -109,34 +111,48 @@ export function StaffView({
     id: string;
     fullName: string;
     role: string;
+    roles: string[];
     department: string;
     shift: string;
   } | null>(null);
   const [editErr, setEditErr] = useState<string | null>(null);
-  const [reqSelections, setReqSelections] = useState<Record<string, { role: string; department: string; shift: string }>>({});
+  const [reqSelections, setReqSelections] = useState<Record<string, { role: string; roles: string[]; department: string; shift: string }>>({});
   const [reqMessage, setReqMessage] = useState<{ ok?: string; error?: string } | null>(null);
 
-  const canManageStaffRow = (targetRole: string) => {
-    if (targetRole === 'owner') return false;
+  const canManageStaffRow = (targetRolesInput: string | string[]) => {
+    const targetList = Array.isArray(targetRolesInput) ? targetRolesInput : [targetRolesInput];
+    if (targetList.includes('owner')) return false;
     if (data.callerRole === 'owner') return true;
     if (data.callerRole === 'manager') {
-      return !['owner', 'manager', 'accountant'].includes(targetRole);
+      return !targetList.some((r) => ['owner', 'manager', 'accountant'].includes(r));
     }
     return false;
   };
 
-  const getReqSelection = (reqId: string) =>
-    reqSelections[reqId] || {
-      role: data.allowedRoles.includes('frontdesk') ? 'frontdesk' : data.allowedRoles[0] || 'frontdesk',
-      department: departmentOptions[0]?.value || 'Front Office',
-      shift: shiftOptions[0]?.value || 'General Shift (10:00 - 19:00)',
-    };
+  const getReqSelection = (reqId: string) => {
+    const defaultRole = data.allowedRoles.includes('frontdesk')
+      ? 'frontdesk'
+      : data.allowedRoles[0] || 'frontdesk';
+    return (
+      reqSelections[reqId] || {
+        role: defaultRole,
+        roles: [defaultRole],
+        department: departmentOptions[0]?.value || 'Front Office',
+        shift: shiftOptions[0]?.value || 'General Shift (10:00 - 19:00)',
+      }
+    );
+  };
 
   const handleApproveRequest = (reqId: string) => {
     const sel = getReqSelection(reqId);
     setReqMessage(null);
     startTransition(async () => {
-      const res = await approveStaffRequestAction(reqId, sel);
+      const res = await approveStaffRequestAction(reqId, {
+        role: sel.roles[0] || sel.role,
+        roles: sel.roles,
+        department: sel.department,
+        shift: sel.shift,
+      });
       if (res.ok) {
         setReqMessage({ ok: res.message });
         setData((prev) => ({
@@ -173,7 +189,8 @@ export function StaffView({
     startTransition(async () => {
       const res = await updateStaffAction(editingStaff.id, {
         fullName: editingStaff.fullName,
-        role: editingStaff.role,
+        role: editingStaff.roles[0] || editingStaff.role,
+        roles: editingStaff.roles,
         department: editingStaff.department,
         shift: editingStaff.shift,
       });
@@ -188,7 +205,8 @@ export function StaffView({
             ? {
                 ...m,
                 fullName: editingStaff.fullName,
-                role: editingStaff.role as StaffUser['role'],
+                role: (editingStaff.roles[0] || editingStaff.role) as StaffUser['role'],
+                roles: editingStaff.roles,
                 department: editingStaff.department,
                 shift: editingStaff.shift,
               }
@@ -211,7 +229,8 @@ export function StaffView({
   }, [isAddOpen]);
 
   const filteredStaff = data.staff.filter((s) => {
-    const matchesRole = roleFilter === 'all' || s.role === roleFilter;
+    const sRoles = s.roles && s.roles.length > 0 ? s.roles : [String(s.role)];
+    const matchesRole = roleFilter === 'all' || sRoles.includes(roleFilter);
     const matchesSearch =
       s.fullName.toLowerCase().includes(search.toLowerCase()) ||
       s.email.toLowerCase().includes(search.toLowerCase()) ||
@@ -398,41 +417,44 @@ export function StaffView({
                         <div className="text-[11px] text-foreground/80 mt-1">Note: {req.requestedNote}</div>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="w-44">
-                        <CustomDropdown
-                          size="sm"
-                          value={sel.role}
-                          onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, role: v } }))}
-                          options={data.allowedRoles.map((r) => ({
-                            value: r,
-                            label: ROLE_LABELS[r as Role] || r,
-                          }))}
-                          aria-label="Assign role"
-                        />
-                      </div>
-                      <div className="w-44">
-                        <CustomDropdown
-                          size="sm"
-                          value={sel.department}
-                          onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, department: v } }))}
-                          options={departmentOptions}
-                          aria-label="Assign department"
-                        />
-                      </div>
-                      <div className="w-48">
-                        <CustomDropdown
-                          size="sm"
-                          value={sel.shift}
-                          onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, shift: v } }))}
-                          options={shiftOptions}
-                          aria-label="Assign shift"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => handleApproveRequest(req.id)}
+                    <div className="flex flex-col gap-3 flex-1">
+                      <MultiRolePicker
+                        allowedRoles={data.allowedRoles}
+                        value={sel.roles}
+                        onChange={(nextRoles) =>
+                          setReqSelections((prev) => ({
+                            ...prev,
+                            [req.id]: { ...sel, role: nextRoles[0], roles: nextRoles },
+                          }))
+                        }
+                        roleInputName=""
+                        rolesJsonInputName=""
+                        label="Assign Roles (1 or Multiple)"
+                        compact
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="w-44">
+                          <CustomDropdown
+                            size="sm"
+                            value={sel.department}
+                            onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, department: v } }))}
+                            options={departmentOptions}
+                            aria-label="Assign department"
+                          />
+                        </div>
+                        <div className="w-48">
+                          <CustomDropdown
+                            size="sm"
+                            value={sel.shift}
+                            onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, shift: v } }))}
+                            options={shiftOptions}
+                            aria-label="Assign shift"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => handleApproveRequest(req.id)}
                         className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
                       >
                         Approve &amp; Add
@@ -445,6 +467,7 @@ export function StaffView({
                       >
                         Reject
                       </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -552,23 +575,30 @@ export function StaffView({
                         {s.isActive ? 'Active' : 'Suspended'}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-bold ${badge.bg}`}>
-                        {badge.label}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(s.roles && s.roles.length > 0 ? s.roles : [String(s.role)]).map((r) => {
+                        const rBadge = roleBadge(r);
+                        return (
+                          <span key={r} className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-bold ${rBadge.bg}`}>
+                            {rBadge.label}
+                          </span>
+                        );
+                      })}
                       <span className="text-[11px] text-muted-foreground">{s.department} · {s.shift}</span>
                     </div>
                     <div className="flex items-center gap-2 pt-1">
-                      {canManageStaffRow(s.role) ? (
+                      {canManageStaffRow(s.roles ?? [String(s.role)]) ? (
                         <>
                           <button
                             type="button"
                             onClick={() => {
                               setEditErr(null);
+                              const currentRoles = s.roles && s.roles.length > 0 ? s.roles : [String(s.role)];
                               setEditingStaff({
                                 id: s.id,
                                 fullName: s.fullName,
-                                role: s.role,
+                                role: currentRoles[0],
+                                roles: currentRoles,
                                 department: s.department,
                                 shift: s.shift,
                               });
@@ -633,11 +663,19 @@ export function StaffView({
                         <div className="text-xs sm:text-[13px] text-slate-600 font-medium mt-0.5">{s.email}</div>
                       </td>
                       <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-black ${badge.bg}`}
-                        >
-                          {badge.label}
-                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(s.roles && s.roles.length > 0 ? s.roles : [String(s.role)]).map((r) => {
+                            const rBadge = roleBadge(r);
+                            return (
+                              <span
+                                key={r}
+                                className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[11px] font-black ${rBadge.bg}`}
+                              >
+                                {rBadge.label}
+                              </span>
+                            );
+                          })}
+                        </div>
                         {s.invitedByName && (
                           <div className="mt-1 text-xs text-slate-500 font-semibold">
                             Invited by {s.invitedByName}
@@ -663,16 +701,18 @@ export function StaffView({
                         </span>
                       </td>
                       <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
-                        {canManageStaffRow(s.role) ? (
+                        {canManageStaffRow(s.roles ?? [String(s.role)]) ? (
                           <>
                             <button
                               type="button"
                               onClick={() => {
                                 setEditErr(null);
+                                const currentRoles = s.roles && s.roles.length > 0 ? s.roles : [String(s.role)];
                                 setEditingStaff({
                                   id: s.id,
                                   fullName: s.fullName,
-                                  role: s.role,
+                                  role: currentRoles[0],
+                                  roles: currentRoles,
                                   department: s.department,
                                   shift: s.shift,
                                 });
@@ -960,31 +1000,20 @@ export function StaffView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label id="staff-role-label" className="block font-bold text-slate-900 mb-1">Delegated Role</label>
-                  <CustomDropdown
-                    name="role"
-                    required
-                    defaultValue={data.allowedRoles.includes('frontdesk') ? 'frontdesk' : data.allowedRoles[0] || 'frontdesk'}
-                    size="sm"
-                    options={data.allowedRoles.map((r) => ({
-                      value: r,
-                      label: ROLE_LABELS[r as Role] || r,
-                    }))}
-                    aria-labelledby="staff-role-label"
-                  />
-                </div>
+              <MultiRolePicker
+                allowedRoles={data.allowedRoles}
+                defaultValue={[data.allowedRoles.includes('frontdesk') ? 'frontdesk' : data.allowedRoles[0] || 'frontdesk']}
+                label="Delegated Roles (Select 1 or Multiple, or pick a 1-Click Preset)"
+              />
 
-                <div>
-                  <label htmlFor="staff-department" className="block font-bold text-slate-900 mb-1">Department</label>
-                  <CustomDropdown
-                    name="department"
-                    defaultValue={departmentOptions[0]?.value || 'Front Office'}
-                    size="sm"
-                    options={departmentOptions}
-                  />
-                </div>
+              <div>
+                <label htmlFor="staff-department" className="block font-bold text-slate-900 mb-1">Primary Department</label>
+                <CustomDropdown
+                  name="department"
+                  defaultValue={departmentOptions[0]?.value || 'Front Office'}
+                  size="sm"
+                  options={departmentOptions}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1058,26 +1087,24 @@ export function StaffView({
                   className="h-9 w-full rounded-xl border border-slate-300 px-3 font-medium text-slate-900"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-900 mb-1">Role</label>
-                  <CustomDropdown
-                    value={editingStaff.role}
-                    onChange={(v) => setEditingStaff({ ...editingStaff, role: v })}
-                    options={data.allowedRoles.map((r) => ({
-                      value: r,
-                      label: ROLE_LABELS[r as Role] || r,
-                    }))}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-900 mb-1">Department</label>
-                  <CustomDropdown
-                    value={editingStaff.department}
-                    onChange={(v) => setEditingStaff({ ...editingStaff, department: v })}
-                    options={departmentOptions}
-                  />
-                </div>
+              <MultiRolePicker
+                allowedRoles={data.allowedRoles}
+                value={editingStaff.roles}
+                onChange={(nextRoles) =>
+                  setEditingStaff({ ...editingStaff, role: nextRoles[0], roles: nextRoles })
+                }
+                roleInputName=""
+                rolesJsonInputName=""
+                label="Assigned Roles (1 or Multiple)"
+                compact
+              />
+              <div>
+                <label className="block font-bold text-slate-900 mb-1">Department</label>
+                <CustomDropdown
+                  value={editingStaff.department}
+                  onChange={(v) => setEditingStaff({ ...editingStaff, department: v })}
+                  options={departmentOptions}
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-900 mb-1">Assigned Shift</label>

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { api, getMe } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { CorporateClient } from './corporate-client';
 
 export const metadata = {
@@ -14,9 +14,9 @@ export default async function CorporatePage() {
     api<any[]>('/hotel/corporate-accounts').catch(() => []),
   ]);
 
-  if (!['owner', 'manager', 'accountant', 'banquet_sales'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'accountant', 'banquet_sales'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent('Access Restricted: Corporate City Ledger is reserved for Accounts, Banquets & Sales, and Management.'),
     );

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { CaptainPosView } from './captain-pos-view';
 import type {
   OutletDto,
@@ -24,9 +24,9 @@ export default async function CaptainPosPage() {
     api<any[]>('/hotel/restaurant/zones').catch(() => []),
   ]);
 
-  if (!['owner', 'manager', 'night_auditor', 'frontdesk', 'fb_captain'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'night_auditor', 'frontdesk', 'fb_captain'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent('Access Restricted: Captain POS is restricted to F&B Captains, Front Desk, and Management.'),
     );

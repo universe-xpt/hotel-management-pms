@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, getEntitlements } from '@/lib/api';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { IncomeDashboardView } from './income-dashboard-view';
 import type { IncomeReportDto } from '@/app/(app)/income/types';
 
@@ -27,9 +28,10 @@ export default async function IncomePage({
   ]);
 
   // Strict Role-Based Access Control: Restricted to Property Owners & Accountants
-  if (me.role !== 'owner' && me.role !== 'accountant') {
+  if (!userHasAnyRole(me, ['owner', 'accountant'])) {
     redirect(
-      '/dashboard?error=' +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
           'Access Restricted: Finance, Income & Bookkeeping is strictly confidential and reserved for Property Owners and Accounts Officers.',
         ),
@@ -96,7 +98,7 @@ export default async function IncomePage({
       drawerAudit={drawerAudit}
       initialTab={initialTab}
       propertyName={me.property?.name ?? 'Grand Azure Hotel'}
-      role={me.role}
+      role={userHasAnyRole(me, ['owner']) ? 'owner' : 'accountant'}
       hasAccountingGl={Boolean(ent?.features?.[FEATURES.HOTEL_ACCOUNTING_GL])}
     />
   );

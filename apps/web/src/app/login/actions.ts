@@ -22,24 +22,24 @@ export async function selectProperty(fd: FormData) {
   if (rawValue.includes(':')) {
     const [tenantId, propertyId] = rawValue.split(':');
     if (!tenantId || !propertyId) redirect('/dashboard');
-    const result = await api<{ token: string; tenantSlug?: string; role?: string }>('/auth/switch-workspace', {
+    const result = await api<{ token: string; tenantSlug?: string; role?: string; roles?: string[] }>('/auth/switch-workspace', {
       method: 'POST',
       body: JSON.stringify({ tenantId, propertyId }),
     });
     clearSessionCache();
     await storeToken(result.token);
     revalidatePath('/', 'layout');
-    redirect(getRoleHomePath(result.role, result.tenantSlug));
+    redirect(getRoleHomePath(result.roles ?? result.role, result.tenantSlug));
   }
 
-  const result = await api<{ token: string; tenantSlug?: string; role?: string }>('/auth/select-property', {
+  const result = await api<{ token: string; tenantSlug?: string; role?: string; roles?: string[] }>('/auth/select-property', {
     method: 'POST',
     body: JSON.stringify({ propertyId: rawValue }),
   });
   clearSessionCache();
   await storeToken(result.token);
   revalidatePath('/', 'layout');
-  redirect(getRoleHomePath(result.role, result.tenantSlug));
+  redirect(getRoleHomePath(result.roles ?? result.role, result.tenantSlug));
 }
 
 export async function createProperty(fd: FormData) {

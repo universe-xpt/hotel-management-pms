@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { BanquetClient } from './banquet-client';
 
 export const metadata = {
@@ -21,9 +21,9 @@ export default async function BanquetsPage() {
     ]),
   ]);
 
-  if (!['owner', 'manager', 'banquet_sales', 'frontdesk', 'night_auditor', 'accountant'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'banquet_sales', 'frontdesk', 'night_auditor', 'accountant'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent('Access Restricted: Banquets & Events is reserved for Banquets & Sales, Front Desk, and Management.'),
     );

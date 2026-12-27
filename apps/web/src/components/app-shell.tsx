@@ -12,8 +12,8 @@ import { PaletteSelector } from './palette-selector';
 import { SubscriptionReminderPopup } from './subscription-reminder-popup';
 import { AiAssistantWidget } from './ai-assistant-widget';
 
-import type { WorkspaceOption } from '@erp/shared';
-import { getRoleLabel } from '@/lib/role-routing';
+import { hasAnyRole, type Role, type WorkspaceOption } from '@erp/shared';
+import { formatRoleSummary } from '@/lib/role-routing';
 
 type PropertyOption = { id: string; name: string };
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -51,6 +51,7 @@ export function AppShell({
   workspaces = [],
   fullName,
   role,
+  roles,
   plan,
   readOnly,
   items,
@@ -65,6 +66,7 @@ export function AppShell({
   workspaces?: WorkspaceOption[];
   fullName: string;
   role: string;
+  roles?: Role[];
   plan: string | null;
   readOnly: boolean;
   items: NavItem[];
@@ -73,6 +75,8 @@ export function AppShell({
   logout: FormAction;
 }) {
   const pathname = usePathname();
+  const effectiveRoles = (roles && roles.length > 0 ? roles : [role]) as Role[];
+  const isOwnerRole = hasAnyRole(effectiveRoles, ['owner']);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -228,7 +232,7 @@ export function AppShell({
                           : w.tenantName;
                       return {
                         value: `${w.tenantId}:${w.propertyId}`,
-                        label: `${baseLabel} (${getRoleLabel(w.role)})`,
+                        label: `${baseLabel} (${formatRoleSummary(w.role, w.roles)})`,
                       };
                     })
                   : properties.map((item) => ({
@@ -252,7 +256,7 @@ export function AppShell({
         </div>
 
         {/* Add Property Action for Owners */}
-        {role === 'owner' && (
+        {isOwnerRole && (
           <div className={`border-t border-border pt-3.5 ${collapsed ? 'lg:hidden' : ''}`}>
             <button
               type="button"
@@ -308,8 +312,8 @@ export function AppShell({
                 {fullName}
               </p>
               <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                <span className="capitalize text-[11px] font-medium text-muted-foreground">
-                  {role.replaceAll('_', ' ')}
+                <span className="capitalize text-[11px] font-medium text-muted-foreground" title={effectiveRoles.map((r) => formatRoleSummary(r)).join(', ')}>
+                  {formatRoleSummary(role, effectiveRoles)}
                 </span>
                 <span
                   className="inline-flex rounded-full border border-border bg-sidebar-accent px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sidebar-foreground/80"
@@ -455,7 +459,7 @@ export function AppShell({
                   Data can be inspected, but charges, check-ins, and modifications are paused.
                 </p>
               </div>
-              {role === 'owner' && (
+              {isOwnerRole && (
                 <Link
                   href="/upgrade"
                   className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition shrink-0"

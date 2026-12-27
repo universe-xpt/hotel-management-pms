@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { Banner, PageHeader } from '@/components/ui';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { ChannelView, type OtaChannelItem, type OtaSyncLog } from './channel-view';
 
 interface ChannelListResponse {
@@ -32,9 +33,10 @@ export default async function ChannelManagerPage({
     api<{ logs: OtaSyncLog[] }>('/hotel/channels/logs').catch(() => ({ logs: [] })),
   ]);
 
-  if (me.role !== 'owner' && me.role !== 'manager') {
+  if (!userHasAnyRole(me, ['owner', 'manager'])) {
     redirect(
-      '/dashboard?error=' +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
           'Access Restricted: OTA Channel Management is reserved for General Managers and Property Owners.',
         ),

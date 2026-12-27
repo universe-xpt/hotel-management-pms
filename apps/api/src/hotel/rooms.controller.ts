@@ -465,9 +465,10 @@ export class RoomsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(updateRoomStatusSchema)) b: { status: RoomStatus },
   ) {
-    const canManageRooms = hasPermission(user.role, PERMISSIONS.ROOM_MAINTENANCE_MANAGE);
+    const actorRoles = user.roles ?? [user.role];
+    const canManageRooms = hasPermission(actorRoles, PERMISSIONS.ROOM_MAINTENANCE_MANAGE);
     if (b.status === 'occupied') throw new BadRequestException({ code: 'LIFECYCLE_MANAGED', message: 'Room occupancy is controlled by reservation check-in/check-out.' });
-    if (user.role === 'housekeeping' && !['available', 'cleaning'].includes(b.status)) throw new ForbiddenException({ code: 'ROLE_FORBIDDEN', message: 'Housekeeping can only mark rooms as cleaning or ready.' });
+    if (!canManageRooms && actorRoles.includes('housekeeping') && !['available', 'cleaning'].includes(b.status)) throw new ForbiddenException({ code: 'ROLE_FORBIDDEN', message: 'Housekeeping can only mark rooms as cleaning or ready.' });
     if (b.status === 'maintenance' && !canManageRooms) throw new ForbiddenException({ code: 'ROLE_FORBIDDEN', message: 'Only an owner or manager can mark a room for maintenance.' });
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const current = (await c.query(`select status from rooms where id = $1 for update`, [id])).rows[0];
@@ -553,7 +554,7 @@ export class RoomsController {
     if (!['available', 'cleaning', 'maintenance'].includes(body.toStatus)) {
       throw new BadRequestException({ code: 'LIFECYCLE_MANAGED', message: 'Housekeeping status must be available, cleaning, or maintenance.' });
     }
-    const canManageRooms = hasPermission(user.role, PERMISSIONS.ROOM_MAINTENANCE_MANAGE);
+    const canManageRooms = hasPermission(user.roles ?? [user.role], PERMISSIONS.ROOM_MAINTENANCE_MANAGE);
     if (body.toStatus === 'maintenance' && !canManageRooms) {
       throw new ForbiddenException({ code: 'ROLE_FORBIDDEN', message: 'Only an owner or manager can mark a room for maintenance.' });
     }

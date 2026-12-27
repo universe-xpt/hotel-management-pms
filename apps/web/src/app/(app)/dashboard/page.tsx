@@ -6,7 +6,7 @@ import { Banner, btnCls, btnGhostCls, PageHeader, StatCard } from '@/components/
 import { ContingencySheetButton } from '@/components/contingency-sheet-button';
 import { QuickStartChecklist } from '@/components/quick-start-checklist';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { RoomBoard } from './room-board';
 
 interface Room {
@@ -37,8 +37,8 @@ export default async function Dashboard({
     api<Room[]>('/hotel/rooms').catch(() => []),
   ]);
 
-  if (!['owner', 'manager', 'frontdesk', 'night_auditor'].includes(me.role)) {
-    redirect(getRoleHomePath(me.role, me.tenant?.slug, me.email));
+  if (!userHasAnyRole(me, ['owner', 'manager', 'frontdesk', 'night_auditor'])) {
+    redirect(getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email));
   }
 
   const safeDash: Dash = dash ?? { totalRooms: 0, byStatus: {}, arrivalsToday: 0, departuresToday: 0 };

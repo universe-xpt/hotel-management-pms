@@ -14,7 +14,7 @@ export class PermissionGuard implements CanActivate {
     const required = this.reflector.getAllAndOverride<Permission[] | undefined>(PERMISSIONS_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (!required?.length) return true;
     const user = ctx.switchToHttp().getRequest().user;
-    if (!user || !required.every((permission) => hasPermission(user.role, permission))) {
+    if (!user || !required.every((permission) => hasPermission(user.roles ?? user.role, permission))) {
       throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Your role does not have permission to do this.' });
     }
     return true;

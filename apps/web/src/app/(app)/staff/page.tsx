@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { requireFeature, api, getMe } from '@/lib/api';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { FEATURES } from '@erp/shared';
 import { StaffView } from './staff-view';
 
@@ -11,9 +12,10 @@ export default async function StaffPage() {
     api<any[]>('/hotel/config/lookups').catch(() => []),
   ]);
 
-  if (me.role !== 'owner' && me.role !== 'manager') {
+  if (!userHasAnyRole(me, ['owner', 'manager'])) {
     redirect(
-      '/dashboard?error=' +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
           'Access Restricted: Staff Directory and permissions are restricted to General Managers and Property Owners.',
         ),

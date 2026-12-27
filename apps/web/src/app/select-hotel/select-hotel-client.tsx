@@ -11,6 +11,7 @@ export interface HotelChoiceCard {
   propertyId: string;
   propertyName: string;
   role: string;
+  roles?: string[];
   isCurrent?: boolean;
 }
 
@@ -139,10 +140,15 @@ export function SelectHotelClient({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                          {getRoleLabel(hotel.role)}
-                        </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {(hotel.roles && hotel.roles.length > 0 ? hotel.roles : [hotel.role]).map((r) => (
+                          <span
+                            key={r}
+                            className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-700"
+                          >
+                            {getRoleLabel(r)}
+                          </span>
+                        ))}
                         {isHq && (
                           <span className="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-900">
                             Platform HQ

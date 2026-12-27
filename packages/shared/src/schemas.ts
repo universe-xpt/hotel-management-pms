@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PLAN_KEYS, ROLES } from './features';
+import { PLAN_KEYS, ROLES, normalizeRolesList } from './features';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
 
@@ -62,11 +62,25 @@ export const switchWorkspaceSchema = z.object({
 });
 export type SwitchWorkspaceInput = z.infer<typeof switchWorkspaceSchema>;
 
-export const approveStaffRequestSchema = z.object({
-  role: z.enum(ROLES),
-  department: z.string().trim().min(2).max(80).default('Front Office'),
-  shift: z.string().trim().min(2).max(80).default('General'),
-});
+export const approveStaffRequestSchema = z
+  .object({
+    role: z.enum(ROLES).optional(),
+    roles: z.array(z.enum(ROLES)).min(1).max(11).optional(),
+    department: z.string().trim().min(2).max(80).default('Front Office'),
+    shift: z.string().trim().min(2).max(80).default('General'),
+  })
+  .refine((v) => Boolean(v.role || (v.roles && v.roles.length > 0)), {
+    message: 'Select at least one operational role',
+  })
+  .transform((v) => {
+    const normalized = normalizeRolesList(v.role ?? v.roles?.[0], v.roles);
+    return {
+      role: normalized[0],
+      roles: normalized,
+      department: v.department,
+      shift: v.shift,
+    };
+  });
 export type ApproveStaffRequestInput = z.infer<typeof approveStaffRequestSchema>;
 
 // --- Platform HQ Seller Attribution, Payment Proof, & Commission Schemas ---
@@ -594,20 +608,33 @@ export type SimulateOtaBookingInput = z.infer<typeof simulateOtaBookingSchema>;
 
 // --- Enterprise Delegation & Staff Provisioning Schemas ---
 
-export const createStaffSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(200),
-  fullName: z.string().trim().min(2, 'Full name is required').max(120),
-  role: z.enum(ROLES),
-  department: z.string().trim().min(2).max(80).default('Front Office'),
-  shift: z.string().trim().min(2).max(80).default('General'),
-  password: z
-    .string()
-    .max(200)
-    .optional()
-    .or(z.literal(''))
-    .transform((v) => (v && v.trim() ? v.trim() : undefined))
-    .refine((v) => v === undefined || v.length >= 8, 'Use at least 8 characters if setting a manual password'),
-});
+export const createStaffSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(200),
+    fullName: z.string().trim().min(2, 'Full name is required').max(120),
+    role: z.enum(ROLES).optional(),
+    roles: z.array(z.enum(ROLES)).min(1).max(11).optional(),
+    department: z.string().trim().min(2).max(80).default('Front Office'),
+    shift: z.string().trim().min(2).max(80).default('General'),
+    password: z
+      .string()
+      .max(200)
+      .optional()
+      .or(z.literal(''))
+      .transform((v) => (v && v.trim() ? v.trim() : undefined))
+      .refine((v) => v === undefined || v.length >= 8, 'Use at least 8 characters if setting a manual password'),
+  })
+  .refine((v) => Boolean(v.role || (v.roles && v.roles.length > 0)), {
+    message: 'Select at least one role for this team member',
+  })
+  .transform((v) => {
+    const normalized = normalizeRolesList(v.role ?? v.roles?.[0], v.roles);
+    return {
+      ...v,
+      role: normalized[0],
+      roles: normalized,
+    };
+  });
 
 export type CreateStaffInput = z.infer<typeof createStaffSchema>;
 

@@ -22,6 +22,7 @@ export default async function SelectHotelPage() {
       propertyId: h.propertyId,
       propertyName: h.propertyName,
       role: h.role,
+      roles: h.roles,
     }));
 
     return (
@@ -44,7 +45,7 @@ export default async function SelectHotelPage() {
   const workspaces = me.workspaces ?? [];
 
   if (workspaces.length <= 1) {
-    redirect(resolvePostLoginRedirect(me.tenant.slug, me.email, me.role));
+    redirect(resolvePostLoginRedirect(me.tenant.slug, me.email, me.roles ?? me.role));
   }
 
   const choices: HotelChoiceCard[] = workspaces.map((w) => ({
@@ -54,6 +55,7 @@ export default async function SelectHotelPage() {
     propertyId: w.propertyId,
     propertyName: w.propertyName,
     role: w.role,
+    roles: w.roles,
     isCurrent: w.tenantId === me.tenant.id && w.propertyId === me.property.id,
   }));
 

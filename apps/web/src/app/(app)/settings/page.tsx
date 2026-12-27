@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ROLES } from '@erp/shared';
 import { PageHeader } from '@/components/ui';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { api, getMe, getEntitlements } from '@/lib/api';
 import {
   SettingsView,
@@ -151,9 +152,10 @@ export default async function SettingsHubPage({
           : ['night_auditor', 'frontdesk', 'fb_captain', 'kitchen', 'storekeeper', 'banquet_sales', 'housekeeping', 'maintenance']));
 
   // Role Gate: Settings & Management Hub is strictly restricted to Manager or Owner level
-  if (me.role !== 'owner' && me.role !== 'manager') {
+  if (!userHasAnyRole(me, ['owner', 'manager'])) {
     redirect(
-      '/dashboard?error=' +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
           'Access Restricted: Property Management & Settings Hub is reserved for General Managers and Property Owners.',
         ),
@@ -172,7 +174,7 @@ export default async function SettingsHubPage({
         initialTab={tab || 'all'}
         initialOk={ok ?? null}
         initialError={error ?? null}
-        role={me.role}
+        role={userHasAnyRole(me, ['owner']) ? 'owner' : 'manager'}
         property={propertyProfile ? { ...me.property, ...propertyProfile } : me.property}
         rooms={rooms}
         types={types}

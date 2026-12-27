@@ -216,12 +216,24 @@ export async function onboardStaffSetting(fd: FormData) {
   const email = fd.get('email')?.toString().trim();
   const fullName = fd.get('fullName')?.toString().trim();
   const role = fd.get('role')?.toString().trim();
+  const rolesJson = fd.get('rolesJson')?.toString().trim();
   const department = fd.get('department')?.toString().trim();
   const shift = fd.get('shift')?.toString().trim();
   const rawPassword = fd.get('password')?.toString().trim();
 
-  if (!email || !fullName || !role) {
-    redirect('/settings?tab=staff&error=Email%2C+Full+Name%2C+and+Role+are+required.');
+  let roles: string[] | undefined;
+  if (rolesJson) {
+    try {
+      const parsed = JSON.parse(rolesJson);
+      if (Array.isArray(parsed) && parsed.length > 0) roles = parsed.map(String);
+    } catch {
+      // Fallback to single role field
+    }
+  }
+
+  const effectiveRoles = roles ?? (role ? [role] : []);
+  if (!email || !fullName || effectiveRoles.length === 0) {
+    redirect('/settings?tab=staff&error=Email%2C+Full+Name%2C+and+at+least+one+Role+are+required.');
   }
 
   if (rawPassword && rawPassword.length < 8) {
@@ -235,7 +247,8 @@ export async function onboardStaffSetting(fd: FormData) {
       body: JSON.stringify({
         email,
         fullName,
-        role,
+        role: effectiveRoles[0],
+        roles: effectiveRoles,
         department: department || 'Front Office',
         shift: shift || 'General',
         ...(rawPassword ? { password: rawPassword } : {}),
@@ -1020,7 +1033,7 @@ export async function updatePosTerminalAction(
 
 export async function updateStaffProfileSettingAction(
   id: string,
-  input: { fullName?: string; role?: string; department?: string; shift?: string },
+  input: { fullName?: string; role?: string; roles?: string[]; department?: string; shift?: string },
 ) {
   try {
     const res = await api<any>(`/users/${id}`, {

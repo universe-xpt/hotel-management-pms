@@ -1970,32 +1970,34 @@ test('Multi-hotel chooser triggers for every assigned role (same or different ro
 
   const mockRows = [
     {
-      tenantId: '11111111-1111-4111-8111-111111111111',
-      tenantSlug: 'hotel-alpha',
-      tenantName: 'Hotel Alpha',
-      userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      tenant_id: '11111111-1111-4111-8111-111111111111',
+      tenant_slug: 'hotel-alpha',
+      tenant_name: 'Hotel Alpha',
+      user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       email: 'staff@example.com',
-      fullName: 'Priya Sharma',
-      passwordHash: passHash,
-      authVersion: 1,
-      propertyId: 'aaaa1111-1111-4111-8111-111111111111',
-      propertyName: 'Hotel Alpha Main',
-      isDefault: true,
+      full_name: 'Priya Sharma',
+      password_hash: passHash,
+      auth_version: 1,
+      property_id: 'aaaa1111-1111-4111-8111-111111111111',
+      property_name: 'Hotel Alpha Main',
+      is_default: true,
       role: 'frontdesk',
+      roles: ['frontdesk', 'fb_captain'],
     },
     {
-      tenantId: '22222222-2222-4222-8222-222222222222',
-      tenantSlug: 'hotel-beta',
-      tenantName: 'Hotel Beta Resort',
-      userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      tenant_id: '22222222-2222-4222-8222-222222222222',
+      tenant_slug: 'hotel-beta',
+      tenant_name: 'Hotel Beta Resort',
+      user_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       email: 'staff@example.com',
-      fullName: 'Priya Sharma',
-      passwordHash: passHash,
-      authVersion: 2,
-      propertyId: 'bbbb2222-2222-4222-8222-222222222222',
-      propertyName: 'Hotel Beta Pool Wing',
-      isDefault: true,
+      full_name: 'Priya Sharma',
+      password_hash: passHash,
+      auth_version: 2,
+      property_id: 'bbbb2222-2222-4222-8222-222222222222',
+      property_name: 'Hotel Beta Pool Wing',
+      is_default: true,
       role: 'accountant',
+      roles: ['accountant'],
     },
   ];
 
@@ -2009,16 +2011,17 @@ test('Multi-hotel chooser triggers for every assigned role (same or different ro
       return fn({
         query: async (sql: string) => {
           if (sql.includes('from property_users pu')) {
-            const match = mockRows.find((r) => r.tenantId === tenantId && r.propertyId === propertyId);
+            const match = mockRows.find((r) => r.tenant_id === tenantId && r.property_id === propertyId);
             return {
               rows: match
                 ? [{
-                    id: match.userId,
+                    id: match.user_id,
                     email: match.email,
-                    fullName: match.fullName,
-                    authVersion: match.authVersion,
-                    tenantSlug: match.tenantSlug,
+                    fullName: match.full_name,
+                    authVersion: match.auth_version,
+                    tenantSlug: match.tenant_slug,
                     role: match.role,
+                    roles: match.roles,
                   }]
                 : [],
             };
@@ -2037,21 +2040,23 @@ test('Multi-hotel chooser triggers for every assigned role (same or different ro
 
   const authService = new AuthService(mockDb, mockJwt, mockAudit);
 
-  // Mixed-role user (frontdesk in Alpha, accountant in Beta) gets the hotel chooser
+  // Mixed-role user (frontdesk+fb_captain in Alpha, accountant in Beta) gets the hotel chooser
   const loginRes = await authService.login('staff@example.com', 'StaffSecret123!');
   assert.equal(loginRes.requiresHotelSelection, true);
   assert.equal(loginRes.hotels.length, 2);
   assert.equal(loginRes.hotels[0].role, 'frontdesk');
+  assert.deepEqual(loginRes.hotels[0].roles, ['frontdesk', 'fb_captain']);
   assert.equal(loginRes.hotels[1].role, 'accountant');
 
   // Selecting Hotel Beta returns token + that hotel's assigned accountant role
   const selected = await authService.selectWorkspace(
     loginRes.selectionToken,
-    mockRows[1].tenantId,
-    mockRows[1].propertyId,
+    mockRows[1].tenant_id,
+    mockRows[1].property_id,
   );
   assert.equal(selected.tenantSlug, 'hotel-beta');
   assert.equal(selected.role, 'accountant');
+  assert.deepEqual(selected.roles, ['accountant']);
   assert.ok(selected.token);
 });
 
@@ -2119,6 +2124,67 @@ test('Migration 072 and 11 industry-standard hospitality roles enforce least-pri
   assert.match(migration, /property_users_role_check/);
   assert.match(migration, /fb_captain/);
   assert.match(migration, /night_auditor/);
+});
+
+test('Migration 073 supports multi-role staff bundles, small hotel presets, and additive permission union', () => {
+  const {
+    STAFF_ROLE_PRESETS,
+    createStaffSchema,
+    approveStaffRequestSchema,
+    normalizeRolesList,
+    hasAnyRole,
+  } = require('@erp/shared');
+  const { canAssignRole, hasPermission } = require('../src/common/permissions');
+
+  assert.ok(STAFF_ROLE_PRESETS.length >= 4);
+  const allRounder = STAFF_ROLE_PRESETS.find((p: any) => p.id === 'small_hotel_all_rounder');
+  assert.ok(allRounder);
+  assert.ok(allRounder.roles.includes('frontdesk'));
+  assert.ok(allRounder.roles.includes('night_auditor'));
+  assert.ok(allRounder.roles.includes('fb_captain'));
+  assert.ok(!allRounder.roles.includes('owner'));
+  assert.ok(!allRounder.roles.includes('accountant'));
+
+  // Schemas accept multi-role bundles or single role cleanly
+  const multiCreate = createStaffSchema.safeParse({
+    email: 'allrounder@smallhotel.com',
+    fullName: 'Ravi Verma',
+    roles: ['frontdesk', 'fb_captain', 'night_auditor', 'housekeeping', 'maintenance'],
+  });
+  assert.equal(multiCreate.success, true);
+  assert.equal(multiCreate.data.role, 'frontdesk');
+  assert.deepEqual(multiCreate.data.roles, ['frontdesk', 'fb_captain', 'night_auditor', 'housekeeping', 'maintenance']);
+
+  const multiApprove = approveStaffRequestSchema.safeParse({
+    roles: ['housekeeping', 'maintenance'],
+  });
+  assert.equal(multiApprove.success, true);
+  assert.equal(multiApprove.data.role, 'housekeeping');
+  assert.deepEqual(multiApprove.data.roles, ['housekeeping', 'maintenance']);
+
+  // Additive permission union for Small Hotel All-Rounder
+  const combo = normalizeRolesList('frontdesk', ['fb_captain', 'night_auditor', 'storekeeper', 'maintenance']);
+  assert.equal(hasPermission(combo, PERMISSIONS.RESERVATION_WRITE), true);
+  assert.equal(hasPermission(combo, PERMISSIONS.RESTAURANT_SETTLE), true);
+  assert.equal(hasPermission(combo, PERMISSIONS.NIGHT_AUDIT_EXECUTE), true);
+  assert.equal(hasPermission(combo, PERMISSIONS.INVENTORY_MANAGE), true);
+  assert.equal(hasPermission(combo, PERMISSIONS.ROOM_MAINTENANCE_MANAGE), true);
+  assert.equal(hasPermission(combo, PERMISSIONS.ACCOUNTING_MANAGE), false);
+  assert.equal(hasPermission(combo, PERMISSIONS.PROPERTY_BANKING_MANAGE), false);
+  assert.equal(hasAnyRole(combo, ['owner', 'accountant']), false);
+
+  // Delegation guard prevents GM from creating or editing mixed-role bundle containing owner/accountant/manager
+  assert.equal(canAssignRole(['manager'], ['frontdesk', 'night_auditor', 'storekeeper', 'maintenance']), true);
+  assert.equal(canAssignRole(['manager'], ['frontdesk', 'accountant']), false);
+  assert.equal(canAssignRole(['owner', 'frontdesk'], ['frontdesk', 'accountant']), true);
+
+  const migration073 = readFileSync(
+    resolve(__dirname, '../../../db/migrations/073_multi_role_staff.sql'),
+    'utf8',
+  );
+  assert.match(migration073, /ADD COLUMN IF NOT EXISTS roles text\[\]/);
+  assert.match(migration073, /property_users_roles_check/);
+  assert.match(migration073, /resolve_login_identities/);
 });
 
 

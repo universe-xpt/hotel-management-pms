@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { api, getMe } from '@/lib/api';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { SuperAdminView, type SuperAdminOverviewDto } from './super-admin-view';
 
 export default async function SuperAdminPage({
@@ -13,9 +14,10 @@ export default async function SuperAdminPage({
     api<SuperAdminOverviewDto>('/super-admin/overview'),
   ]);
 
-  if (me.role !== 'owner') {
+  if (!userHasAnyRole(me, ['owner'])) {
     redirect(
-      '/dashboard?error=' +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent('Access denied: Super Admin console is restricted to organization owners and directors.'),
     );
   }

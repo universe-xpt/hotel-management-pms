@@ -17,9 +17,14 @@ import {
   CreateStaffInput,
   FEATURES,
   ROLES,
+  STAFF_ROLE_PRESETS,
   approveStaffRequestSchema,
   createStaffSchema,
+  hasAnyRole,
+  normalizeRolesList,
+  type Role,
 } from '@erp/shared';
+import { clearMembershipCache } from '../auth/jwt-auth.guard';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { MANAGER_DELEGATABLE_ROLES, canAssignRole } from '../common/permissions';
@@ -42,8 +47,18 @@ export class UsersController {
   @Get()
   async list(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const hasRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+          )
+        ).rowCount,
+      );
+
       const { rows } = await c.query(
         `select u.id, u.email, u.full_name as "fullName", pu.role,
+                ${hasRolesCol ? 'pu.roles,' : ''}
                 coalesce(pu.department, 'Operations') as "department",
                 coalesce(pu.shift, 'General') as "shift",
                 u.is_active as "isActive",
@@ -72,27 +87,32 @@ export class UsersController {
         [user.propertyId],
       );
 
-      // Caller permissions and allowed delegation roles
-      const allowedRoles =
-        user.role === 'owner'
-          ? [...ROLES]
-          : user.role === 'manager'
-          ? [...MANAGER_DELEGATABLE_ROLES]
-          : [];
+      const staffRows = rows.map((r: any) => {
+        const normalized = normalizeRolesList(r.role, r.roles);
+        return { ...r, role: normalized[0], roles: normalized };
+      });
 
-      // Hierarchy Breakdown
+      // Caller permissions and allowed delegation roles
+      const callerRoles = user.roles ?? [user.role];
+      const allowedRoles = hasAnyRole(callerRoles, ['owner'])
+        ? [...ROLES]
+        : hasAnyRole(callerRoles, ['manager'])
+        ? [...MANAGER_DELEGATABLE_ROLES]
+        : [];
+
+      // Hierarchy Breakdown (multi-role staff appear under every department they hold)
       const hierarchy = {
-        owners: rows.filter((r) => r.role === 'owner'),
-        managers: rows.filter((r) => r.role === 'manager'),
-        accountants: rows.filter((r) => r.role === 'accountant'),
-        nightAuditors: rows.filter((r) => r.role === 'night_auditor'),
-        frontdesk: rows.filter((r) => r.role === 'frontdesk'),
-        fbCaptains: rows.filter((r) => r.role === 'fb_captain'),
-        kitchen: rows.filter((r) => r.role === 'kitchen'),
-        storekeepers: rows.filter((r) => r.role === 'storekeeper'),
-        banquetSales: rows.filter((r) => r.role === 'banquet_sales'),
-        housekeeping: rows.filter((r) => r.role === 'housekeeping'),
-        maintenance: rows.filter((r) => r.role === 'maintenance'),
+        owners: staffRows.filter((r) => r.roles.includes('owner')),
+        managers: staffRows.filter((r) => r.roles.includes('manager')),
+        accountants: staffRows.filter((r) => r.roles.includes('accountant')),
+        nightAuditors: staffRows.filter((r) => r.roles.includes('night_auditor')),
+        frontdesk: staffRows.filter((r) => r.roles.includes('frontdesk')),
+        fbCaptains: staffRows.filter((r) => r.roles.includes('fb_captain')),
+        kitchen: staffRows.filter((r) => r.roles.includes('kitchen')),
+        storekeepers: staffRows.filter((r) => r.roles.includes('storekeeper')),
+        banquetSales: staffRows.filter((r) => r.roles.includes('banquet_sales')),
+        housekeeping: staffRows.filter((r) => r.roles.includes('housekeeping')),
+        maintenance: staffRows.filter((r) => r.roles.includes('maintenance')),
       };
 
       const hasStaffRequests = (
@@ -112,15 +132,17 @@ export class UsersController {
         : [];
 
       return {
-        staff: rows,
+        staff: staffRows,
         pendingRequests,
         hierarchy,
         callerRole: user.role,
+        callerRoles,
         allowedRoles,
+        presets: STAFF_ROLE_PRESETS,
         summary: {
-          total: rows.length,
-          active: rows.filter((r) => r.isActive).length,
-          inactive: rows.filter((r) => !r.isActive).length,
+          total: staffRows.length,
+          active: staffRows.filter((r) => r.isActive).length,
+          inactive: staffRows.filter((r) => !r.isActive).length,
           pendingRequests: pendingRequests.length,
         },
       };
@@ -133,7 +155,8 @@ export class UsersController {
     @Body(new ZodPipe(createStaffSchema)) body: CreateStaffInput,
   ) {
     // 1. Strict Role Delegation Hierarchy Check
-    if (!canAssignRole(user.role, body.role)) {
+    const targetRoles = normalizeRolesList(body.role, body.roles);
+    if (!canAssignRole(user.roles ?? [user.role], targetRoles)) {
       throw new ForbiddenException(
         'Only Property Owners can appoint Owners, General Managers, or Accountants. General Managers may appoint operational department staff.',
       );
@@ -143,7 +166,15 @@ export class UsersController {
     const rawPassword = body.password || randomBytes(24).toString('hex');
     const passwordHash = await hash(rawPassword, 10);
 
-    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+    const created = await this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const hasRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+          )
+        ).rowCount,
+      );
       // 2. Check user seat limit against subscription plan
       const {
         rows: [{ n }],
@@ -167,7 +198,6 @@ export class UsersController {
 
       if (existingUser) {
         targetUserId = existingUser.id;
-        // Update full name and ensure account is active when reassigned by owner/manager
         await c.query(`update users set full_name = $1, is_active = true where id = $2`, [
           body.fullName.trim(),
           targetUserId,
@@ -177,27 +207,46 @@ export class UsersController {
           `insert into users (tenant_id, email, password_hash, full_name, role)
            values ($1, $2, $3, $4, $5)
            returning id`,
-          [user.tenantId, email, passwordHash, body.fullName.trim(), body.role],
+          [user.tenantId, email, passwordHash, body.fullName.trim(), targetRoles[0]],
         );
         targetUserId = rows[0].id;
       }
 
-      // 4. Attach to current property with department, shift, and invited_by
-      await c.query(
-        `insert into property_users (tenant_id, property_id, user_id, role, department, shift, invited_by)
-         values ($1, $2, $3, $4, $5, $6, $7)
-         on conflict (tenant_id, property_id, user_id)
-         do update set role = excluded.role, department = excluded.department, shift = excluded.shift`,
-        [
-          user.tenantId,
-          user.propertyId,
-          targetUserId,
-          body.role,
-          body.department || 'Front Office',
-          body.shift || 'General',
-          user.id,
-        ],
-      );
+      // 4. Attach to current property with primary role, full roles[], department, shift, and invited_by
+      if (hasRolesCol) {
+        await c.query(
+          `insert into property_users (tenant_id, property_id, user_id, role, roles, department, shift, invited_by)
+           values ($1, $2, $3, $4, $5::text[], $6, $7, $8)
+           on conflict (tenant_id, property_id, user_id)
+           do update set role = excluded.role, roles = excluded.roles, department = excluded.department, shift = excluded.shift`,
+          [
+            user.tenantId,
+            user.propertyId,
+            targetUserId,
+            targetRoles[0],
+            targetRoles,
+            body.department || 'Front Office',
+            body.shift || 'General',
+            user.id,
+          ],
+        );
+      } else {
+        await c.query(
+          `insert into property_users (tenant_id, property_id, user_id, role, department, shift, invited_by)
+           values ($1, $2, $3, $4, $5, $6, $7)
+           on conflict (tenant_id, property_id, user_id)
+           do update set role = excluded.role, department = excluded.department, shift = excluded.shift`,
+          [
+            user.tenantId,
+            user.propertyId,
+            targetUserId,
+            targetRoles[0],
+            body.department || 'Front Office',
+            body.shift || 'General',
+            user.id,
+          ],
+        );
+      }
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -206,7 +255,8 @@ export class UsersController {
         entity: 'user',
         entityId: targetUserId,
         meta: {
-          role: body.role,
+          role: targetRoles[0],
+          roles: targetRoles,
           department: body.department,
           shift: body.shift,
           delegatedByUserId: user.id,
@@ -217,11 +267,14 @@ export class UsersController {
         id: targetUserId,
         email,
         fullName: body.fullName,
-        role: body.role,
+        role: targetRoles[0],
+        roles: targetRoles,
         department: body.department,
         shift: body.shift,
       };
     });
+    clearMembershipCache(created.id);
+    return created;
   }
 
   @Patch(':id')
@@ -232,6 +285,7 @@ export class UsersController {
     body: {
       fullName?: string;
       role?: string;
+      roles?: string[];
       department?: string;
       shift?: string;
     },
@@ -240,11 +294,22 @@ export class UsersController {
     if (body?.role && !validRoles.includes(body.role)) {
       throw new BadRequestException('Invalid role selected.');
     }
+    if (Array.isArray(body?.roles) && (body.roles.length === 0 || body.roles.some((r) => !validRoles.includes(r)))) {
+      throw new BadRequestException('Select at least one valid operational role.');
+    }
 
-    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+    const res = await this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const hasRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+          )
+        ).rowCount,
+      );
       const targetStaff = (
         await c.query(
-          `select pu.role, pu.department, pu.shift, u.full_name as "fullName"
+          `select pu.role, ${hasRolesCol ? 'pu.roles,' : ''} pu.department, pu.shift, u.full_name as "fullName"
            from property_users pu
            join users u on u.id = pu.user_id
            where pu.property_id = $1 and pu.user_id = $2`,
@@ -256,21 +321,32 @@ export class UsersController {
         throw new NotFoundException('Staff member not found in this property.');
       }
 
+      const existingRoles = normalizeRolesList(targetStaff.role, targetStaff.roles);
+      const nextRoles: Role[] =
+        Array.isArray(body?.roles) && body.roles.length > 0
+          ? normalizeRolesList(body.role ?? body.roles[0], body.roles)
+          : body?.role
+          ? normalizeRolesList(body.role, [body.role])
+          : existingRoles;
+
       if (
-        !canAssignRole(user.role, targetStaff.role) ||
-        (body.role && !canAssignRole(user.role, body.role as any))
+        !canAssignRole(user.roles ?? [user.role], existingRoles) ||
+        !canAssignRole(user.roles ?? [user.role], nextRoles)
       ) {
         throw new ForbiddenException(
           'Only Property Owners can edit or promote Owner, Manager, or Accountant accounts.',
         );
       }
 
-      if (user.id === targetUserId && body.role && body.role !== targetStaff.role) {
-        throw new BadRequestException('You cannot change your own role.');
+      const rolesChanged =
+        nextRoles.length !== existingRoles.length ||
+        nextRoles.some((r, idx) => r !== existingRoles[idx]);
+      if (user.id === targetUserId && rolesChanged) {
+        throw new BadRequestException('You cannot change your own roles.');
       }
 
       const nextName = body?.fullName?.trim() || targetStaff.fullName;
-      const nextRole = body?.role || targetStaff.role;
+      const nextRole = nextRoles[0];
       const nextDept = body?.department !== undefined ? body.department.trim() || 'Operations' : targetStaff.department;
       const nextShift = body?.shift !== undefined ? body.shift.trim() || 'General' : targetStaff.shift;
 
@@ -279,10 +355,17 @@ export class UsersController {
         targetUserId,
         user.tenantId,
       ]);
-      await c.query(
-        `update property_users set role = $1, department = $2, shift = $3 where property_id = $4 and user_id = $5`,
-        [nextRole, nextDept, nextShift, user.propertyId, targetUserId],
-      );
+      if (hasRolesCol) {
+        await c.query(
+          `update property_users set role = $1, roles = $2::text[], department = $3, shift = $4 where property_id = $5 and user_id = $6`,
+          [nextRole, nextRoles, nextDept, nextShift, user.propertyId, targetUserId],
+        );
+      } else {
+        await c.query(
+          `update property_users set role = $1, department = $2, shift = $3 where property_id = $4 and user_id = $5`,
+          [nextRole, nextDept, nextShift, user.propertyId, targetUserId],
+        );
+      }
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -290,7 +373,7 @@ export class UsersController {
         action: 'user.update',
         entity: 'user',
         entityId: targetUserId,
-        meta: { fullName: nextName, role: nextRole, department: nextDept, shift: nextShift },
+        meta: { fullName: nextName, role: nextRole, roles: nextRoles, department: nextDept, shift: nextShift },
       });
 
       return {
@@ -299,12 +382,15 @@ export class UsersController {
           id: targetUserId,
           fullName: nextName,
           role: nextRole,
+          roles: nextRoles,
           department: nextDept,
           shift: nextShift,
         },
         message: `Updated staff profile for "${nextName}".`,
       };
     });
+    clearMembershipCache(targetUserId);
+    return res;
   }
 
   @Patch(':id/status')
@@ -316,11 +402,18 @@ export class UsersController {
       throw new BadRequestException('You cannot deactivate your own account.');
     }
 
-    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
-      // Check target user's role in this property
+    const res = await this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const hasRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+          )
+        ).rowCount,
+      );
       const targetStaff = (
         await c.query(
-          `select pu.role, u.is_active as "isActive", u.full_name as "fullName"
+          `select pu.role, ${hasRolesCol ? 'pu.roles,' : ''} u.is_active as "isActive", u.full_name as "fullName"
            from property_users pu
            join users u on u.id = pu.user_id
            where pu.property_id = $1 and pu.user_id = $2`,
@@ -332,8 +425,8 @@ export class UsersController {
         throw new NotFoundException('Staff member not found in this property.');
       }
 
-      // Role delegation protection:
-      if (!canAssignRole(user.role, targetStaff.role)) {
+      const targetRoles = normalizeRolesList(targetStaff.role, targetStaff.roles);
+      if (!canAssignRole(user.roles ?? [user.role], targetRoles)) {
         throw new ForbiddenException(
           'General Managers cannot deactivate Property Owners, Accountants, or fellow Managers.',
         );
@@ -353,6 +446,8 @@ export class UsersController {
 
       return { id: targetUserId, isActive: newStatus, fullName: targetStaff.fullName };
     });
+    clearMembershipCache(targetUserId);
+    return res;
   }
 
   @Delete(':id')
@@ -364,10 +459,18 @@ export class UsersController {
       throw new BadRequestException('You cannot remove yourself from the property staff.');
     }
 
-    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+    const res = await this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const hasRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+          )
+        ).rowCount,
+      );
       const targetStaff = (
         await c.query(
-          `select pu.role, u.full_name as "fullName"
+          `select pu.role, ${hasRolesCol ? 'pu.roles,' : ''} u.full_name as "fullName"
            from property_users pu
            join users u on u.id = pu.user_id
            where pu.property_id = $1 and pu.user_id = $2`,
@@ -379,7 +482,8 @@ export class UsersController {
         throw new NotFoundException('Staff member not found in this property.');
       }
 
-      if (!canAssignRole(user.role, targetStaff.role)) {
+      const targetRoles = normalizeRolesList(targetStaff.role, targetStaff.roles);
+      if (!canAssignRole(user.roles ?? [user.role], targetRoles)) {
         throw new ForbiddenException(
           'General Managers cannot remove Property Owners, Accountants, or fellow Managers from the property.',
         );
@@ -396,11 +500,13 @@ export class UsersController {
         action: 'user.unassign',
         entity: 'user',
         entityId: targetUserId,
-        meta: { removedStaffRole: targetStaff.role, removedStaffName: targetStaff.fullName },
+        meta: { removedStaffRole: targetStaff.role, removedStaffRoles: targetRoles, removedStaffName: targetStaff.fullName },
       });
 
       return { success: true, removedUserId: targetUserId };
     });
+    clearMembershipCache(targetUserId);
+    return res;
   }
 
   @Post('requests/:id/approve')
@@ -409,13 +515,30 @@ export class UsersController {
     @Param('id') requestId: string,
     @Body(new ZodPipe(approveStaffRequestSchema)) body: ApproveStaffRequestInput,
   ) {
-    if (!canAssignRole(user.role, body.role)) {
+    const approvedRoles = normalizeRolesList(body.role, body.roles);
+    if (!canAssignRole(user.roles ?? [user.role], approvedRoles)) {
       throw new ForbiddenException(
         'Only Property Owners can approve requests as Owner, Manager, or Accountant. General Managers may approve departmental staff.',
       );
     }
 
-    return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+    const res = await this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const hasRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+          )
+        ).rowCount,
+      );
+      const hasReqRolesCol = Boolean(
+        (
+          await c.query(
+            `select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'staff_access_requests' and column_name = 'assigned_roles' limit 1`,
+          )
+        ).rowCount,
+      );
       const reqRow = (
         await c.query(
           `select id, email, full_name as "fullName"
@@ -462,34 +585,62 @@ export class UsersController {
             `insert into users (tenant_id, email, password_hash, full_name, role)
              values ($1, $2, $3, $4, $5)
              returning id`,
-            [user.tenantId, email, randomHash, reqRow.fullName, body.role],
+            [user.tenantId, email, randomHash, reqRow.fullName, approvedRoles[0]],
           )
         ).rows[0];
         targetUserId = inserted.id;
       }
 
-      await c.query(
-        `insert into property_users (tenant_id, property_id, user_id, role, department, shift, invited_by)
-         values ($1, $2, $3, $4, $5, $6, $7)
-         on conflict (tenant_id, property_id, user_id)
-         do update set role = excluded.role, department = excluded.department, shift = excluded.shift`,
-        [
-          user.tenantId,
-          user.propertyId,
-          targetUserId,
-          body.role,
-          body.department || 'Front Office',
-          body.shift || 'General',
-          user.id,
-        ],
-      );
+      if (hasRolesCol) {
+        await c.query(
+          `insert into property_users (tenant_id, property_id, user_id, role, roles, department, shift, invited_by)
+           values ($1, $2, $3, $4, $5::text[], $6, $7, $8)
+           on conflict (tenant_id, property_id, user_id)
+           do update set role = excluded.role, roles = excluded.roles, department = excluded.department, shift = excluded.shift`,
+          [
+            user.tenantId,
+            user.propertyId,
+            targetUserId,
+            approvedRoles[0],
+            approvedRoles,
+            body.department || 'Front Office',
+            body.shift || 'General',
+            user.id,
+          ],
+        );
+      } else {
+        await c.query(
+          `insert into property_users (tenant_id, property_id, user_id, role, department, shift, invited_by)
+           values ($1, $2, $3, $4, $5, $6, $7)
+           on conflict (tenant_id, property_id, user_id)
+           do update set role = excluded.role, department = excluded.department, shift = excluded.shift`,
+          [
+            user.tenantId,
+            user.propertyId,
+            targetUserId,
+            approvedRoles[0],
+            body.department || 'Front Office',
+            body.shift || 'General',
+            user.id,
+          ],
+        );
+      }
 
-      await c.query(
-        `update staff_access_requests
-         set status = 'approved', assigned_role = $2, reviewed_by = $3, reviewed_at = now()
-         where id = $1`,
-        [requestId, body.role, user.id],
-      );
+      if (hasReqRolesCol) {
+        await c.query(
+          `update staff_access_requests
+           set status = 'approved', assigned_role = $2, assigned_roles = $3::text[], reviewed_by = $4, reviewed_at = now()
+           where id = $1`,
+          [requestId, approvedRoles[0], approvedRoles, user.id],
+        );
+      } else {
+        await c.query(
+          `update staff_access_requests
+           set status = 'approved', assigned_role = $2, reviewed_by = $3, reviewed_at = now()
+           where id = $1`,
+          [requestId, approvedRoles[0], user.id],
+        );
+      }
 
       await this.audit.log(c, {
         tenantId: user.tenantId,
@@ -497,14 +648,17 @@ export class UsersController {
         action: 'user.request_approve',
         entity: 'staff_access_request',
         entityId: requestId,
-        meta: { email, role: body.role, department: body.department, shift: body.shift },
+        meta: { email, role: approvedRoles[0], roles: approvedRoles, department: body.department, shift: body.shift },
       });
 
       return {
         success: true,
-        message: `Approved ${reqRow.fullName} (${email}) as ${body.role.toUpperCase()}. They can now sign in with Google 1-Click.`,
+        userId: targetUserId,
+        message: `Approved ${reqRow.fullName} (${email}) with ${approvedRoles.length} role(s). They can now sign in with Google 1-Click.`,
       };
     });
+    clearMembershipCache(res.userId);
+    return res;
   }
 
   @Post('requests/:id/reject')

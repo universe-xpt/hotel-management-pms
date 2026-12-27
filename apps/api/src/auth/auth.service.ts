@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, ServiceUnavailableE
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomInt } from 'node:crypto';
 import { compare, hash, hashSync } from 'bcryptjs';
-import type { MeDto } from '@erp/shared';
+import { normalizeRolesList, type MeDto, type Role } from '@erp/shared';
 import type { UpdateOwnProfileInput } from '@erp/shared';
 import type { RequestEmailChangeInput } from '@erp/shared';
 import type { ChangePasswordInput, RequestPasswordResetInput, ResetPasswordInput } from '@erp/shared';
@@ -27,12 +27,25 @@ interface ResolvedWorkspace {
   propertyId: string;
   propertyName: string;
   isDefault: boolean;
-  role: string;
+  role: Role;
+  roles: Role[];
 }
 
 @Injectable()
 export class AuthService {
   constructor(private readonly db: DbService, private readonly jwt: JwtService, private readonly audit: AuditService) {}
+
+  private async hasRolesArrayColumn(): Promise<boolean> {
+    try {
+      const res = await this.db.query(
+        `select 1 from information_schema.columns
+         where table_schema = 'public' and table_name = 'property_users' and column_name = 'roles' limit 1`,
+      );
+      return Number(res.rowCount ?? 0) > 0;
+    } catch {
+      return false;
+    }
+  }
 
   private async resolveIdentitiesByEmail(email: string, optionalTenantSlug?: string): Promise<ResolvedWorkspace[]> {
     const cleanEmail = email.toLowerCase().trim();
@@ -44,16 +57,31 @@ export class AuthService {
 
     if (hasResolverFn) {
       const { rows } = await this.db.query(
-        `select tenant_id as "tenantId", tenant_slug as "tenantSlug", tenant_name as "tenantName",
-                user_id as "userId", email, full_name as "fullName", password_hash as "passwordHash",
-                auth_version as "authVersion", property_id as "propertyId", property_name as "propertyName",
-                is_default as "isDefault", role
-         from resolve_login_identities($1)`,
+        `select * from resolve_login_identities($1)`,
         [cleanEmail],
       );
-      return cleanSlug ? rows.filter((r: any) => String(r.tenantSlug).toLowerCase() === cleanSlug) : rows;
+      const mapped: ResolvedWorkspace[] = rows.map((r: any) => {
+        const normalized = normalizeRolesList(r.role, r.roles);
+        return {
+          tenantId: r.tenant_id,
+          tenantSlug: r.tenant_slug,
+          tenantName: r.tenant_name,
+          userId: r.user_id,
+          email: r.email,
+          fullName: r.full_name,
+          passwordHash: r.password_hash,
+          authVersion: r.auth_version,
+          propertyId: r.property_id,
+          propertyName: r.property_name,
+          isDefault: Boolean(r.is_default),
+          role: normalized[0],
+          roles: normalized,
+        };
+      });
+      return cleanSlug ? mapped.filter((r) => String(r.tenantSlug).toLowerCase() === cleanSlug) : mapped;
     }
 
+    const hasRolesCol = await this.hasRolesArrayColumn();
     const tenantsRes = cleanSlug
       ? await this.db.query(`select id, slug, name from tenants where slug = $1 and status = 'active'`, [cleanSlug])
       : await this.db.query(`select id, slug, name from tenants where status = 'active' order by created_at asc`);
@@ -63,7 +91,7 @@ export class AuthService {
       const rows = await this.db.withTenant(t.id, null, async (c) => (
         await c.query(
           `select u.id as "userId", u.email, u.full_name as "fullName", u.password_hash as "passwordHash",
-                  u.auth_version as "authVersion", pu.role, p.id as "propertyId", p.name as "propertyName",
+                  u.auth_version as "authVersion", pu.role, ${hasRolesCol ? 'pu.roles,' : ''} p.id as "propertyId", p.name as "propertyName",
                   p.is_default as "isDefault"
            from users u
            join property_users pu on pu.tenant_id = u.tenant_id and pu.user_id = u.id
@@ -75,6 +103,7 @@ export class AuthService {
       ).rows);
 
       for (const r of rows) {
+        const normalized = normalizeRolesList(r.role, r.roles);
         results.push({
           tenantId: t.id,
           tenantSlug: t.slug,
@@ -87,7 +116,8 @@ export class AuthService {
           propertyId: r.propertyId,
           propertyName: r.propertyName,
           isDefault: Boolean(r.isDefault),
-          role: r.role,
+          role: normalized[0],
+          roles: normalized,
         });
       }
     }
@@ -124,6 +154,7 @@ export class AuthService {
         email: chosen.email,
         fullName: chosen.fullName,
         role: chosen.role,
+        roles: chosen.roles,
       };
     }
 
@@ -148,6 +179,7 @@ export class AuthService {
         propertyId: w.propertyId,
         propertyName: w.propertyName,
         role: w.role,
+        roles: w.roles,
       })),
     };
   }
@@ -195,9 +227,10 @@ export class AuthService {
       throw new UnauthorizedException({ code: 'WORKSPACE_NOT_ALLOWED', message: 'You do not have access to that hotel.' });
     }
 
+    const hasRolesCol = await this.hasRolesArrayColumn();
     const verified = await this.db.withTenant(tenantId, propertyId, async (c) => (
       await c.query(
-        `select u.id, u.email, u.full_name as "fullName", u.auth_version as "authVersion", t.slug as "tenantSlug", pu.role
+        `select u.id, u.email, u.full_name as "fullName", u.auth_version as "authVersion", t.slug as "tenantSlug", pu.role${hasRolesCol ? ', pu.roles' : ''}
          from property_users pu
          join users u on u.tenant_id = pu.tenant_id and u.id = pu.user_id
          join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
@@ -211,12 +244,14 @@ export class AuthService {
       throw new UnauthorizedException({ code: 'PROPERTY_ACCESS_DENIED', message: 'Access to that hotel is inactive or revoked.' });
     }
 
+    const verifiedRoles = normalizeRolesList(verified.role, verified.roles);
     return {
       token: await this.issueToken(verified.id, tenantId, propertyId, verified.authVersion),
       tenantSlug: verified.tenantSlug,
       email: verified.email,
       fullName: verified.fullName,
-      role: verified.role,
+      role: verifiedRoles[0],
+      roles: verifiedRoles,
     };
   }
 
@@ -240,13 +275,15 @@ export class AuthService {
       email: chosen.email,
       fullName: chosen.fullName,
       role: chosen.role,
+      roles: chosen.roles,
     };
   }
 
   async selectProperty(userId: string, tenantId: string, propertyId: string) {
+    const hasRolesCol = await this.hasRolesArrayColumn();
     const member = await this.db.withTenant(tenantId, propertyId, async (c) => (
       await c.query(
-        `select pu.role, u.auth_version, t.slug as "tenantSlug"
+        `select pu.role, ${hasRolesCol ? 'pu.roles,' : ''} u.auth_version, t.slug as "tenantSlug"
          from property_users pu
          join users u on u.tenant_id = pu.tenant_id and u.id = pu.user_id
          join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
@@ -256,17 +293,20 @@ export class AuthService {
       )
     ).rows[0]);
     if (!member) throw new UnauthorizedException({ code: 'PROPERTY_ACCESS_DENIED', message: 'You do not have access to that property' });
+    const memberRoles = normalizeRolesList(member.role, member.roles);
     return {
       token: await this.issueToken(userId, tenantId, propertyId, member.auth_version),
       tenantSlug: member.tenantSlug,
-      role: member.role,
+      role: memberRoles[0],
+      roles: memberRoles,
     };
   }
 
   async me(userId: string, tenantId: string, propertyId: string): Promise<MeDto> {
+    const hasRolesCol = await this.hasRolesArrayColumn();
     return this.db.withTenant(tenantId, propertyId, async (c) => {
       const row = (await c.query(
-        `select u.id, u.email, u.full_name, u.phone, pu.role, t.id as tid, t.slug, t.name, t.vertical, t.currency,
+        `select u.id, u.email, u.full_name, u.phone, pu.role, ${hasRolesCol ? 'pu.roles,' : ''} t.id as tid, t.slug, t.name, t.vertical, t.currency,
                 p.id as property_id, p.name as property_name, p.timezone as property_timezone, p.currency as property_currency,
                 coalesce(p.default_check_in_time, '12:00') as default_check_in_time,
                 coalesce(p.default_check_out_time, '11:00') as default_check_out_time,
@@ -282,11 +322,14 @@ export class AuthService {
       if (!row) throw new UnauthorizedException({ code: 'BAD_TOKEN', message: 'Your session has expired. Sign in again' });
 
       const properties = (await c.query(
-        `select p.id, p.name, pu.role
+        `select p.id, p.name, pu.role${hasRolesCol ? ', pu.roles' : ''}
          from property_users pu join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
          where pu.user_id = $1 and p.status = 'active' order by p.is_default desc, p.name`,
         [userId],
-      )).rows;
+      )).rows.map((pRow: any) => {
+        const pRoles = normalizeRolesList(pRow.role, pRow.roles);
+        return { id: pRow.id, name: pRow.name, role: pRoles[0], roles: pRoles };
+      });
 
       const allWorkspaces = await this.resolveIdentitiesByEmail(row.email);
       const seenWs = new Set<string>();
@@ -303,11 +346,13 @@ export class AuthService {
           tenantName: w.tenantName,
           propertyId: w.propertyId,
           propertyName: w.propertyName,
-          role: w.role as any,
+          role: w.role,
+          roles: w.roles,
         }));
 
+      const activeRoles = normalizeRolesList(row.role, row.roles);
       return {
-        id: row.id, email: row.email, fullName: row.full_name, phone: row.phone, role: row.role,
+        id: row.id, email: row.email, fullName: row.full_name, phone: row.phone, role: activeRoles[0], roles: activeRoles,
         tenant: { id: row.tid, slug: row.slug, name: row.name, vertical: row.vertical, currency: row.currency },
         property: {
           id: row.property_id,

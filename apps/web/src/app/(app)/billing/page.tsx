@@ -5,7 +5,7 @@ import { btnCls, EmptyState, PageHeader } from '@/components/ui';
 import { Banner } from '@/components/banner';
 import { CustomDropdown } from '@/components/dropdown';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { FolioView, type FolioData } from './folio-view';
 import {
   GroupBillingView,
@@ -56,9 +56,9 @@ export default async function BillingPage({
     .filter((r) => r.status !== 'cancelled' || r.id === reservationId)
     .sort((a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9));
 
-  if (!['owner', 'manager', 'accountant', 'night_auditor', 'frontdesk'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'accountant', 'night_auditor', 'frontdesk'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent(
           'Access Restricted: Billing & Folio Cashiering is restricted to Front Desk, Accounts, and Management.',
@@ -82,7 +82,7 @@ export default async function BillingPage({
       {/* Receiver UPI Configuration Bar */}
       <UpiReceiverBanner
         upiSettings={upiSettings}
-        isOwner={me.role === 'owner'}
+        isOwner={userHasAnyRole(me, ['owner'])}
         propertyName={me.property?.name ?? 'Hotel'}
         reservationId={reservationId}
       />
@@ -186,7 +186,15 @@ export default async function BillingPage({
               folioData={folioData}
               currency={currency}
               readOnly={ent.readOnly}
-              userRole={me.role}
+              userRole={
+                userHasAnyRole(me, ['owner'])
+                  ? 'owner'
+                  : userHasAnyRole(me, ['manager'])
+                  ? 'manager'
+                  : userHasAnyRole(me, ['accountant'])
+                  ? 'accountant'
+                  : me.role
+              }
               ancillaryServices={ancillaryServices}
               propertyUpi={
                 upiSettings

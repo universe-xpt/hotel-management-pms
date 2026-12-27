@@ -259,7 +259,7 @@ export class BillingController {
         upiId: property.upiId ?? '',
         upiMerchantName: property.upiMerchantName || property.name,
         paymentWebhookKey: property.paymentWebhookKey ?? null,
-        isOwner: user.role === 'owner',
+        isOwner: (user.roles ?? [user.role]).includes('owner'),
       };
     });
   }
@@ -272,7 +272,7 @@ export class BillingController {
   ) {
     // Hard role enforcement: ONLY the hotel owner can modify the receiver UPI ID.
     // Managers, receptionists, frontdesk, housekeeping are strictly prohibited.
-    if (user.role !== 'owner') {
+    if (!(user.roles ?? [user.role]).includes('owner')) {
       throw new ForbiddenException({
         code: 'OWNER_ONLY_BANKING',
         message: 'Only the property owner has the authority to configure or change the receiver UPI ID. Managers, receptionists, and front desk staff are strictly restricted to prevent unauthorized diversion of funds.',
@@ -750,8 +750,9 @@ export class BillingController {
         });
       }
 
-      const canIssueDiscretionaryRefund =
-        user.role === 'owner' || user.role === 'manager' || user.role === 'accountant';
+      const canIssueDiscretionaryRefund = (user.roles ?? [user.role]).some(
+        (r) => r === 'owner' || r === 'manager' || r === 'accountant',
+      );
       if (!canIssueDiscretionaryRefund && refundAmt > overpayment + 0.01) {
         throw new ForbiddenException({
           code: 'OVERPAYMENT_LIMIT_EXCEEDED',

@@ -6,7 +6,7 @@ import { ContingencySheetButton } from '@/components/contingency-sheet-button';
 import { FormSubmit } from '@/components/form-submit';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { runNightAudit } from './actions';
 
 interface NightAuditStatus {
@@ -65,12 +65,12 @@ export default async function NightAuditPage({
     api<NightAuditLog[]>('/hotel/night-audit/history').catch(() => []),
   ]);
 
-  if (!['owner', 'manager', 'night_auditor'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'night_auditor', 'frontdesk'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent(
-          'Access Restricted: Night Audit & Day Close is restricted to Night Auditors, General Managers, and Property Owners.',
+          'Access Restricted: Night Audit & Day Close is restricted to Front Desk, Night Auditors, General Managers, and Property Owners.',
         ),
     );
   }

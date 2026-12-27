@@ -368,8 +368,81 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   maintenance: [PERMISSIONS.ROOM_READ, PERMISSIONS.ROOM_STATUS_UPDATE, PERMISSIONS.ROOM_MAINTENANCE_MANAGE],
 };
 
-export function roleHasPermission(role: Role, permission: Permission) {
-  return ROLE_PERMISSIONS[role].includes(permission);
+export interface StaffRolePreset {
+  id: string;
+  label: string;
+  badge: string;
+  description: string;
+  roles: readonly Role[];
+}
+
+export const STAFF_ROLE_PRESETS: readonly StaffRolePreset[] = [
+  {
+    id: 'small_hotel_all_rounder',
+    label: '🏨 Small Hotel All-Rounder',
+    badge: '6 Roles',
+    description: 'Ideal for 5–25 room hotels: Front Desk + Night Audit + Dining + Store Stock + Housekeeping + Maintenance (excludes Owner P&L & Bank Keys).',
+    roles: ['frontdesk', 'night_auditor', 'fb_captain', 'storekeeper', 'housekeeping', 'maintenance'],
+  },
+  {
+    id: 'frontdesk_dining_audit',
+    label: '🛎️ Reception + Dining + Night Audit',
+    badge: '3 Roles',
+    description: 'Common mid-size desk setup: Room Check-in/Folios, Restaurant POS & Daily Night Audit.',
+    roles: ['frontdesk', 'night_auditor', 'fb_captain'],
+  },
+  {
+    id: 'fnb_kitchen_stores',
+    label: '🍽️ F&B + Kitchen + Stores Combo',
+    badge: '3 Roles',
+    description: 'Restaurant & F&B Lead who also updates Kitchen KOTs, Recipe BOMs & Store Inventory.',
+    roles: ['fb_captain', 'kitchen', 'storekeeper'],
+  },
+  {
+    id: 'housekeeping_maintenance',
+    label: '🧹 Housekeeping + Maintenance',
+    badge: '2 Roles',
+    description: 'Handles room cleaning readiness plus reporting/clearing Out-of-Order repair blocks.',
+    roles: ['housekeeping', 'maintenance'],
+  },
+  {
+    id: 'banquets_finance',
+    label: '💼 Banquets Sales + Accounts',
+    badge: '2 Roles',
+    description: 'Manages weddings/events, corporate city ledger, GST billing & bookkeeping reconciliation.',
+    roles: ['banquet_sales', 'accountant'],
+  },
+];
+
+export function normalizeRolesList(primaryRole?: Role | string | null, rolesList?: readonly (Role | string)[] | null): Role[] {
+  const validSet = new Set<string>(ROLES);
+  const out: Role[] = [];
+  const pushValid = (r?: Role | string | null) => {
+    if (!r) return;
+    if (validSet.has(r) && !out.includes(r as Role)) {
+      out.push(r as Role);
+    }
+  };
+  pushValid(primaryRole);
+  if (Array.isArray(rolesList)) {
+    for (const r of rolesList) pushValid(r);
+  }
+  return out.length > 0 ? out : ['frontdesk'];
+}
+
+export function roleHasPermission(roleOrRoles: Role | readonly Role[], permission: Permission) {
+  const list: readonly Role[] = Array.isArray(roleOrRoles)
+    ? roleOrRoles
+    : [roleOrRoles as Role];
+  return list.some((r) => ROLE_PERMISSIONS[r]?.includes(permission) ?? false);
+}
+
+export function hasAnyRole(userRoleOrRoles: Role | readonly Role[] | undefined | null, allowed: readonly Role[]): boolean {
+  if (!userRoleOrRoles) return false;
+  const list: readonly Role[] = Array.isArray(userRoleOrRoles)
+    ? userRoleOrRoles
+    : [userRoleOrRoles as Role];
+  return list.some((r) => allowed.includes(r));
 }
 
 export interface EntitlementsDto {
@@ -391,6 +464,7 @@ export interface WorkspaceOption {
   propertyId: string;
   propertyName: string;
   role: Role;
+  roles?: Role[];
 }
 
 export interface MeDto {
@@ -399,6 +473,7 @@ export interface MeDto {
   fullName: string;
   phone: string | null;
   role: Role;
+  roles: Role[];
   tenant: { id: string; slug: string; name: string; vertical: 'hotel' | 'hospital'; currency: string };
   property: {
     id: string;
@@ -410,6 +485,6 @@ export interface MeDto {
     tagline?: string | null;
     contactPhone?: string | null;
   };
-  properties: { id: string; name: string; role: Role }[];
+  properties: { id: string; name: string; role: Role; roles?: Role[] }[];
   workspaces?: WorkspaceOption[];
 }

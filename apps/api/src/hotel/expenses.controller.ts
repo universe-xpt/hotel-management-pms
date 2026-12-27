@@ -52,8 +52,10 @@ export class ExpensesController {
       `;
       const params: any[] = [user.propertyId];
 
-      // Role-Based Privacy: Reception (frontdesk) only sees today's shift vouchers, never historical expenses
-      if (user.role === 'frontdesk') {
+      const actorRoles = user.roles ?? [user.role];
+      const isPrivileged = actorRoles.some((r) => ['owner', 'accountant', 'manager', 'night_auditor'].includes(r));
+      // Role-Based Privacy: Pure frontdesk only sees today's shift vouchers, never historical expenses
+      if (!isPrivileged && actorRoles.includes('frontdesk')) {
         query += ` and expense_date = current_date`;
       } else {
         if (startDate) {
@@ -283,6 +285,8 @@ export class ExpensesController {
   @RequirePermission(PERMISSIONS.EXPENSES_VIEW)
   async getDrawerMovements(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const actorRoles = user.roles ?? [user.role];
+      const isPrivileged = actorRoles.some((r) => ['owner', 'accountant', 'manager', 'night_auditor'].includes(r));
       try {
         const res = await c.query(
           `select id, drawer_date::text as "drawerDate", movement_type as "movementType",
@@ -292,7 +296,7 @@ export class ExpensesController {
                   created_at as "createdAt"
            from cash_drawer_movements
            where tenant_id = $1 and property_id = $2
-             ${user.role === 'frontdesk' ? "and (drawer_date = current_date or status = 'PENDING_APPROVAL')" : ''}
+             ${!isPrivileged && actorRoles.includes('frontdesk') ? "and (drawer_date = current_date or status = 'PENDING_APPROVAL')" : ''}
            order by (case when status = 'PENDING_APPROVAL' then 0 else 1 end), created_at desc
            limit 60`,
           [user.tenantId, user.propertyId],
@@ -720,6 +724,8 @@ export class ExpensesController {
   @RequirePermission(PERMISSIONS.EXPENSES_VIEW)
   async getCashDeposits(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
+      const actorRoles = user.roles ?? [user.role];
+      const isPrivileged = actorRoles.some((r) => ['owner', 'accountant', 'manager', 'night_auditor'].includes(r));
       try {
         const res = await c.query(
           `select id, amount::float8 as amount, destination, reference, notes, status,
@@ -728,7 +734,7 @@ export class ExpensesController {
                   deposit_date::text as "depositDate", created_at as "createdAt"
            from cash_deposits
            where tenant_id = $1 and property_id = $2
-             ${user.role === 'frontdesk' ? "and (deposit_date = current_date or status = 'PENDING_APPROVAL')" : ''}
+             ${!isPrivileged && actorRoles.includes('frontdesk') ? "and (deposit_date = current_date or status = 'PENDING_APPROVAL')" : ''}
            order by (case when status = 'PENDING_APPROVAL' then 0 else 1 end), created_at desc
            limit 60`,
           [user.tenantId, user.propertyId],

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { InventoryClient } from './inventory-client';
 
 export const metadata = {
@@ -45,9 +45,9 @@ export default async function InventoryPage({
     ]),
   ]);
 
-  if (!['owner', 'manager', 'storekeeper', 'kitchen', 'accountant'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'storekeeper', 'kitchen', 'accountant'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent(
           'Access Restricted: Stores & Stock Inventory is reserved for Storekeepers, Kitchen Chefs, Accounts, and Management.',

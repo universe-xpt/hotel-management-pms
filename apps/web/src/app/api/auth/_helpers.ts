@@ -70,6 +70,7 @@ export interface PendingHotelChoice {
   propertyId: string;
   propertyName: string;
   role: string;
+  roles?: string[];
 }
 
 export interface PendingHotelChoicesPayload {
@@ -119,6 +120,10 @@ export async function storeAuthSessionCookie(token: string) {
   });
 }
 
-export function resolvePostLoginRedirect(tenant: string, email: string, role?: string | null): string {
-  return getRoleHomePath(role, tenant, email);
+export function resolvePostLoginRedirect(
+  tenant: string,
+  email: string,
+  roleOrRoles?: string | readonly string[] | null,
+): string {
+  return getRoleHomePath(roleOrRoles, tenant, email);
 }

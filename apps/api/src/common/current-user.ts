@@ -6,6 +6,7 @@ export interface AuthUser {
   tenantId: string;
   propertyId: string;
   role: Role;
+  roles: Role[];
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {

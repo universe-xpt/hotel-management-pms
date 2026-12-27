@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { HOSPITALITY_PLAN_TIERS, type FeatureKey } from '@erp/shared';
 import { PageHeader } from '@/components/ui';
 import { getEntitlements, getMe, getPlans, getSubscriptionDetails } from '@/lib/api';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { FEATURE_LABELS } from '@/lib/features';
 import { PlanCards } from './plan-cards';
 
@@ -18,9 +19,10 @@ export default async function UpgradePage({
     getSubscriptionDetails().catch(() => null),
   ]);
 
-  if (me.role !== 'owner') {
+  if (!userHasAnyRole(me, ['owner'])) {
     redirect(
-      '/dashboard?error=' +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
           'Access Restricted: Subscription Plans and Software Invoicing can only be managed by Property Owners.',
         ),
@@ -61,7 +63,7 @@ export default async function UpgradePage({
       <PlanCards
         tiers={activeTiers}
         currentPlan={ent.plan}
-        isOwner={me.role === 'owner'}
+        isOwner={userHasAnyRole(me, ['owner'])}
         highlightFeature={feature}
         subDetails={subDetails}
         hotelName={me.property.name}

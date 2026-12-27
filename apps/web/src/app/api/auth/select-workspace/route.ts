@@ -50,7 +50,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      redirectUrl: resolvePostLoginRedirect(data.tenantSlug || '', data.email || '', data.role),
+      redirectUrl: resolvePostLoginRedirect(
+        data.tenantSlug || '',
+        data.email || '',
+        data.roles ?? data.role,
+      ),
     });
   } catch (err) {
     console.error('[/api/auth/select-workspace] Error:', err);

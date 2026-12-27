@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ROLE_LABELS, ROLES, type Role } from '@erp/shared';
 import { ThemeSettingsSection } from '@/components/theme-settings-section';
+import { MultiRolePicker } from '@/components/multi-role-picker';
 import {
   btnCls,
   btnGhostCls,
@@ -661,6 +662,7 @@ export function SettingsView({
     id: string;
     fullName: string;
     role: string;
+    roles: string[];
     department: string;
     shift: string;
   } | null>(null);
@@ -4195,18 +4197,17 @@ export function SettingsView({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-foreground/80 mb-1">Assigned Role</label>
-                  <CustomDropdown
-                    name="role"
-                    defaultValue="frontdesk"
-                    options={(allowedStaffRoles && allowedStaffRoles.length > 0
-                      ? allowedStaffRoles
-                      : ROLES.filter((r) => r !== 'owner')
-                    ).map((r) => ({
-                      value: r,
-                      label: ROLE_LABELS[r as Role] || r,
-                    }))}
-                    aria-label="Staff role selection"
+                  <MultiRolePicker
+                    allowedRoles={
+                      allowedStaffRoles && allowedStaffRoles.length > 0
+                        ? allowedStaffRoles
+                        : isOwner
+                        ? [...ROLES]
+                        : ROLES.filter((r) => !['owner', 'manager', 'accountant'].includes(r))
+                    }
+                    defaultValue={['frontdesk']}
+                    label="Assigned Roles (1 or Multiple, or 1-Click Preset)"
+                    compact
                   />
                 </div>
                 <div>
@@ -4416,16 +4417,20 @@ export function SettingsView({
               </div>
               <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
                 {safeUsers.map((u: any) => {
+                  const memberRoles: string[] =
+                    Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'frontdesk'];
                   const canManageMember =
-                    isOwner || !['owner', 'manager', 'accountant'].includes(u.role);
+                    isOwner || !memberRoles.some((r) => ['owner', 'manager', 'accountant'].includes(r));
                   return (
                     <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-foreground">{u.fullName}</span>
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
-                            {ROLE_LABELS[u.role as Role] || u.role}
-                          </span>
+                          {memberRoles.map((r) => (
+                            <span key={r} className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
+                              {ROLE_LABELS[r as Role] || r}
+                            </span>
+                          ))}
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             u.isActive !== false
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -4438,7 +4443,7 @@ export function SettingsView({
                           {u.email} {u.department ? `· ${u.department}` : ''} {u.shift ? `· ${u.shift}` : ''}
                         </p>
                       </div>
-                      {canManageMember && u.role !== 'owner' && (
+                      {canManageMember && !memberRoles.includes('owner') && (
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -4447,7 +4452,8 @@ export function SettingsView({
                               setEditingStaff({
                                 id: u.id,
                                 fullName: u.fullName || '',
-                                role: u.role || 'frontdesk',
+                                role: memberRoles[0],
+                                roles: memberRoles,
                                 department: u.department || 'Front Office',
                                 shift: u.shift || 'Morning Shift',
                               })
@@ -8371,7 +8377,8 @@ export function SettingsView({
                 setEditBusy(true);
                 const res = await updateStaffProfileSettingAction(editingStaff.id, {
                   fullName: editingStaff.fullName,
-                  role: editingStaff.role,
+                  role: editingStaff.roles[0] || editingStaff.role,
+                  roles: editingStaff.roles,
                   department: editingStaff.department,
                   shift: editingStaff.shift,
                 });
@@ -8390,42 +8397,42 @@ export function SettingsView({
                 <label className="block font-bold mb-1">Full Name *</label>
                 <input name="fullName" data-validate="person-name" required value={editingStaff.fullName} onChange={(e) => setEditingStaff({ ...editingStaff, fullName: e.target.value })} className={inputCls} />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-bold mb-1">Role</label>
-                  <CustomDropdown
-                    size="sm"
-                    value={editingStaff.role}
-                    onChange={(v) => setEditingStaff({ ...editingStaff, role: v })}
-                    options={(allowedStaffRoles && allowedStaffRoles.length > 0
-                      ? allowedStaffRoles
-                      : ROLES.filter((r) => r !== 'owner')
-                    ).map((r) => ({
-                      value: r,
-                      label: ROLE_LABELS[r as Role] || r,
-                    }))}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Department</label>
-                  <CustomDropdown
-                    size="sm"
-                    value={editingStaff.department}
-                    onChange={(v) => setEditingStaff({ ...editingStaff, department: v })}
-                    options={(departmentsList.length > 0
-                      ? departmentsList
-                      : [
-                          { label: 'Front Office', icon: '🛎️' },
-                          { label: 'Housekeeping', icon: '🧹' },
-                          { label: 'F&B Service', icon: '🍽️' },
-                          { label: 'Kitchen / Culinary', icon: '🍳' },
-                          { label: 'Accounts & Finance', icon: '📊' },
-                          { label: 'Maintenance & Engineering', icon: '🔧' },
-                          { label: 'Management', icon: '👔' },
-                        ]
-                    ).map((d: any) => ({ value: d.label, label: `${d.icon || '🏢'} ${d.label}` }))}
-                  />
-                </div>
+              <MultiRolePicker
+                allowedRoles={
+                  allowedStaffRoles && allowedStaffRoles.length > 0
+                    ? allowedStaffRoles
+                    : isOwner
+                    ? [...ROLES]
+                    : ROLES.filter((r) => !['owner', 'manager', 'accountant'].includes(r))
+                }
+                value={editingStaff.roles}
+                onChange={(next) =>
+                  setEditingStaff({ ...editingStaff, role: next[0], roles: next })
+                }
+                roleInputName=""
+                rolesJsonInputName=""
+                label="Assigned Roles (1 or Multiple)"
+                compact
+              />
+              <div>
+                <label className="block font-bold mb-1">Department</label>
+                <CustomDropdown
+                  size="sm"
+                  value={editingStaff.department}
+                  onChange={(v) => setEditingStaff({ ...editingStaff, department: v })}
+                  options={(departmentsList.length > 0
+                    ? departmentsList
+                    : [
+                        { label: 'Front Office', icon: '🛎️' },
+                        { label: 'Housekeeping', icon: '🧹' },
+                        { label: 'F&B Service', icon: '🍽️' },
+                        { label: 'Kitchen / Culinary', icon: '🍳' },
+                        { label: 'Accounts & Finance', icon: '📊' },
+                        { label: 'Maintenance & Engineering', icon: '🔧' },
+                        { label: 'Management', icon: '👔' },
+                      ]
+                  ).map((d: any) => ({ value: d.label, label: `${d.icon || '🏢'} ${d.label}` }))}
+                />
               </div>
               <div>
                 <label className="block font-bold mb-1">Shift</label>

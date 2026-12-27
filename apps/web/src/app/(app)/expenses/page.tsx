@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
-import { getRoleHomePath } from '@/lib/role-routing';
+import { getRoleHomePath, userHasAnyRole } from '@/lib/role-routing';
 import { ExpenseClient } from './expense-client';
 
 export const metadata = {
@@ -43,13 +43,21 @@ export default async function ExpensesPage() {
     ]),
   ]);
 
-  if (!['owner', 'manager', 'accountant', 'night_auditor', 'frontdesk', 'storekeeper'].includes(me.role)) {
+  if (!userHasAnyRole(me, ['owner', 'manager', 'accountant', 'night_auditor', 'frontdesk', 'storekeeper'])) {
     redirect(
-      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+      getRoleHomePath(me.roles ?? me.role, me.tenant?.slug, me.email) +
         '?error=' +
         encodeURIComponent('Access Restricted: Expenses & Vendors is reserved for Accounts, Storekeepers, Front Desk, and Management.'),
     );
   }
+
+  const effectiveExpenseRole = userHasAnyRole(me, ['owner'])
+    ? 'owner'
+    : userHasAnyRole(me, ['accountant'])
+    ? 'accountant'
+    : userHasAnyRole(me, ['manager'])
+    ? 'manager'
+    : me.role;
 
   return (
     <ExpenseClient
@@ -61,7 +69,7 @@ export default async function ExpensesPage() {
       initialDeposits={cashDeposits}
       initialDrawerMovements={drawerMovements}
       initialDrawerAudit={drawerAudit}
-      role={me.role}
+      role={effectiveExpenseRole}
     />
   );
 }
