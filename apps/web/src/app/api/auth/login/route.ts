@@ -82,7 +82,11 @@ export async function POST(req: Request) {
     }
 
     await storeAuthSessionCookie(body.token);
-    const redirectUrl = resolvePostLoginRedirect(body.tenantSlug || tenant || '', body.email || email);
+    const redirectUrl = resolvePostLoginRedirect(
+      body.tenantSlug || tenant || '',
+      body.email || email,
+      body.role,
+    );
 
     if (!contentType.includes('application/json')) {
       return NextResponse.redirect(new URL(redirectUrl, req.url), 303);

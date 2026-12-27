@@ -1963,6 +1963,98 @@ test('Migration 071 and email-first auth schemas work without Property Organizat
   assert.match(migration, /users_lower_email_active_idx/);
 });
 
+test('Multi-hotel chooser triggers for every assigned role (same or different roles per hotel) and returns role on selection', async () => {
+  const { AuthService } = require('../src/auth/auth.service');
+  const { hashSync } = require('bcryptjs');
+  const passHash = hashSync('StaffSecret123!', 10);
+
+  const mockRows = [
+    {
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      tenantSlug: 'hotel-alpha',
+      tenantName: 'Hotel Alpha',
+      userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      email: 'staff@example.com',
+      fullName: 'Priya Sharma',
+      passwordHash: passHash,
+      authVersion: 1,
+      propertyId: 'aaaa1111-1111-4111-8111-111111111111',
+      propertyName: 'Hotel Alpha Main',
+      isDefault: true,
+      role: 'frontdesk',
+    },
+    {
+      tenantId: '22222222-2222-4222-8222-222222222222',
+      tenantSlug: 'hotel-beta',
+      tenantName: 'Hotel Beta Resort',
+      userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      email: 'staff@example.com',
+      fullName: 'Priya Sharma',
+      passwordHash: passHash,
+      authVersion: 2,
+      propertyId: 'bbbb2222-2222-4222-8222-222222222222',
+      propertyName: 'Hotel Beta Pool Wing',
+      isDefault: true,
+      role: 'accountant',
+    },
+  ];
+
+  const mockDb: any = {
+    query: async (sql: string) => {
+      if (sql.includes('to_regprocedure')) return { rows: [{ ok: true }] };
+      if (sql.includes('resolve_login_identities')) return { rows: mockRows };
+      return { rows: [] };
+    },
+    withTenant: async (tenantId: string, propertyId: string | null, fn: (c: any) => Promise<any>) => {
+      return fn({
+        query: async (sql: string) => {
+          if (sql.includes('from property_users pu')) {
+            const match = mockRows.find((r) => r.tenantId === tenantId && r.propertyId === propertyId);
+            return {
+              rows: match
+                ? [{
+                    id: match.userId,
+                    email: match.email,
+                    fullName: match.fullName,
+                    authVersion: match.authVersion,
+                    tenantSlug: match.tenantSlug,
+                    role: match.role,
+                  }]
+                : [],
+            };
+          }
+          return { rows: [] };
+        },
+      });
+    },
+  };
+
+  const mockJwt: any = {
+    signAsync: async (p: any) => Buffer.from(JSON.stringify(p)).toString('base64url'),
+    verifyAsync: async (t: string) => JSON.parse(Buffer.from(t, 'base64url').toString('utf8')),
+  };
+  const mockAudit: any = { log: async () => undefined };
+
+  const authService = new AuthService(mockDb, mockJwt, mockAudit);
+
+  // Mixed-role user (frontdesk in Alpha, accountant in Beta) gets the hotel chooser
+  const loginRes = await authService.login('staff@example.com', 'StaffSecret123!');
+  assert.equal(loginRes.requiresHotelSelection, true);
+  assert.equal(loginRes.hotels.length, 2);
+  assert.equal(loginRes.hotels[0].role, 'frontdesk');
+  assert.equal(loginRes.hotels[1].role, 'accountant');
+
+  // Selecting Hotel Beta returns token + that hotel's assigned accountant role
+  const selected = await authService.selectWorkspace(
+    loginRes.selectionToken,
+    mockRows[1].tenantId,
+    mockRows[1].propertyId,
+  );
+  assert.equal(selected.tenantSlug, 'hotel-beta');
+  assert.equal(selected.role, 'accountant');
+  assert.ok(selected.token);
+});
+
 
 
 

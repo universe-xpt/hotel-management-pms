@@ -208,7 +208,7 @@ export class SuperAdminController {
         const mgrEmail = body.manager.email.toLowerCase().trim();
         const existingUser = (
           await c.query(
-            `select id, email, full_name as "fullName" from users where tenant_id = $1 and email = $2`,
+            `select id, email, full_name as "fullName" from users where tenant_id = $1 and lower(trim(email)) = $2`,
             [user.tenantId, mgrEmail],
           )
         ).rows[0];
@@ -217,6 +217,7 @@ export class SuperAdminController {
 
         if (existingUser) {
           managerUserId = existingUser.id;
+          await c.query(`update users set is_active = true where id = $1`, [managerUserId]);
           createdManager = {
             id: existingUser.id,
             email: existingUser.email,

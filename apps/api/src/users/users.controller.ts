@@ -149,7 +149,7 @@ export class UsersController {
       // 3. Check if user already exists in this tenant
       let targetUserId: string;
       const existingUser = (
-        await c.query(`select id from users where tenant_id = $1 and email = $2`, [
+        await c.query(`select id from users where tenant_id = $1 and lower(trim(email)) = $2`, [
           user.tenantId,
           email,
         ])
@@ -157,8 +157,8 @@ export class UsersController {
 
       if (existingUser) {
         targetUserId = existingUser.id;
-        // Update full name if needed
-        await c.query(`update users set full_name = $1 where id = $2`, [
+        // Update full name and ensure account is active when reassigned by owner/manager
+        await c.query(`update users set full_name = $1, is_active = true where id = $2`, [
           body.fullName.trim(),
           targetUserId,
         ]);

@@ -14,6 +14,13 @@ async function storeToken(token: string) {
   });
 }
 
+function resolveWorkspacePath(tenantSlug?: string, role?: string) {
+  if (tenantSlug === 'platform-hq') return '/platform-admin';
+  if (role === 'housekeeping') return '/housekeeping';
+  if (role === 'accountant') return '/income';
+  return '/dashboard';
+}
+
 export async function selectProperty(fd: FormData) {
   const rawValue = String(fd.get('propertyId') ?? '').trim();
   if (!rawValue) redirect('/dashboard');
@@ -21,24 +28,24 @@ export async function selectProperty(fd: FormData) {
   if (rawValue.includes(':')) {
     const [tenantId, propertyId] = rawValue.split(':');
     if (!tenantId || !propertyId) redirect('/dashboard');
-    const result = await api<{ token: string; tenantSlug?: string }>('/auth/switch-workspace', {
+    const result = await api<{ token: string; tenantSlug?: string; role?: string }>('/auth/switch-workspace', {
       method: 'POST',
       body: JSON.stringify({ tenantId, propertyId }),
     });
     clearSessionCache();
     await storeToken(result.token);
     revalidatePath('/', 'layout');
-    redirect(result.tenantSlug === 'platform-hq' ? '/platform-admin' : '/dashboard');
+    redirect(resolveWorkspacePath(result.tenantSlug, result.role));
   }
 
-  const result = await api<{ token: string }>('/auth/select-property', {
+  const result = await api<{ token: string; tenantSlug?: string; role?: string }>('/auth/select-property', {
     method: 'POST',
     body: JSON.stringify({ propertyId: rawValue }),
   });
   clearSessionCache();
   await storeToken(result.token);
   revalidatePath('/', 'layout');
-  redirect('/dashboard');
+  redirect(resolveWorkspacePath(result.tenantSlug, result.role));
 }
 
 export async function createProperty(fd: FormData) {

@@ -44,7 +44,7 @@ export default async function SelectHotelPage() {
   const workspaces = me.workspaces ?? [];
 
   if (workspaces.length <= 1) {
-    redirect(resolvePostLoginRedirect(me.tenant.slug, me.email));
+    redirect(resolvePostLoginRedirect(me.tenant.slug, me.email, me.role));
   }
 
   const choices: HotelChoiceCard[] = workspaces.map((w) => ({

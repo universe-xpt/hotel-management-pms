@@ -219,14 +219,21 @@ export function AppShell({
               size="sm"
               options={
                 workspaces.length > 1
-                  ? workspaces.map((w) => ({
-                      value: `${w.tenantId}:${w.propertyId}`,
-                      label:
+                  ? workspaces.map((w) => {
+                      const baseLabel =
                         w.propertyName &&
                         w.propertyName.trim().toLowerCase() !== w.tenantName.trim().toLowerCase()
                           ? `${w.tenantName} — ${w.propertyName}`
-                          : w.tenantName,
-                    }))
+                          : w.tenantName;
+                      const roleLabel =
+                        w.role === 'frontdesk'
+                          ? 'Front Desk'
+                          : w.role.charAt(0).toUpperCase() + w.role.slice(1);
+                      return {
+                        value: `${w.tenantId}:${w.propertyId}`,
+                        label: `${baseLabel} (${roleLabel})`,
+                      };
+                    })
                   : properties.map((item) => ({
                       value: item.id,
                       label: item.name,

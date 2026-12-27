@@ -65,7 +65,11 @@ export async function POST(req: Request) {
     }
 
     await storeAuthSessionCookie(body.token);
-    const redirectUrl = resolvePostLoginRedirect(body.tenantSlug || cleanTenant || '', body.email || cleanEmail);
+    const redirectUrl = resolvePostLoginRedirect(
+      body.tenantSlug || cleanTenant || '',
+      body.email || cleanEmail,
+      body.role,
+    );
 
     return NextResponse.json({ ok: true, redirectUrl });
   } catch (err) {

@@ -39,6 +39,9 @@ export default async function Dashboard({
   if (me.role === 'housekeeping') {
     redirect('/housekeeping');
   }
+  if (me.role === 'accountant') {
+    redirect('/income');
+  }
 
   const safeDash: Dash = dash ?? { totalRooms: 0, byStatus: {}, arrivalsToday: 0, departuresToday: 0 };
   const safeByStatus = safeDash.byStatus ?? {};

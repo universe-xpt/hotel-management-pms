@@ -24,6 +24,17 @@ const ROLE_LABELS: Record<string, string> = {
   captain: 'F&B Captain',
 };
 
+const ROLE_ACTIONS: Record<string, string> = {
+  owner: 'Open Owner Dashboard',
+  manager: 'Open Manager Dashboard',
+  accountant: 'Open Finance & Accounts',
+  frontdesk: 'Open Front Desk',
+  housekeeping: 'Open Housekeeping',
+  cashier: 'Open Cashier Desk',
+  kitchen: 'Open Kitchen Display',
+  captain: 'Open F&B Captain',
+};
+
 export function SelectHotelClient({
   mode,
   email,
@@ -177,7 +188,13 @@ export function SelectHotelClient({
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-600 group-hover:text-crimson">
-                    <span>{isBusy ? 'Opening dashboard...' : isHq ? 'Open HQ Portal' : 'Open Dashboard'}</span>
+                    <span>
+                      {isBusy
+                        ? 'Opening dashboard...'
+                        : isHq
+                        ? 'Open HQ Portal'
+                        : ROLE_ACTIONS[hotel.role] || 'Open Dashboard'}
+                    </span>
                     <span>→</span>
                   </div>
                 </button>

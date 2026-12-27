@@ -118,12 +118,18 @@ export async function storeAuthSessionCookie(token: string) {
   });
 }
 
-export function resolvePostLoginRedirect(tenant: string, email: string): string {
+export function resolvePostLoginRedirect(tenant: string, email: string, role?: string | null): string {
   const tenantSlug = tenant.toLowerCase();
   const emailVal = email.toLowerCase();
-  return tenantSlug === 'platform-hq' ||
+  if (
+    tenantSlug === 'platform-hq' ||
     emailVal === 'founder@antigravity-erp.com' ||
     emailVal === 'ops@antigravity-erp.com'
-    ? '/platform-admin'
-    : '/dashboard';
+  ) {
+    return '/platform-admin';
+  }
+  const cleanRole = (role || '').toLowerCase();
+  if (cleanRole === 'housekeeping') return '/housekeeping';
+  if (cleanRole === 'accountant') return '/income';
+  return '/dashboard';
 }

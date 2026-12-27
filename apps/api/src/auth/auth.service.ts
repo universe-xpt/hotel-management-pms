@@ -123,6 +123,7 @@ export class AuthService {
         tenantSlug: chosen.tenantSlug,
         email: chosen.email,
         fullName: chosen.fullName,
+        role: chosen.role,
       };
     }
 
@@ -196,7 +197,7 @@ export class AuthService {
 
     const verified = await this.db.withTenant(tenantId, propertyId, async (c) => (
       await c.query(
-        `select u.id, u.email, u.full_name as "fullName", u.auth_version as "authVersion", t.slug as "tenantSlug"
+        `select u.id, u.email, u.full_name as "fullName", u.auth_version as "authVersion", t.slug as "tenantSlug", pu.role
          from property_users pu
          join users u on u.tenant_id = pu.tenant_id and u.id = pu.user_id
          join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
@@ -215,6 +216,7 @@ export class AuthService {
       tenantSlug: verified.tenantSlug,
       email: verified.email,
       fullName: verified.fullName,
+      role: verified.role,
     };
   }
 
@@ -237,21 +239,28 @@ export class AuthService {
       tenantSlug: chosen.tenantSlug,
       email: chosen.email,
       fullName: chosen.fullName,
+      role: chosen.role,
     };
   }
 
   async selectProperty(userId: string, tenantId: string, propertyId: string) {
     const member = await this.db.withTenant(tenantId, propertyId, async (c) => (
       await c.query(
-        `select pu.role, u.auth_version from property_users pu
+        `select pu.role, u.auth_version, t.slug as "tenantSlug"
+         from property_users pu
          join users u on u.tenant_id = pu.tenant_id and u.id = pu.user_id
          join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
+         join tenants t on t.id = pu.tenant_id
          where pu.user_id = $1 and pu.property_id = $2 and u.is_active and p.status = 'active'`,
         [userId, propertyId],
       )
     ).rows[0]);
     if (!member) throw new UnauthorizedException({ code: 'PROPERTY_ACCESS_DENIED', message: 'You do not have access to that property' });
-    return { token: await this.issueToken(userId, tenantId, propertyId, member.auth_version) };
+    return {
+      token: await this.issueToken(userId, tenantId, propertyId, member.auth_version),
+      tenantSlug: member.tenantSlug,
+      role: member.role,
+    };
   }
 
   async me(userId: string, tenantId: string, propertyId: string): Promise<MeDto> {
@@ -531,12 +540,12 @@ export class AuthService {
     if (!challenge) throw invalidPasswordToken();
 
     const newHash = await hash(input.newPassword, 12);
-    return this.db.withTenant(challenge.tenant_id, null, async (c) => {
+    const verifiedEmail = await this.db.withTenant(challenge.tenant_id, null, async (c) => {
       const current = (await c.query(
         `select expires_at, consumed_at from user_password_reset_tokens where token_hash = $1 for update`, [tokenHash],
       )).rows[0];
       if (!current || current.consumed_at || new Date(current.expires_at).getTime() <= Date.now()) throw invalidPasswordToken();
-      const user = (await c.query(`select id from users where tenant_id = $1 and id = $2 and is_active`, [challenge.tenant_id, challenge.user_id])).rows[0];
+      const user = (await c.query(`select id, email from users where tenant_id = $1 and id = $2 and is_active`, [challenge.tenant_id, challenge.user_id])).rows[0];
       if (!user) throw invalidPasswordToken();
       await c.query(
         `update users set password_hash = $3, auth_version = auth_version + 1 where tenant_id = $1 and id = $2`,
@@ -552,8 +561,33 @@ export class AuthService {
         entityId: challenge.user_id,
         meta: { sessionsRevoked: true },
       });
-      return { message: 'Password reset. Sign in with your new password.' };
+      return String(user.email);
     });
+
+    // Keep password login in sync across all active hotel workspaces assigned to the same verified email
+    const allWorkspaces = await this.resolveIdentitiesByEmail(verifiedEmail);
+    const syncedUsers = new Set<string>([`${challenge.tenant_id}:${challenge.user_id}`]);
+    for (const w of allWorkspaces) {
+      const key = `${w.tenantId}:${w.userId}`;
+      if (syncedUsers.has(key)) continue;
+      syncedUsers.add(key);
+      await this.db.withTenant(w.tenantId, null, async (c) => {
+        await c.query(
+          `update users set password_hash = $3, auth_version = auth_version + 1 where tenant_id = $1 and id = $2 and is_active`,
+          [w.tenantId, w.userId, newHash],
+        );
+        await this.audit.log(c, {
+          tenantId: w.tenantId,
+          userId: w.userId,
+          action: 'user.password.reset_synced',
+          entity: 'user',
+          entityId: w.userId,
+          meta: { syncedAcrossWorkspaces: true },
+        }).catch(() => undefined);
+      });
+    }
+
+    return { message: 'Password reset. Sign in with your new password.' };
   }
 
   async sendEmailOtp(email: string, optionalTenantSlug?: string) {
@@ -598,6 +632,12 @@ export class AuthService {
       [primary.tenantId, primary.userId, primary.email, otpHash],
     );
 
+    const uniqueTenantNames = Array.from(new Set(candidates.map((c) => c.tenantName)));
+    const workspaceLabel =
+      uniqueTenantNames.length > 1
+        ? 'your Aura PMS hotel accounts'
+        : primary.tenantName;
+
     // Send email via Resend if credentials are present, else log to dev console
     if (env.resendApiKey && env.emailFrom) {
       try {
@@ -614,7 +654,7 @@ export class AuthService {
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
                 <h2 style="color: #0f172a; margin-top: 0; font-size: 20px;">Your One-Time Login Code</h2>
-                <p style="color: #475569; font-size: 14px; line-height: 1.5;">Use the verification code below to sign in to <strong>${escapeHtml(primary.tenantName)}</strong> on Aura PMS:</p>
+                <p style="color: #475569; font-size: 14px; line-height: 1.5;">Use the verification code below to sign in to <strong>${escapeHtml(workspaceLabel)}</strong> on Aura PMS:</p>
                 <div style="margin: 24px 0; text-align: center; padding: 18px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1;">
                   <span style="font-family: monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0f172a;">${otp}</span>
                 </div>
