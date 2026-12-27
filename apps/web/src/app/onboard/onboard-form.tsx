@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Banner, btnCls, btnGhostCls, FieldError, inputCls } from '@/components/ui';
 import { validateEmail, validatePhone } from '@/lib/validation';
 import { selfOnboardAction } from './actions';
@@ -12,6 +13,7 @@ interface OnboardFormProps {
 }
 
 export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
+  const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(initialError ?? null);
@@ -163,10 +165,14 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
           try {
             const result = await selfOnboardAction(new FormData(e.currentTarget));
             if (result.ok) {
-              setLocalOk(result.message);
-            } else {
-              setLocalError(result.message);
+              // Future payment checkout step will sit right here before redirecting to /login.
+              const params = new URLSearchParams({ ok: result.message });
+              if (result.email) params.set('email', result.email);
+              if (result.tenantSlug) params.set('tenant', result.tenantSlug);
+              router.push(`/login?${params.toString()}`);
+              return;
             }
+            setLocalError(result.message);
           } catch {
             setLocalError('Our onboarding service is temporarily unavailable. Please try again in a moment.');
           } finally {
@@ -184,6 +190,9 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
         <input type="hidden" name="ownerName" value={ownerName} />
         <input type="hidden" name="contactEmail" value={contactEmail} />
         <input type="hidden" name="notes" value={notes} />
+        <input type="hidden" name="seedInitialRooms" value={String(seedInitialRooms)} />
+        <input type="hidden" name="initialFloors" value={String(initialFloors)} />
+        <input type="hidden" name="roomsPerFloor" value={String(roomsPerFloor)} />
 
         {/* ========================================================= */}
         {/* STEP 1: HOTEL & PROPERTY INFO */}
@@ -565,7 +574,7 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
                   className={inputCls}
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  No password setup needed here: once your subscription payment is confirmed by our onboarding team, you sign in immediately with Google 1-Click or Email OTP.
+                  No password needed here: right after registration we email you an activation link to create your password — or sign in anytime with Google 1-Click.
                 </p>
               </div>
             </div>
@@ -784,11 +793,11 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
               {isSubmitting ? (
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  <span>Submitting Request…</span>
+                  <span>Creating Workspace…</span>
                 </>
               ) : (
                 <>
-                  <span>📩 Submit Onboarding &amp; Subscription Request</span>
+                  <span>Create Hotel &amp; Send Activation Link →</span>
                 </>
               )}
             </button>

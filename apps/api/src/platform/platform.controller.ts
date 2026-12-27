@@ -25,6 +25,10 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
 import { Roles } from '../common/roles';
 import { Public } from '../auth/public';
+import { createEmailChangeToken } from '../auth/email-verification';
+import { buildActivationEmailHtml } from '../auth/auth.service';
+import { accountActivationUrl, isEmailConfigured, sendTransactionalEmail } from '../auth/mailer';
+import { env } from '../config';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { parseBankStatementCredits } from './bank-reconcile';
@@ -86,6 +90,9 @@ const publicOnboardRequestSchema = z.object({
   billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
   ownerName: z.string().trim().min(2).max(120),
   notes: z.string().trim().max(500).optional(),
+  seedInitialRooms: z.boolean().default(false),
+  initialFloors: z.number().int().min(1).max(6).default(3),
+  roomsPerFloor: z.number().int().min(2).max(10).default(4),
 });
 
 const recordOfflinePaymentSchema = z.object({
@@ -701,18 +708,7 @@ export class PlatformController {
          ORDER BY 1 ASC`,
       );
 
-      const reqRes = schema.hasOnboardingRequests
-        ? await c.query(
-            `SELECT id, hotel_name as "hotelName", requested_slug as "requestedSlug",
-                    owner_name as "ownerName", owner_email as "ownerEmail",
-                    contact_phone as "contactPhone", city, plan_key as "planKey",
-                    billing_cycle as "billingCycle", notes, status, created_at as "createdAt"
-             FROM hotel_onboarding_requests
-             WHERE status = 'pending'
-             ORDER BY created_at DESC
-             LIMIT 50`,
-          )
-        : { rows: [] };
+      const reqRes = { rows: [] as OnboardingRequestDto[] };
 
       // 6. Seller Directory & Aggregated Performance Metrics
       const sellersRes =
@@ -890,62 +886,197 @@ export class PlatformController {
   }
 
   /**
-   * Public self-serve onboarding creates ONLY a pending setup request.
-   * No tenant, owner login, or active subscription is minted without Platform HQ verification/payment.
+   * Public self-serve onboarding automatically provisions the workspace with no manual HQ approval.
+   * (Future hook: payment checkout/webhook verification will sit right before calling this helper.)
+   * The owner starts with is_active = false until they click the activation & password-setup email link
+   * or verify ownership with Google 1-Click Sign-In.
    */
   @Public()
   @Post('onboard-request')
   async submitOnboardRequest(
     @Body(new ZodPipe(publicOnboardRequestSchema)) body: z.infer<typeof publicOnboardRequestSchema>,
   ) {
-    return this.db.withTenant('', null, async (c) => {
+    const feeMap: Record<string, number> = { starter: 1999, growth: 5999, enterprise: 19999 };
+    const baseMonthly = feeMap[body.planKey] ?? 5999;
+    const totalFee = body.billingCycle === 'annual' ? baseMonthly * 10 : baseMonthly;
+    const contractedMonthlyFee =
+      body.billingCycle === 'annual' ? Math.round((totalFee / 12) * 100) / 100 : totalFee;
+
+    // Pre-generate password hash and activation token outside the DB transaction.
+    const randomPwHash = await hash(randomBytes(24).toString('hex'), 10);
+    const { token: activationToken, tokenHash: activationTokenHash } = createEmailChangeToken();
+    const trialEnd = new Date();
+    trialEnd.setDate(trialEnd.getDate() + 14);
+
+    const provisioned = await this.db.withTenant('', null, async (c) => {
       const resolvedSlug = await this.resolveUniqueInternalSlug(c, body.name, body.slug);
 
-      const hasTable = (
-        await c.query(`SELECT to_regclass('public.hotel_onboarding_requests') IS NOT NULL AS ok`)
-      ).rows[0]?.ok;
-      if (!hasTable) {
-        throw new BadRequestException('Onboarding request queue is being initialized. Contact Platform HQ directly.');
-      }
-
-      const existingReq = (
-        await c.query(
-          `SELECT id FROM hotel_onboarding_requests WHERE lower(owner_email) = $1 AND lower(hotel_name) = lower($2) AND status = 'pending'`,
-          [body.contactEmail.toLowerCase(), body.name.trim()],
-        )
-      ).rows[0];
-      if (existingReq) {
-        throw new BadRequestException({
-          code: 'REQUEST_PENDING',
-          message: `An onboarding request for '${body.name}' is already in review. Our team will contact you shortly.`,
-        });
-      }
-
-      const res = await c.query(
-        `INSERT INTO hotel_onboarding_requests (
-           hotel_name, requested_slug, owner_name, owner_email, contact_phone, city, plan_key, billing_cycle, notes, status
+      // 1. Create active tenant
+      const tRes = await c.query(
+        `INSERT INTO tenants (
+           slug, name, vertical, status, contact_email, contact_phone, billing_cycle,
+           onboarded_by_name, contracted_monthly_fee
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
-         RETURNING id, created_at as "createdAt"`,
+         VALUES ($1, $2, 'hotel', 'active', $3, $4, $5, 'Self-Serve', $6)
+         RETURNING id`,
         [
-          body.name,
           resolvedSlug,
-          body.ownerName,
+          body.name,
           body.contactEmail,
           body.contactPhone,
-          body.city || null,
-          body.planKey,
           body.billingCycle,
-          body.notes || null,
+          contractedMonthlyFee,
         ],
       );
+      const newTenantId = tRes.rows[0].id as string;
 
-      return {
-        success: true,
-        requestId: res.rows[0].id,
-        message: `Setup request submitted for '${body.name}'. Once our team activates your subscription, sign in anytime using ${body.contactEmail}.`,
-      };
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [newTenantId]);
+
+      // 2. Create default active property
+      const pRes = await c.query(
+        `INSERT INTO properties (tenant_id, name, timezone, currency, is_default, status)
+         VALUES ($1, $2, 'Asia/Kolkata', 'INR', true, 'active')
+         RETURNING id`,
+        [newTenantId, body.name],
+      );
+      const newPropertyId = pRes.rows[0].id as string;
+
+      await c.query("SELECT set_config('app.property_id', $1, true)", [newPropertyId]);
+
+      // 3. Create 14-day free trial subscription (switches to 'active' once payment step is added)
+      await c.query(
+        `INSERT INTO property_subscriptions (tenant_id, property_id, plan_key, status, trial_ends_at, current_period_end)
+         VALUES ($1, $2, $3, 'trialing', $4, NULL)`,
+        [newTenantId, newPropertyId, body.planKey, trialEnd.toISOString()],
+      );
+
+      // 4. Create owner user (is_active = false until activated via email link or verified Google Sign-In)
+      const uRes = await c.query(
+        `INSERT INTO users (tenant_id, email, password_hash, full_name, role, is_active)
+         VALUES ($1, $2, $3, $4, 'owner', false)
+         RETURNING id`,
+        [newTenantId, body.contactEmail, randomPwHash, body.ownerName],
+      );
+      const newUserId = uRes.rows[0].id as string;
+
+      await c.query(
+        `INSERT INTO property_users (tenant_id, property_id, user_id, role)
+         VALUES ($1, $2, $3, 'owner')`,
+        [newTenantId, newPropertyId, newUserId],
+      );
+
+      // 5. Optional starter room inventory from Step 4
+      const roomsCreated = body.seedInitialRooms
+        ? await this.seedStarterRooms(c, newTenantId, newPropertyId, body.initialFloors, body.roomsPerFloor)
+        : 0;
+
+      // 6. Persist 24-hour one-time activation & password creation token
+      await c.query(
+        `INSERT INTO user_password_reset_tokens (token_hash, tenant_id, user_id, expires_at)
+         VALUES ($1, $2, $3, now() + interval '24 hours')`,
+        [activationTokenHash, newTenantId, newUserId],
+      );
+
+      await this.audit.log(c, {
+        tenantId: newTenantId,
+        userId: newUserId,
+        action: 'platform.tenant_self_onboard',
+        entity: 'tenant',
+        entityId: newTenantId,
+        meta: {
+          name: body.name,
+          slug: resolvedSlug,
+          plan: body.planKey,
+          billingCycle: body.billingCycle,
+          rooms: roomsCreated,
+          city: body.city || null,
+        },
+      });
+
+      return { newTenantId, newPropertyId, newUserId, roomsCreated, resolvedSlug };
     });
+
+    // 7. Dispatch activation & password creation email (Brevo or Resend over HTTPS)
+    let emailSent = false;
+    if (isEmailConfigured()) {
+      try {
+        const activateLink = accountActivationUrl(env.appBaseUrl, activationToken);
+        await sendTransactionalEmail({
+          to: body.contactEmail,
+          toName: body.ownerName,
+          subject: `Activate your ${body.name} account & create your password`,
+          html: buildActivationEmailHtml({
+            fullName: body.ownerName,
+            hotelName: body.name,
+            tenantSlug: provisioned.resolvedSlug,
+            activateLink,
+          }),
+        });
+        emailSent = true;
+      } catch (err) {
+        console.error('[PlatformController] Failed to send activation email after self-onboard:', err);
+      }
+    } else {
+      console.warn(
+        `[PlatformController] Email not configured; skipped sending activation email for ${body.contactEmail} (${provisioned.resolvedSlug}).`,
+      );
+    }
+
+    const message = emailSent
+      ? `Hotel '${body.name}' created! Check ${body.contactEmail} for your activation & password setup link, or sign in with Google 1-Click.`
+      : `Hotel '${body.name}' created! Email delivery is not configured yet — click "Continue with Google" using ${body.contactEmail} to activate and create your password right away.`;
+
+    return {
+      success: true,
+      emailSent,
+      email: body.contactEmail,
+      tenantSlug: provisioned.resolvedSlug,
+      tenantName: body.name,
+      roomsCreated: provisioned.roomsCreated,
+      message,
+    };
+  }
+
+  private async seedStarterRooms(
+    c: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> },
+    tenantId: string,
+    propertyId: string,
+    initialFloors: number,
+    roomsPerFloor: number,
+  ): Promise<number> {
+    const type1 = (
+      await c.query(
+        `INSERT INTO room_types (tenant_id, property_id, name, base_rate, capacity, description)
+         VALUES ($1, $2, 'Standard Deluxe Room', 4500, 2, 'Spacious AC room with king bed & private bath')
+         RETURNING id`,
+        [tenantId, propertyId],
+      )
+    ).rows[0].id;
+
+    const type2 = (
+      await c.query(
+        `INSERT INTO room_types (tenant_id, property_id, name, base_rate, capacity, description)
+         VALUES ($1, $2, 'Executive Suite', 7500, 3, 'Living area, king bed and luxury amenities')
+         RETURNING id`,
+        [tenantId, propertyId],
+      )
+    ).rows[0].id;
+
+    const types = [type1, type2];
+    let roomsCreated = 0;
+    for (let f = 1; f <= initialFloors; f++) {
+      for (let r = 1; r <= roomsPerFloor; r++) {
+        const roomNum = `${f}${r.toString().padStart(2, '0')}`;
+        const tId = types[(f + r) % types.length];
+        await c.query(
+          `INSERT INTO rooms (tenant_id, property_id, room_type_id, number, floor, status)
+           VALUES ($1, $2, $3, $4, $5, 'available')`,
+          [tenantId, propertyId, tId, roomNum, f],
+        );
+        roomsCreated++;
+      }
+    }
+    return roomsCreated;
   }
 
   @Roles('owner', 'manager')
@@ -1054,40 +1185,9 @@ export class PlatformController {
       );
 
       // 5. Seed Clean Starter Inventory if requested
-      let roomsCreated = 0;
-      if (body.seedInitialRooms) {
-        const type1 = (
-          await c.query(
-            `INSERT INTO room_types (tenant_id, property_id, name, base_rate, capacity, description)
-             VALUES ($1, $2, 'Standard Deluxe Room', 4500, 2, 'Spacious AC room with king bed & private bath')
-             RETURNING id`,
-            [newTenantId, newPropertyId],
-          )
-        ).rows[0].id;
-
-        const type2 = (
-          await c.query(
-            `INSERT INTO room_types (tenant_id, property_id, name, base_rate, capacity, description)
-             VALUES ($1, $2, 'Executive Suite', 7500, 3, 'Living area, king bed and luxury amenities')
-             RETURNING id`,
-            [newTenantId, newPropertyId],
-          )
-        ).rows[0].id;
-
-        const types = [type1, type2];
-        for (let f = 1; f <= body.initialFloors; f++) {
-          for (let r = 1; r <= body.roomsPerFloor; r++) {
-            const roomNum = `${f}${r.toString().padStart(2, '0')}`;
-            const tId = types[(f + r) % types.length];
-            await c.query(
-              `INSERT INTO rooms (tenant_id, property_id, room_type_id, number, floor, status)
-               VALUES ($1, $2, $3, $4, $5, 'available')`,
-              [newTenantId, newPropertyId, tId, roomNum, f],
-            );
-            roomsCreated++;
-          }
-        }
-      }
+      const roomsCreated = body.seedInitialRooms
+        ? await this.seedStarterRooms(c, newTenantId, newPropertyId, body.initialFloors, body.roomsPerFloor)
+        : 0;
 
       // 6. Record SaaS Invoice + Proof + Commission (if Confirmed Paid)
       const invNum = `INV-${resolvedSlug.toUpperCase()}-${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}-${Math.floor(100 + Math.random() * 900)}`;

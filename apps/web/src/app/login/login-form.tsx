@@ -43,10 +43,16 @@ interface PublicHotelOption {
   name: string;
 }
 
-export function LoginForm() {
+export function LoginForm({
+  initialEmail = '',
+  initialTenant = '',
+}: {
+  initialEmail?: string;
+  initialTenant?: string;
+} = {}) {
   const router = useRouter();
   const [authMode, setAuthMode] = useState<'otp' | 'password'>('otp');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);

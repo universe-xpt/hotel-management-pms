@@ -206,6 +206,19 @@ export const resetPasswordSchema = z.object({
   path: ['confirmPassword'], message: 'The new passwords do not match.',
 });
 
+export const activateAccountSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{40,60}$/, 'This activation link is invalid or expired.'),
+  newPassword: z.string().min(10, 'Use at least 10 characters').max(200),
+  confirmPassword: z.string().min(10).max(200),
+}).refine((value) => value.newPassword === value.confirmPassword, {
+  path: ['confirmPassword'], message: 'The passwords do not match.',
+});
+
+export const resendActivationSchema = z.object({
+  tenant: z.string().trim().min(2).max(41).optional(),
+  email: z.string().trim().email('Enter a valid email address').max(200).transform((value) => value.toLowerCase()),
+});
+
 export const switchPlanSchema = z.object({
   planKey: z.enum(PLAN_KEYS),
 });
@@ -573,6 +586,8 @@ export type RequestEmailChangeInput = z.infer<typeof requestEmailChangeSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type RequestPasswordResetInput = z.infer<typeof requestPasswordResetSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ActivateAccountInput = z.infer<typeof activateAccountSchema>;
+export type ResendActivationInput = z.infer<typeof resendActivationSchema>;
 export type CustomFieldDefinitionInput = z.infer<typeof customFieldDefinitionSchema>;
 
 // --- OTA Channel Manager Schemas ---

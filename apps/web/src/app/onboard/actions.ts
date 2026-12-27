@@ -2,7 +2,15 @@
 
 import { API_URL } from '@/lib/api';
 
-export async function selfOnboardAction(fd: FormData): Promise<{ ok: boolean; message: string }> {
+export interface SelfOnboardResult {
+  ok: boolean;
+  message: string;
+  email?: string;
+  tenantSlug?: string;
+  emailSent?: boolean;
+}
+
+export async function selfOnboardAction(fd: FormData): Promise<SelfOnboardResult> {
   const name = String(fd.get('name') ?? '').trim();
   const slug = String(fd.get('slug') ?? '').trim().toLowerCase();
   const contactEmail = String(fd.get('contactEmail') ?? '').trim().toLowerCase();
@@ -12,6 +20,9 @@ export async function selfOnboardAction(fd: FormData): Promise<{ ok: boolean; me
   const billingCycle = String(fd.get('billingCycle') ?? 'monthly').trim();
   const ownerName = String(fd.get('ownerName') ?? '').trim();
   const notes = String(fd.get('notes') ?? '').trim();
+  const seedInitialRooms = String(fd.get('seedInitialRooms') ?? 'false') === 'true';
+  const initialFloors = Math.min(6, Math.max(1, Number(fd.get('initialFloors') ?? 3) || 3));
+  const roomsPerFloor = Math.min(10, Math.max(2, Number(fd.get('roomsPerFloor') ?? 4) || 4));
 
   try {
     const res = await fetch(`${API_URL}/platform/onboard-request`, {
@@ -30,6 +41,9 @@ export async function selfOnboardAction(fd: FormData): Promise<{ ok: boolean; me
         billingCycle,
         ownerName,
         ...(notes ? { notes } : {}),
+        seedInitialRooms,
+        initialFloors,
+        roomsPerFloor,
       }),
     });
 
@@ -37,15 +51,18 @@ export async function selfOnboardAction(fd: FormData): Promise<{ ok: boolean; me
     if (!res.ok) {
       return {
         ok: false,
-        message: body?.message || 'Could not submit onboarding request. Please check your hotel details.',
+        message: body?.message || 'Could not create hotel workspace. Please check your hotel details.',
       };
     }
 
     return {
       ok: true,
+      email: body?.email || contactEmail,
+      tenantSlug: body?.tenantSlug || slug,
+      emailSent: Boolean(body?.emailSent),
       message:
         body?.message ||
-        `Setup request submitted for '${name}'. Once activated after subscription payment verification, sign in anytime with Google 1-Click using ${contactEmail}.`,
+        `Hotel '${name}' created! Check ${contactEmail} for your activation & password setup link, or sign in with Google 1-Click.`,
     };
   } catch (err) {
     console.error('Onboarding request failed:', err);

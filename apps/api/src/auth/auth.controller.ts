@@ -1,12 +1,14 @@
 import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
+  activateAccountSchema,
   changePasswordSchema,
   googleAccessRequestSchema,
   googleLoginSchema,
   loginSchema,
   requestEmailChangeSchema,
   requestPasswordResetSchema,
+  resendActivationSchema,
   resetPasswordSchema,
   selectWorkspaceSchema,
   sendEmailOtpSchema,
@@ -14,11 +16,13 @@ import {
   updateOwnProfileSchema,
   verifyEmailChangeSchema,
   verifyEmailOtpSchema,
+  type ActivateAccountInput,
   type ChangePasswordInput,
   type GoogleAccessRequestInput,
   type GoogleLoginInput,
   type RequestEmailChangeInput,
   type RequestPasswordResetInput,
+  type ResendActivationInput,
   type ResetPasswordInput,
   type SelectWorkspaceInput,
   type SendEmailOtpInput,
@@ -164,5 +168,27 @@ export class AuthController {
   @Post('password-reset')
   resetPassword(@Body(new ZodPipe(resetPasswordSchema)) body: ResetPasswordInput) {
     return this.auth.resetPassword(body);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 15, ttl: 60 * 60_000 } })
+  @HttpCode(200)
+  @Post('activate-account')
+  activateAccount(@Body(new ZodPipe(activateAccountSchema)) body: ActivateAccountInput) {
+    return this.auth.activateAccount(body);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
+  @HttpCode(200)
+  @Post('activation-email-resend')
+  resendActivationEmail(@Body(new ZodPipe(resendActivationSchema)) body: ResendActivationInput) {
+    return this.auth.resendActivationEmail(body);
+  }
+
+  @HttpCode(200)
+  @Post('password-setup/skip')
+  skipPasswordSetup(@CurrentUser() user: AuthUser) {
+    return this.auth.skipPasswordSetup(user.id, user.tenantId);
   }
 }

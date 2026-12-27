@@ -98,6 +98,18 @@ export async function POST(req: Request) {
     }
 
     await storeAuthSessionCookie(data.token);
+    if (data.needsPasswordSetup && data.passwordSetupToken) {
+      const qs = new URLSearchParams({
+        token: String(data.passwordSetupToken),
+        from: 'google',
+        email: String(data.email),
+        tenant: String(data.tenantSlug),
+      });
+      return NextResponse.json({
+        ok: true,
+        redirectUrl: `/activate?${qs.toString()}`,
+      });
+    }
     return NextResponse.json({
       ok: true,
       redirectUrl: resolvePostLoginRedirect(data.tenantSlug, data.email, data.roles ?? data.role),

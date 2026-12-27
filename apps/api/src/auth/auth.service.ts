@@ -5,12 +5,13 @@ import { compare, hash, hashSync } from 'bcryptjs';
 import { normalizeRolesList, type MeDto, type Role } from '@erp/shared';
 import type { UpdateOwnProfileInput } from '@erp/shared';
 import type { RequestEmailChangeInput } from '@erp/shared';
-import type { ChangePasswordInput, RequestPasswordResetInput, ResetPasswordInput } from '@erp/shared';
+import type { ActivateAccountInput, ChangePasswordInput, RequestPasswordResetInput, ResendActivationInput, ResetPasswordInput } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
 import { env } from '../config';
 import { createEmailChangeToken, emailVerificationUrl, hashEmailChangeToken } from './email-verification';
 import { verifyGoogleIdToken } from './google-token';
+import { accountActivationUrl, isEmailConfigured, sendTransactionalEmail } from './mailer';
 
 // Compared against when the account is unknown, so response time does not reveal whether it exists.
 const DUMMY_HASH = hashSync('not-a-real-password', 10);
@@ -393,8 +394,8 @@ export class AuthService {
   }
 
   async requestEmailChange(userId: string, tenantId: string, propertyId: string, input: RequestEmailChangeInput) {
-    if (!env.resendApiKey || !env.emailFrom) {
-      throw new ServiceUnavailableException({ code: 'EMAIL_NOT_CONFIGURED', message: 'Email verification is not configured. Set RESEND_API_KEY and EMAIL_FROM on the API, then try again.' });
+    if (!isEmailConfigured()) {
+      throw new ServiceUnavailableException({ code: 'EMAIL_NOT_CONFIGURED', message: 'Email verification is not configured. Set BREVO_API_KEY (or RESEND_API_KEY) and EMAIL_FROM on the API, then try again.' });
     }
 
     const { token, tokenHash } = createEmailChangeToken();
@@ -436,19 +437,14 @@ export class AuthService {
     });
 
     try {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${env.resendApiKey}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          from: env.emailFrom,
-          to: [input.newEmail],
-          subject: 'Verify your new hotel account email',
-          html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Confirm this address to use it to sign in to your hotel account. This link expires in 30 minutes.</p><p><a href="${escapeHtml(emailVerificationUrl(env.appBaseUrl, token))}">Verify email address</a></p><p>If you did not request this change, you can ignore this email. Your sign-in email will remain unchanged.</p>`,
-        }),
-        signal: AbortSignal.timeout(10_000),
+      await sendTransactionalEmail({
+        to: input.newEmail,
+        toName: account.fullName,
+        subject: 'Verify your new hotel account email',
+        html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Confirm this address to use it to sign in to your hotel account. This link expires in 30 minutes.</p><p><a href="${escapeHtml(emailVerificationUrl(env.appBaseUrl, token))}">Verify email address</a></p><p>If you did not request this change, you can ignore this email. Your sign-in email will remain unchanged.</p>`,
       });
-      if (!response.ok) throw new Error(`Email provider returned status ${response.status}`);
-    } catch {
+    } catch (err) {
+      console.error('[AuthService] Failed to dispatch email verification:', err);
       await this.db.query(`delete from user_email_change_tokens where token_hash = $1`, [tokenHash]).catch(() => undefined);
       throw new ServiceUnavailableException({ code: 'EMAIL_DELIVERY_FAILED', message: 'We could not send the verification email. Check the email service configuration and try again.' });
     }
@@ -535,7 +531,7 @@ export class AuthService {
   }
 
   async requestPasswordReset(input: RequestPasswordResetInput) {
-    if (!env.resendApiKey || !env.emailFrom) {
+    if (!isEmailConfigured()) {
       throw new ServiceUnavailableException({ code: 'EMAIL_NOT_CONFIGURED', message: 'Password recovery email is not configured. Contact your hotel administrator.' });
     }
     const candidates = await this.resolveIdentitiesByEmail(input.email, input.tenant);
@@ -557,19 +553,14 @@ export class AuthService {
 
     if (account) {
       try {
-        const response = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${env.resendApiKey}`, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            from: env.emailFrom,
-            to: [account.email],
-            subject: 'Reset your hotel account password',
-            html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Use the secure link below to reset your hotel account password. It expires in 30 minutes. If you did not request this, you can ignore this email.</p><p><a href="${escapeHtml(passwordResetUrl(env.appBaseUrl, token))}">Reset password</a></p>`,
-          }),
-          signal: AbortSignal.timeout(10_000),
+        await sendTransactionalEmail({
+          to: account.email,
+          toName: account.fullName,
+          subject: 'Reset your hotel account password',
+          html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Use the secure link below to reset your hotel account password. It expires in 30 minutes. If you did not request this, you can ignore this email.</p><p><a href="${escapeHtml(passwordResetUrl(env.appBaseUrl, token))}">Reset password</a></p>`,
         });
-        if (!response.ok) throw new Error(`Email provider returned status ${response.status}`);
-      } catch {
+      } catch (err) {
+        console.error('[AuthService] Failed to dispatch password reset email:', err);
         await this.db.query(`delete from user_password_reset_tokens where token_hash = $1`, [tokenHash]).catch(() => undefined);
         throw new ServiceUnavailableException({ code: 'EMAIL_DELIVERY_FAILED', message: 'We could not send a reset email. Try again later or contact your hotel administrator.' });
       }
@@ -635,6 +626,166 @@ export class AuthService {
     return { message: 'Password reset. Sign in with your new password.' };
   }
 
+  /**
+   * Activates a newly registered owner account (or finishes first-time password setup)
+   * using the 24-hour one-time token emailed during signup or issued on first Google login.
+   */
+  async activateAccount(input: ActivateAccountInput) {
+    const tokenHash = hashEmailChangeToken(input.token);
+    const challenge = (await this.db.query<{ tenant_id: string; user_id: string }>(
+      `select tenant_id, user_id from user_password_reset_tokens where token_hash = $1`,
+      [tokenHash],
+    )).rows[0];
+    if (!challenge) throw invalidActivationToken();
+
+    const newHash = await hash(input.newPassword, 12);
+    return this.db.withTenant(challenge.tenant_id, null, async (c) => {
+      const current = (await c.query(
+        `select expires_at, consumed_at from user_password_reset_tokens where token_hash = $1 for update`,
+        [tokenHash],
+      )).rows[0];
+      if (!current || current.consumed_at || new Date(current.expires_at).getTime() <= Date.now()) {
+        throw invalidActivationToken();
+      }
+      const user = (await c.query(
+        `select id, email, is_active, auth_version from users where tenant_id = $1 and id = $2`,
+        [challenge.tenant_id, challenge.user_id],
+      )).rows[0];
+      if (!user) throw invalidActivationToken();
+
+      const updated = (await c.query(
+        `update users
+         set password_hash = $3, is_active = true, auth_version = auth_version + 1
+         where tenant_id = $1 and id = $2
+         returning auth_version`,
+        [challenge.tenant_id, challenge.user_id, newHash],
+      )).rows[0];
+      await c.query(`update user_password_reset_tokens set consumed_at = now() where token_hash = $1`, [tokenHash]);
+      await c.query(
+        `delete from user_password_reset_tokens where tenant_id = $1 and user_id = $2 and token_hash <> $3`,
+        [challenge.tenant_id, challenge.user_id, tokenHash],
+      );
+
+      const prop = (await c.query(
+        `select p.id, t.slug, pu.role
+         from property_users pu
+         join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
+         join tenants t on t.id = pu.tenant_id
+         where pu.tenant_id = $1 and pu.user_id = $2 and p.status = 'active'
+         order by p.is_default desc, p.created_at asc limit 1`,
+        [challenge.tenant_id, challenge.user_id],
+      )).rows[0];
+
+      await this.audit.log(c, {
+        tenantId: challenge.tenant_id,
+        userId: challenge.user_id,
+        action: user.is_active ? 'user.password.initial_setup' : 'user.account.activated',
+        entity: 'user',
+        entityId: challenge.user_id,
+        meta: { method: 'activation_link' },
+      });
+
+      return {
+        message: 'Account activated and password created. Sign in with your email and password or Google.',
+        email: user.email,
+        tenantSlug: prop?.slug ?? null,
+        role: prop?.role ?? 'owner',
+        token: prop
+          ? await this.issueToken(challenge.user_id, challenge.tenant_id, prop.id, updated.auth_version)
+          : undefined,
+      };
+    });
+  }
+
+  /**
+   * Re-sends the 24-hour account activation & password setup link.
+   * Never discloses whether an email address exists.
+   */
+  async resendActivationEmail(input: ResendActivationInput) {
+    if (!isEmailConfigured()) {
+      throw new ServiceUnavailableException({
+        code: 'EMAIL_NOT_CONFIGURED',
+        message: 'Email delivery is not configured yet. Set BREVO_API_KEY (or RESEND_API_KEY) and EMAIL_FROM on the API server, or sign in with Google 1-Click to activate.',
+      });
+    }
+
+    const genericMsg = 'If an account awaiting activation or password setup matches that email, a fresh link has been sent.';
+    const cleanSlug = input.tenant?.toLowerCase().trim() || undefined;
+    const tenantsRes = cleanSlug
+      ? await this.db.query(`select id, name, slug from tenants where slug = $1 and status = 'active'`, [cleanSlug])
+      : await this.db.query(`select id, name, slug from tenants where status = 'active' order by created_at desc`);
+
+    for (const tenant of tenantsRes.rows) {
+      const target = await this.db.withTenant(tenant.id, null, async (c) => {
+        const user = (await c.query(
+          `select u.id, u.email, u.full_name, u.is_active
+           from users u
+           where u.tenant_id = $1 and lower(trim(u.email)) = $2
+             and (
+               not u.is_active
+               or exists (
+                 select 1 from user_password_reset_tokens rt
+                 where rt.tenant_id = u.tenant_id and rt.user_id = u.id and rt.consumed_at is null
+               )
+             )
+           limit 1`,
+          [tenant.id, input.email],
+        )).rows[0];
+        if (!user) return null;
+
+        await c.query('select pg_advisory_xact_lock(hashtext($1))', [`activation-user:${tenant.id}:${user.id}`]);
+        await c.query(`delete from user_password_reset_tokens where tenant_id = $1 and user_id = $2`, [tenant.id, user.id]);
+        const { token, tokenHash } = createEmailChangeToken();
+        await c.query(
+          `insert into user_password_reset_tokens (token_hash, tenant_id, user_id, expires_at)
+           values ($1, $2, $3, now() + interval '24 hours')`,
+          [tokenHash, tenant.id, user.id],
+        );
+        return { user, token, tokenHash };
+      });
+
+      if (target) {
+        try {
+          const activateLink = accountActivationUrl(env.appBaseUrl, target.token);
+          await sendTransactionalEmail({
+            to: target.user.email,
+            toName: target.user.full_name,
+            subject: `Activate your ${tenant.name} account & create your password`,
+            html: buildActivationEmailHtml({
+              fullName: target.user.full_name,
+              hotelName: tenant.name,
+              tenantSlug: tenant.slug,
+              activateLink,
+            }),
+          });
+        } catch (err) {
+          console.error('[AuthService] Failed to resend activation email:', err);
+          await this.db.query(`delete from user_password_reset_tokens where token_hash = $1`, [target.tokenHash]).catch(() => undefined);
+          throw new ServiceUnavailableException({
+            code: 'EMAIL_DELIVERY_FAILED',
+            message: 'We could not send the activation email right now. Please try again later or sign in with Google 1-Click.',
+          });
+        }
+        break;
+      }
+    }
+
+    return { message: genericMsg };
+  }
+
+  /**
+   * Lets a Google-verified owner dismiss the first-time password prompt and continue straight to the dashboard.
+   */
+  async skipPasswordSetup(userId: string, tenantId: string) {
+    return this.db.withTenant(tenantId, null, async (c) => {
+      await c.query(
+        `delete from user_password_reset_tokens where tenant_id = $1 and user_id = $2 and consumed_at is null`,
+        [tenantId, userId],
+      );
+      return { ok: true };
+    });
+  }
+
   async sendEmailOtp(email: string, optionalTenantSlug?: string) {
     const candidates = await this.resolveIdentitiesByEmail(email, optionalTenantSlug);
     const primary = candidates[0];
@@ -683,33 +834,26 @@ export class AuthService {
         ? 'your Aura PMS hotel accounts'
         : primary.tenantName;
 
-    // Send email via Resend if credentials are present, else log to dev console
-    if (env.resendApiKey && env.emailFrom) {
+    // Send email via Brevo/Resend HTTP API if configured, else log to dev console
+    if (isEmailConfigured()) {
       try {
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${env.resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: env.emailFrom,
-            to: [primary.email],
-            subject: `Your Aura PMS Login Code: ${otp}`,
-            html: `
-              <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
-                <h2 style="color: #0f172a; margin-top: 0; font-size: 20px;">Your One-Time Login Code</h2>
-                <p style="color: #475569; font-size: 14px; line-height: 1.5;">Use the verification code below to sign in to <strong>${escapeHtml(workspaceLabel)}</strong> on Aura PMS:</p>
-                <div style="margin: 24px 0; text-align: center; padding: 18px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1;">
-                  <span style="font-family: monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0f172a;">${otp}</span>
-                </div>
-                <p style="color: #64748b; font-size: 12px; line-height: 1.4;">This code is valid for 10 minutes. If you did not request this login code, you can safely ignore this email.</p>
+        await sendTransactionalEmail({
+          to: primary.email,
+          toName: primary.fullName,
+          subject: `Your Aura PMS Login Code: ${otp}`,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+              <h2 style="color: #0f172a; margin-top: 0; font-size: 20px;">Your One-Time Login Code</h2>
+              <p style="color: #475569; font-size: 14px; line-height: 1.5;">Use the verification code below to sign in to <strong>${escapeHtml(workspaceLabel)}</strong> on Aura PMS:</p>
+              <div style="margin: 24px 0; text-align: center; padding: 18px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1;">
+                <span style="font-family: monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0f172a;">${otp}</span>
               </div>
-            `,
-          }),
+              <p style="color: #64748b; font-size: 12px; line-height: 1.4;">This code is valid for 10 minutes. If you did not request this login code, you can safely ignore this email.</p>
+            </div>
+          `,
         });
       } catch (err) {
-        console.error('[AuthService] Failed to dispatch OTP email via Resend:', err);
+        console.error('[AuthService] Failed to dispatch OTP email:', err);
       }
     }
 
@@ -799,16 +943,118 @@ export class AuthService {
     }
 
     const claims = await verifyGoogleIdToken(idToken, env.googleClientId);
-    const matches = await this.resolveIdentitiesByEmail(claims.email, optionalTenantSlug);
+    const activeMatches = await this.resolveIdentitiesByEmail(claims.email, optionalTenantSlug);
 
-    if (matches.length === 0) {
+    // Also detect newly self-registered owners awaiting first-time activation / password creation
+    const cleanSlug = optionalTenantSlug?.toLowerCase().trim() || undefined;
+    let pendingSetupTarget: {
+      userId: string;
+      authVersion: number;
+      isActive: boolean;
+      tenantId: string;
+      tenantSlug: string;
+      propertyId: string;
+      role: string;
+      roles: string[];
+    } | null = null;
+
+    if (activeMatches.length <= 1) {
+      const checkTenants = activeMatches.length === 1
+        ? [{ id: activeMatches[0].tenantId, slug: activeMatches[0].tenantSlug }]
+        : cleanSlug
+        ? (await this.db.query(`select id, slug from tenants where slug = $1 and status = 'active'`, [cleanSlug])).rows
+        : (await this.db.query(`select id, slug from tenants where status = 'active' order by created_at desc`)).rows;
+
+      for (const t of checkTenants) {
+        const row = await this.db.withTenant(t.id, null, async (c) => (
+          await c.query(
+            `select u.id, u.auth_version, u.is_active, pu.role, p.id as property_id
+             from users u
+             join property_users pu on pu.tenant_id = u.tenant_id and pu.user_id = u.id
+             join properties p on p.tenant_id = pu.tenant_id and p.id = pu.property_id
+             where lower(trim(u.email)) = $1 and p.status = 'active'
+               and exists (
+                 select 1 from user_password_reset_tokens rt
+                 where rt.tenant_id = u.tenant_id and rt.user_id = u.id and rt.consumed_at is null
+               )
+             order by u.is_active asc, p.is_default desc, p.created_at asc
+             limit 1`,
+            [claims.email],
+          )
+        ).rows[0]);
+        if (row) {
+          pendingSetupTarget = {
+            userId: row.id,
+            authVersion: row.auth_version,
+            isActive: Boolean(row.is_active),
+            tenantId: t.id,
+            tenantSlug: t.slug,
+            propertyId: row.property_id,
+            role: row.role,
+            roles: [row.role],
+          };
+          break;
+        }
+      }
+    }
+
+    if (activeMatches.length === 0 && !pendingSetupTarget) {
       throw new UnauthorizedException({
         code: 'GOOGLE_ACCOUNT_NOT_LINKED',
         message: `No active hotel account is registered for ${claims.email}. Request staff access below or ask your hotel owner to add this email.`,
       });
     }
 
-    return this.issueLoginOrSelection(matches, 'user.login_google');
+    if (activeMatches.length > 1) {
+      return this.issueLoginOrSelection(activeMatches, 'user.login_google');
+    }
+
+    if (pendingSetupTarget) {
+      let passwordSetupToken = '';
+      await this.db.withTenant(pendingSetupTarget.tenantId, pendingSetupTarget.propertyId, async (c) => {
+        if (!pendingSetupTarget!.isActive) {
+          await c.query(
+            `update users set is_active = true where tenant_id = $1 and id = $2`,
+            [pendingSetupTarget!.tenantId, pendingSetupTarget!.userId],
+          );
+        }
+        await c.query('select pg_advisory_xact_lock(hashtext($1))', [`activation-user:${pendingSetupTarget!.tenantId}:${pendingSetupTarget!.userId}`]);
+        await c.query(`delete from user_password_reset_tokens where tenant_id = $1 and user_id = $2`, [pendingSetupTarget!.tenantId, pendingSetupTarget!.userId]);
+        const { token: setupToken, tokenHash } = createEmailChangeToken();
+        await c.query(
+          `insert into user_password_reset_tokens (token_hash, tenant_id, user_id, expires_at)
+           values ($1, $2, $3, now() + interval '24 hours')`,
+          [tokenHash, pendingSetupTarget!.tenantId, pendingSetupTarget!.userId],
+        );
+        passwordSetupToken = setupToken;
+        await this.audit.log(c, {
+          tenantId: pendingSetupTarget!.tenantId,
+          userId: pendingSetupTarget!.userId,
+          action: !pendingSetupTarget!.isActive ? 'user.account.activated_google' : 'user.login_google',
+          entity: 'user',
+          entityId: pendingSetupTarget!.userId,
+          meta: { method: 'google_one_tap', email: claims.email, needsPasswordSetup: true },
+        }).catch(() => undefined);
+      });
+
+      return {
+        token: await this.issueToken(
+          pendingSetupTarget.userId,
+          pendingSetupTarget.tenantId,
+          pendingSetupTarget.propertyId,
+          pendingSetupTarget.authVersion,
+        ),
+        tenantSlug: pendingSetupTarget.tenantSlug,
+        email: claims.email,
+        fullName: claims.fullName,
+        role: pendingSetupTarget.role,
+        roles: pendingSetupTarget.roles,
+        needsPasswordSetup: true,
+        passwordSetupToken,
+      };
+    }
+
+    return this.issueLoginOrSelection(activeMatches, 'user.login_google');
   }
 
   async requestGoogleStaffAccess(idToken: string, tenantIdentifier: string, note?: string) {
@@ -913,6 +1159,40 @@ function invalidEmailToken() {
 
 function invalidPasswordToken() {
   return new BadRequestException({ code: 'PASSWORD_RESET_LINK_INVALID', message: 'This password reset link is invalid, expired, or already used. Request a new one.' });
+}
+
+function invalidActivationToken() {
+  return new BadRequestException({ code: 'ACTIVATION_LINK_INVALID', message: 'This activation link is invalid, expired, or already used. Request a fresh link below.' });
+}
+
+export function buildActivationEmailHtml(input: {
+  fullName: string;
+  hotelName: string;
+  tenantSlug: string;
+  activateLink: string;
+}): string {
+  return `
+    <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+      <h2 style="color: #0f172a; margin-top: 0; font-size: 22px;">Activate Your ${escapeHtml(input.hotelName)} Account</h2>
+      <p style="color: #475569; font-size: 14px; line-height: 1.6;">Hello ${escapeHtml(input.fullName)},</p>
+      <p style="color: #475569; font-size: 14px; line-height: 1.6;">
+        Your Aura PMS workspace <strong>${escapeHtml(input.hotelName)}</strong> (organization code: <code>${escapeHtml(input.tenantSlug)}</code>) is ready!
+        Click the button below to confirm activation and create your password for email &amp; password sign-in.
+      </p>
+      <div style="margin: 26px 0; text-align: center;">
+        <a href="${escapeHtml(input.activateLink)}" style="display: inline-block; background: #0f172a; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 28px; border-radius: 10px;">
+          Activate Account &amp; Create Password
+        </a>
+      </div>
+      <p style="color: #64748b; font-size: 12px; line-height: 1.5;">
+        Prefer passwordless login? You can also sign in anytime with <strong>Continue with Google</strong> using this email address.
+      </p>
+      <p style="color: #94a3b8; font-size: 11px; line-height: 1.4;">
+        This link expires in 24 hours. If the button doesn't work, copy this URL into your browser:<br />
+        <a href="${escapeHtml(input.activateLink)}" style="color: #4f46e5;">${escapeHtml(input.activateLink)}</a>
+      </p>
+    </div>
+  `;
 }
 
 function escapeHtml(value: string) {

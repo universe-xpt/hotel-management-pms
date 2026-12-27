@@ -4,9 +4,9 @@ import { LoginForm } from './login-form';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ok?: string }>;
+  searchParams: Promise<{ error?: string; ok?: string; email?: string; tenant?: string }>;
 }) {
-  const { error, ok } = await searchParams;
+  const { error, ok, email, tenant } = await searchParams;
 
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-3 py-4 sm:px-6 sm:py-8 lg:py-12">
@@ -131,10 +131,18 @@ export default async function LoginPage({
             </div>
 
             {/* Login Form */}
-            <LoginForm />
+            <LoginForm initialEmail={email} initialTenant={tenant} />
 
-            {/* Timeless Security Footnote */}
-            <div className="mt-8 border-t border-border pt-4 text-center">
+            {/* Account activation help & Timeless Security Footnote */}
+            <div className="mt-6 text-center">
+              <a
+                href={`/activate${email ? `?email=${encodeURIComponent(email)}` : ''}`}
+                className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-2"
+              >
+                Need to activate your account or resend your password setup email?
+              </a>
+            </div>
+            <div className="mt-4 border-t border-border pt-4 text-center">
               <p className="text-[11px] text-muted-foreground">
                 Protected by PostgreSQL Row-Level Security (RLS) &amp; AES-256-GCM Vault.
               </p>

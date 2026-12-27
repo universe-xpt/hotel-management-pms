@@ -774,69 +774,7 @@ export function PlatformAdminView({
         </div>
       )}
 
-      {/* Pending Self-Serve Hotel Onboarding Requests */}
-      {onboardingRequests.length > 0 && (
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/70 p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-black text-white uppercase">
-                  {onboardingRequests.length} Pending Review
-                </span>
-                <h2 className="text-base font-extrabold text-slate-950 font-display">
-                  Incoming Hotel Onboarding &amp; Subscription Requests
-                </h2>
-              </div>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Public /onboard submissions wait here with zero PMS access until you collect payment (Cash / UPI / NEFT) and click Approve &amp; Provision.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {onboardingRequests.map((req) => (
-              <div key={req.id} className="rounded-2xl border border-amber-200/90 bg-white p-4 shadow-2xs space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-extrabold text-sm text-slate-950">{req.hotelName}</div>
-                    <div className="text-[11px] font-mono text-slate-500">
-                      code: {req.requestedSlug} · <span className="uppercase font-bold text-slate-700">{req.planKey}</span> ({req.billingCycle})
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-slate-400">{req.createdAt.slice(0, 10)}</span>
-                </div>
-                <div className="text-xs text-slate-700">
-                  <strong>{req.ownerName}</strong> · {req.ownerEmail} · <span className="font-mono">{req.contactPhone}</span>
-                  {req.city ? ` · ${req.city}` : ''}
-                </div>
-                {req.notes && (
-                  <p className="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">
-                    {req.notes}
-                  </p>
-                )}
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => handleRejectRequest(req.id)}
-                    className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-50 cursor-pointer"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => openProvisionFromRequest(req)}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
-                  >
-                    Approve, Mark Paid &amp; Provision →
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Manual onboarding approval queue removed — /onboard now provisions automatically with email activation & Google 1-Click */}
 
       {/* Primary HQ Workspace Tabs + Actor Identity Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs">

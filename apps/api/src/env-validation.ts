@@ -5,6 +5,7 @@ export interface ApiEnv {
   port: number;
   isProd: boolean;
   guestDocumentEncryptionKey: string;
+  brevoApiKey: string;
   resendApiKey: string;
   emailFrom: string;
   googleClientId: string;
@@ -60,6 +61,7 @@ export function parseApiEnv(source: NodeJS.ProcessEnv): ApiEnv {
     port,
     isProd,
     guestDocumentEncryptionKey: source.GUEST_DOCUMENT_ENCRYPTION_KEY ?? '',
+    brevoApiKey: source.BREVO_API_KEY?.trim() ?? '',
     resendApiKey: source.RESEND_API_KEY?.trim() ?? '',
     emailFrom: source.EMAIL_FROM?.trim() ?? '',
     googleClientId: (source.GOOGLE_CLIENT_ID?.trim() || source.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || '')
