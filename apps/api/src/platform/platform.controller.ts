@@ -7,8 +7,10 @@ import {
   Param,
   Patch,
   Post,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import { Throttle } from '@nestjs/throttler';
+import { randomBytes, randomInt } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import { z } from 'zod';
 import {
@@ -32,6 +34,11 @@ import { env } from '../config';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { parseBankStatementCredits } from './bank-reconcile';
+import {
+  hashOnboardOtp,
+  signOnboardEmailVerificationToken,
+  verifyOnboardEmailVerificationToken,
+} from './onboard-otp';
 
 const optionalSlugSchema = z
   .string()
@@ -93,6 +100,17 @@ const publicOnboardRequestSchema = z.object({
   seedInitialRooms: z.boolean().default(false),
   initialFloors: z.number().int().min(1).max(6).default(3),
   roomsPerFloor: z.number().int().min(2).max(10).default(4),
+  emailVerificationToken: z.string().trim().min(20, 'Please verify your email address with the 6-digit OTP first.'),
+});
+
+const sendOnboardEmailOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address').max(200),
+  hotelName: z.string().trim().max(120).optional(),
+});
+
+const verifyOnboardEmailOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address').max(200),
+  otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
 });
 
 const recordOfflinePaymentSchema = z.object({
@@ -886,16 +904,156 @@ export class PlatformController {
   }
 
   /**
+   * Step 3 pre-registration email OTP verification:
+   * Sends a 6-digit code to verify ownership BEFORE advancing to Step 4 / payment / workspace creation.
+   */
+  @Public()
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @Post('onboard-email/send-otp')
+  async sendOnboardEmailOtp(
+    @Body(new ZodPipe(sendOnboardEmailOtpSchema)) body: z.infer<typeof sendOnboardEmailOtpSchema>,
+  ) {
+    if (!isEmailConfigured()) {
+      throw new ServiceUnavailableException({
+        code: 'EMAIL_NOT_CONFIGURED',
+        message: 'Email verification service is not configured right now. Please try again later.',
+      });
+    }
+
+    const email = body.email.toLowerCase().trim();
+    const recentCount =
+      (
+        await this.db.query(
+          `SELECT count(*)::int AS count FROM onboard_email_otps
+           WHERE lower(trim(email)) = $1 AND created_at > now() - interval '10 minutes'`,
+          [email],
+        )
+      ).rows[0]?.count ?? 0;
+
+    if (recentCount >= 3) {
+      throw new BadRequestException({
+        code: 'TOO_MANY_OTP_REQUESTS',
+        message: 'Too many verification codes requested. Please wait a few minutes before trying again.',
+      });
+    }
+
+    await this.db.query(
+      `UPDATE onboard_email_otps SET consumed_at = now()
+       WHERE lower(trim(email)) = $1 AND consumed_at IS NULL`,
+      [email],
+    );
+
+    const otp = randomInt(100000, 999999).toString();
+    const otpHash = hashOnboardOtp(email, otp);
+
+    const ins = await this.db.query(
+      `INSERT INTO onboard_email_otps (email, otp_hash, expires_at)
+       VALUES ($1, $2, now() + interval '10 minutes')
+       RETURNING id`,
+      [email, otpHash],
+    );
+
+    const safeHotel = (body.hotelName || 'your hotel')
+      .replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+
+    try {
+      await sendTransactionalEmail({
+        to: email,
+        subject: `Verify your email for Aura PMS: ${otp}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+            <h2 style="color: #0f172a; margin-top: 0; font-size: 20px;">Verify Your Email Address</h2>
+            <p style="color: #475569; font-size: 14px; line-height: 1.5;">Use the 6-digit verification code below to confirm your email and continue registering <strong>${safeHotel}</strong> on Aura PMS:</p>
+            <div style="margin: 24px 0; text-align: center; padding: 18px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1;">
+              <span style="font-family: monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0f172a;">${otp}</span>
+            </div>
+            <p style="color: #64748b; font-size: 12px; line-height: 1.4;">This code expires in 10 minutes. If you did not start a registration, you can safely ignore this email.</p>
+          </div>
+        `,
+      });
+    } catch (err) {
+      console.error('[PlatformController] Failed to dispatch onboard email OTP:', err);
+      await this.db.query(`DELETE FROM onboard_email_otps WHERE id = $1`, [ins.rows[0].id]).catch(() => undefined);
+      throw new ServiceUnavailableException({
+        code: 'EMAIL_DELIVERY_FAILED',
+        message: 'Could not send verification email right now. Please check the email address and try again.',
+      });
+    }
+
+    return {
+      ok: true,
+      message: `A 6-digit verification code has been sent to ${email}. Check Inbox and Spam/Junk.`,
+    };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post('onboard-email/verify-otp')
+  async verifyOnboardEmailOtp(
+    @Body(new ZodPipe(verifyOnboardEmailOtpSchema)) body: z.infer<typeof verifyOnboardEmailOtpSchema>,
+  ) {
+    const email = body.email.toLowerCase().trim();
+    const activeOtp = (
+      await this.db.query(
+        `SELECT id, otp_hash, attempts, expires_at
+         FROM onboard_email_otps
+         WHERE lower(trim(email)) = $1 AND consumed_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`,
+        [email],
+      )
+    ).rows[0];
+
+    if (!activeOtp || new Date(activeOtp.expires_at).getTime() <= Date.now()) {
+      throw new BadRequestException({
+        code: 'OTP_EXPIRED',
+        message: 'The verification code has expired or is invalid. Please request a new code.',
+      });
+    }
+
+    if (activeOtp.attempts >= 5) {
+      await this.db.query(`UPDATE onboard_email_otps SET consumed_at = now() WHERE id = $1`, [activeOtp.id]);
+      throw new BadRequestException({
+        code: 'TOO_MANY_FAILED_ATTEMPTS',
+        message: 'Too many incorrect attempts. Please request a new verification code.',
+      });
+    }
+
+    if (hashOnboardOtp(email, body.otp) !== activeOtp.otp_hash) {
+      await this.db.query(`UPDATE onboard_email_otps SET attempts = attempts + 1 WHERE id = $1`, [activeOtp.id]);
+      const remaining = 4 - activeOtp.attempts;
+      throw new BadRequestException({
+        code: 'INVALID_OTP',
+        message: `Incorrect verification code. ${remaining > 0 ? `${remaining} attempt(s) remaining.` : 'Please request a new code.'}`,
+      });
+    }
+
+    await this.db.query(`UPDATE onboard_email_otps SET consumed_at = now() WHERE id = $1`, [activeOtp.id]);
+
+    return {
+      ok: true,
+      verified: true,
+      email,
+      verificationToken: signOnboardEmailVerificationToken(email, env.jwtSecret),
+    };
+  }
+
+  /**
    * Public self-serve onboarding automatically provisions the workspace with no manual HQ approval.
    * (Future hook: payment checkout/webhook verification will sit right before calling this helper.)
-   * The owner starts with is_active = false until they click the activation & password-setup email link
-   * or verify ownership with Google 1-Click Sign-In.
+   * Requires a valid emailVerificationToken proving Step 3 OTP verification for contactEmail.
    */
   @Public()
   @Post('onboard-request')
   async submitOnboardRequest(
     @Body(new ZodPipe(publicOnboardRequestSchema)) body: z.infer<typeof publicOnboardRequestSchema>,
   ) {
+    if (!verifyOnboardEmailVerificationToken(body.emailVerificationToken, body.contactEmail, env.jwtSecret)) {
+      throw new BadRequestException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email address with the 6-digit OTP code on Step 3 before completing registration.',
+      });
+    }
+
     const feeMap: Record<string, number> = { starter: 1999, growth: 5999, enterprise: 19999 };
     const baseMonthly = feeMap[body.planKey] ?? 5999;
     const totalFee = body.billingCycle === 'annual' ? baseMonthly * 10 : baseMonthly;

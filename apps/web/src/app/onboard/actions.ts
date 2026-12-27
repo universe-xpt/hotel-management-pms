@@ -10,6 +10,74 @@ export interface SelfOnboardResult {
   emailSent?: boolean;
 }
 
+export async function sendOnboardEmailOtpAction(
+  email: string,
+  hotelName?: string,
+): Promise<{ ok: boolean; message: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const res = await fetch(`${API_URL}/platform/onboard-email/send-otp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({
+        email: cleanEmail,
+        ...(hotelName?.trim() ? { hotelName: hotelName.trim() } : {}),
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        ok: false,
+        message: body?.message || 'Could not send verification code. Please check the email and try again.',
+      };
+    }
+    return {
+      ok: true,
+      message: body?.message || `A 6-digit verification code has been sent to ${cleanEmail}.`,
+    };
+  } catch (err) {
+    console.error('Send onboard OTP failed:', err);
+    return {
+      ok: false,
+      message: 'Our verification service is temporarily unavailable. Please try again in a moment.',
+    };
+  }
+}
+
+export async function verifyOnboardEmailOtpAction(
+  email: string,
+  otp: string,
+): Promise<{ ok: boolean; message: string; verificationToken?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const res = await fetch(`${API_URL}/platform/onboard-email/verify-otp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ email: cleanEmail, otp: otp.trim() }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.verificationToken) {
+      return {
+        ok: false,
+        message: body?.message || 'Invalid or expired verification code. Please try again.',
+      };
+    }
+    return {
+      ok: true,
+      message: 'Email verified successfully!',
+      verificationToken: String(body.verificationToken),
+    };
+  } catch (err) {
+    console.error('Verify onboard OTP failed:', err);
+    return {
+      ok: false,
+      message: 'Our verification service is temporarily unavailable. Please try again in a moment.',
+    };
+  }
+}
+
 export async function selfOnboardAction(fd: FormData): Promise<SelfOnboardResult> {
   const name = String(fd.get('name') ?? '').trim();
   const slug = String(fd.get('slug') ?? '').trim().toLowerCase();
@@ -23,6 +91,7 @@ export async function selfOnboardAction(fd: FormData): Promise<SelfOnboardResult
   const seedInitialRooms = String(fd.get('seedInitialRooms') ?? 'false') === 'true';
   const initialFloors = Math.min(6, Math.max(1, Number(fd.get('initialFloors') ?? 3) || 3));
   const roomsPerFloor = Math.min(10, Math.max(2, Number(fd.get('roomsPerFloor') ?? 4) || 4));
+  const emailVerificationToken = String(fd.get('emailVerificationToken') ?? '').trim();
 
   try {
     const res = await fetch(`${API_URL}/platform/onboard-request`, {
@@ -44,6 +113,7 @@ export async function selfOnboardAction(fd: FormData): Promise<SelfOnboardResult
         seedInitialRooms,
         initialFloors,
         roomsPerFloor,
+        emailVerificationToken,
       }),
     });
 

@@ -1,11 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banner, btnCls, btnGhostCls, FieldError, inputCls } from '@/components/ui';
 import { validateEmail, validatePhone } from '@/lib/validation';
-import { selfOnboardAction } from './actions';
+import {
+  selfOnboardAction,
+  sendOnboardEmailOtpAction,
+  verifyOnboardEmailOtpAction,
+} from './actions';
 
 interface OnboardFormProps {
   initialError?: string;
@@ -36,6 +40,78 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
   const [roomsPerFloor, setRoomsPerFloor] = useState(4);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | null>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  // Step 3 Email OTP Verification State
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtp, setEmailOtp] = useState('');
+  const [emailOtpBusy, setEmailOtpBusy] = useState(false);
+  const [emailOtpCooldown, setEmailOtpCooldown] = useState(0);
+  const [emailOtpMsg, setEmailOtpMsg] = useState<string | null>(null);
+  const [emailOtpError, setEmailOtpError] = useState<string | null>(null);
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+
+  const isEmailVerified = Boolean(
+    emailVerificationToken &&
+      verifiedEmail &&
+      verifiedEmail === contactEmail.trim().toLowerCase(),
+  );
+
+  useEffect(() => {
+    if (emailOtpCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setEmailOtpCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [emailOtpCooldown]);
+
+  async function handleSendEmailOtp() {
+    setEmailOtpError(null);
+    setEmailOtpMsg(null);
+    const eErr = checkOnboardField('contactEmail', contactEmail, true);
+    setTouched((prev) => ({ ...prev, contactEmail: true }));
+    setFieldErrors((prev) => ({ ...prev, contactEmail: eErr }));
+    if (eErr) return;
+
+    setEmailOtpBusy(true);
+    try {
+      const res = await sendOnboardEmailOtpAction(contactEmail, name);
+      if (!res.ok) {
+        setEmailOtpError(res.message);
+        return;
+      }
+      setEmailOtpSent(true);
+      setEmailOtp('');
+      setEmailOtpMsg(res.message);
+      setEmailOtpCooldown(60);
+    } finally {
+      setEmailOtpBusy(false);
+    }
+  }
+
+  async function handleVerifyEmailOtp() {
+    setEmailOtpError(null);
+    setEmailOtpMsg(null);
+    const cleanOtp = emailOtp.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6) {
+      setEmailOtpError('Enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    setEmailOtpBusy(true);
+    try {
+      const res = await verifyOnboardEmailOtpAction(contactEmail, cleanOtp);
+      if (!res.ok || !res.verificationToken) {
+        setEmailOtpError(res.message);
+        return;
+      }
+      setEmailVerificationToken(res.verificationToken);
+      setVerifiedEmail(contactEmail.trim().toLowerCase());
+      setEmailOtpMsg('Email verified! You can now continue to Step 4.');
+      setLocalError(null);
+    } finally {
+      setEmailOtpBusy(false);
+    }
+  }
 
   const checkOnboardField = (field: string, value: string, force = false): string | null => {
     const trimmed = value.trim();
@@ -92,6 +168,10 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
       setFieldErrors((prev) => ({ ...prev, ...nextErrs }));
       if (nextErrs.ownerName || nextErrs.contactEmail) {
         setLocalError('Please fix the highlighted owner account fields before continuing.');
+        return false;
+      }
+      if (!isEmailVerified) {
+        setLocalError('Please verify your email address with the 6-digit OTP code before continuing to Step 4.');
         return false;
       }
     }
@@ -193,6 +273,7 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
         <input type="hidden" name="seedInitialRooms" value={String(seedInitialRooms)} />
         <input type="hidden" name="initialFloors" value={String(initialFloors)} />
         <input type="hidden" name="roomsPerFloor" value={String(roomsPerFloor)} />
+        <input type="hidden" name="emailVerificationToken" value={emailVerificationToken ?? ''} />
 
         {/* ========================================================= */}
         {/* STEP 1: HOTEL & PROPERTY INFO */}
@@ -501,35 +582,101 @@ export function OnboardForm({ initialError, initialOk }: OnboardFormProps) {
                 <FieldError message={fieldErrors.ownerName} />
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 sm:col-span-2">
                 <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
                   Official Work Email *
                 </label>
-                <input
-                  type="email"
-                  required
-                  data-error-managed="true"
-                  aria-invalid={Boolean(fieldErrors.contactEmail)}
-                  placeholder="owner@hotel.com"
-                  value={contactEmail}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setContactEmail(val);
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      contactEmail: checkOnboardField('contactEmail', val, Boolean(touched.contactEmail)),
-                    }));
-                  }}
-                  onBlur={() => {
-                    setTouched((prev) => ({ ...prev, contactEmail: true }));
-                    setFieldErrors((prev) => ({ ...prev, contactEmail: checkOnboardField('contactEmail', contactEmail, true) }));
-                  }}
-                  className={inputCls}
-                />
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    required
+                    data-error-managed="true"
+                    aria-invalid={Boolean(fieldErrors.contactEmail)}
+                    placeholder="owner@hotel.com"
+                    value={contactEmail}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setContactEmail(val);
+                      if (val.trim().toLowerCase() !== verifiedEmail) {
+                        setEmailVerificationToken(null);
+                        setVerifiedEmail(null);
+                        setEmailOtpSent(false);
+                        setEmailOtp('');
+                        setEmailOtpMsg(null);
+                        setEmailOtpError(null);
+                      }
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        contactEmail: checkOnboardField('contactEmail', val, Boolean(touched.contactEmail)),
+                      }));
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, contactEmail: true }));
+                      setFieldErrors((prev) => ({ ...prev, contactEmail: checkOnboardField('contactEmail', contactEmail, true) }));
+                    }}
+                    className={`${inputCls} flex-1`}
+                  />
+                  {isEmailVerified ? (
+                    <span className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-black text-emerald-800">
+                      ✓ Email Verified
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={emailOtpBusy || emailOtpCooldown > 0}
+                      onClick={() => void handleSendEmailOtp()}
+                      className="shrink-0 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {emailOtpBusy && !emailOtpSent
+                        ? 'Sending…'
+                        : emailOtpCooldown > 0
+                        ? `Resend (${emailOtpCooldown}s)`
+                        : emailOtpSent
+                        ? 'Resend Code'
+                        : 'Send Verification Code'}
+                    </button>
+                  )}
+                </div>
                 <FieldError message={fieldErrors.contactEmail} />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  This will be your primary login ID.
-                </p>
+
+                {emailOtpSent && !isEmailVerified && (
+                  <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 space-y-2">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-950">
+                      Enter 6-Digit Email Verification Code
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={emailOtp}
+                        onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="123456"
+                        className={`${inputCls} flex-1 font-mono tracking-[0.35em] text-center text-sm font-bold`}
+                      />
+                      <button
+                        type="button"
+                        disabled={emailOtpBusy || emailOtp.length !== 6}
+                        onClick={() => void handleVerifyEmailOtp()}
+                        className="shrink-0 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition cursor-pointer"
+                      >
+                        {emailOtpBusy ? 'Verifying…' : 'Verify Code'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {emailOtpError && (
+                  <p className="mt-1.5 text-xs font-semibold text-rose-600">{emailOtpError}</p>
+                )}
+                {emailOtpMsg && !emailOtpError && (
+                  <p className="mt-1.5 text-xs font-semibold text-emerald-700">{emailOtpMsg}</p>
+                )}
+                {!emailOtpMsg && !emailOtpError && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Verify this email with a 6-digit OTP before proceeding. This will be your primary login ID.
+                  </p>
+                )}
               </div>
 
               <div className="min-w-0">
