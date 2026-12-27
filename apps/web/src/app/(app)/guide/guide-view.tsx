@@ -39,7 +39,7 @@ export function GuideView({
     if (isPlatformFounder) return 'founder';
     if (userRole === 'owner') return 'owner';
     if (userRole === 'manager') return 'manager';
-    if (userRole === 'housekeeping') return 'housekeeping';
+    if (userRole === 'housekeeping' || userRole === 'maintenance') return 'housekeeping';
     return 'frontdesk';
   }, [userRole, isPlatformFounder]);
 

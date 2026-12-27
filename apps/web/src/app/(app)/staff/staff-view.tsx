@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import { ROLE_LABELS, ROLES, type Role } from '@erp/shared';
 import { CustomDropdown } from '@/components/dropdown';
 import {
   createStaff,
@@ -24,7 +25,7 @@ interface StaffUser {
   id: string;
   email: string;
   fullName: string;
-  role: 'owner' | 'manager' | 'accountant' | 'frontdesk' | 'housekeeping';
+  role: Role | string;
   department: string;
   shift: string;
   isActive: boolean;
@@ -39,8 +40,14 @@ interface StaffData {
     owners: StaffUser[];
     managers: StaffUser[];
     accountants?: StaffUser[];
+    nightAuditors?: StaffUser[];
     frontdesk: StaffUser[];
+    fbCaptains?: StaffUser[];
+    kitchen?: StaffUser[];
+    storekeepers?: StaffUser[];
+    banquetSales?: StaffUser[];
     housekeeping: StaffUser[];
+    maintenance?: StaffUser[];
   };
   callerRole: string;
   allowedRoles: string[];
@@ -112,7 +119,9 @@ export function StaffView({
   const canManageStaffRow = (targetRole: string) => {
     if (targetRole === 'owner') return false;
     if (data.callerRole === 'owner') return true;
-    if (data.callerRole === 'manager') return targetRole === 'frontdesk' || targetRole === 'housekeeping';
+    if (data.callerRole === 'manager') {
+      return !['owner', 'manager', 'accountant'].includes(targetRole);
+    }
     return false;
   };
 
@@ -211,19 +220,32 @@ export function StaffView({
   });
 
   const roleBadge = (role: string) => {
+    const label = ROLE_LABELS[role as Role] || role;
     switch (role) {
       case 'owner':
-        return { label: 'Property Owner / Director', bg: 'bg-purple-100 text-purple-900 border-purple-300' };
+        return { label, bg: 'bg-purple-100 text-purple-900 border-purple-300' };
       case 'manager':
-        return { label: 'General Manager (GM)', bg: 'bg-blue-100 text-blue-900 border-blue-300' };
+        return { label, bg: 'bg-blue-100 text-blue-900 border-blue-300' };
       case 'accountant':
-        return { label: 'Accounts & Finance Officer', bg: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
+        return { label, bg: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
+      case 'night_auditor':
+        return { label, bg: 'bg-indigo-100 text-indigo-900 border-indigo-300' };
       case 'frontdesk':
-        return { label: 'Front Desk / Reception', bg: 'bg-teal-100 text-teal-900 border-teal-300' };
+        return { label, bg: 'bg-teal-100 text-teal-900 border-teal-300' };
+      case 'fb_captain':
+        return { label, bg: 'bg-orange-100 text-orange-900 border-orange-300' };
+      case 'kitchen':
+        return { label, bg: 'bg-rose-100 text-rose-900 border-rose-300' };
+      case 'storekeeper':
+        return { label, bg: 'bg-cyan-100 text-cyan-900 border-cyan-300' };
+      case 'banquet_sales':
+        return { label, bg: 'bg-pink-100 text-pink-900 border-pink-300' };
       case 'housekeeping':
-        return { label: 'Housekeeping & Floor', bg: 'bg-amber-100 text-amber-900 border-amber-300' };
+        return { label, bg: 'bg-amber-100 text-amber-900 border-amber-300' };
+      case 'maintenance':
+        return { label, bg: 'bg-slate-200 text-slate-900 border-slate-300' };
       default:
-        return { label: role, bg: 'bg-slate-100 text-slate-900 border-slate-300' };
+        return { label, bg: 'bg-slate-100 text-slate-900 border-slate-300' };
     }
   };
 
@@ -330,8 +352,8 @@ export function StaffView({
               Enterprise Delegation Rules Enforced ({data.callerRole === 'owner' ? 'Logged in as Property Owner' : 'Logged in as General Manager'})
             </h4>
             <p className="text-muted-foreground leading-relaxed font-normal">
-              • <strong>Property Owners</strong> have full authority to appoint General Managers (GM), Accountants, and all departmental staff.<br />
-              • <strong>General Managers (GM)</strong> are strictly restricted to provisioning and approving Front Desk and Housekeeping staff. GMs cannot appoint, edit, or suspend Owners, Accountants, or Managers.<br />
+              • <strong>Property Owners</strong> have full authority to appoint General Managers (GM), Accountants, and all 11 hospitality department roles.<br />
+              • <strong>General Managers (GM)</strong> can provision and approve all operational department roles (Night Auditor, Front Desk, F&amp;B Captain, Kitchen, Storekeeper, Banquets &amp; Sales, Housekeeping, Maintenance). GMs cannot appoint, edit, or suspend Owners, Accountants, or Managers.<br />
               • <strong>Google 1-Click Staff Requests:</strong> Any staff member who signs in via Google 1-Click Login and selects your hotel can send an access request below for you to assign their role.
             </p>
           </div>
@@ -382,7 +404,10 @@ export function StaffView({
                           size="sm"
                           value={sel.role}
                           onChange={(v) => setReqSelections((prev) => ({ ...prev, [req.id]: { ...sel, role: v } }))}
-                          options={data.allowedRoles.map((r) => ({ value: r, label: r.toUpperCase() }))}
+                          options={data.allowedRoles.map((r) => ({
+                            value: r,
+                            label: ROLE_LABELS[r as Role] || r,
+                          }))}
                           aria-label="Assign role"
                         />
                       </div>
@@ -489,11 +514,7 @@ export function StaffView({
                 size="sm"
                 options={[
                   { value: 'all', label: 'All Roles' },
-                  { value: 'owner', label: 'Property Owner' },
-                  { value: 'manager', label: 'General Manager' },
-                  { value: 'accountant', label: 'Accounts & Finance' },
-                  { value: 'frontdesk', label: 'Front Desk' },
-                  { value: 'housekeeping', label: 'Housekeeping' },
+                  ...ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
                 ]}
                 aria-label="Filter staff by role"
               />
@@ -945,15 +966,12 @@ export function StaffView({
                   <CustomDropdown
                     name="role"
                     required
-                    defaultValue={data.allowedRoles[0] || 'frontdesk'}
+                    defaultValue={data.allowedRoles.includes('frontdesk') ? 'frontdesk' : data.allowedRoles[0] || 'frontdesk'}
                     size="sm"
-                    options={[
-                      ...(data.allowedRoles.includes('owner') ? [{ value: 'owner', label: 'Property Owner / Co-Director' }] : []),
-                      ...(data.allowedRoles.includes('manager') ? [{ value: 'manager', label: 'General Manager (GM)' }] : []),
-                      ...(data.allowedRoles.includes('accountant') ? [{ value: 'accountant', label: 'Accounts & Finance Officer' }] : []),
-                      ...(data.allowedRoles.includes('frontdesk') ? [{ value: 'frontdesk', label: 'Front Desk / Receptionist' }] : []),
-                      ...(data.allowedRoles.includes('housekeeping') ? [{ value: 'housekeeping', label: 'Housekeeping Attendant' }] : []),
-                    ]}
+                    options={data.allowedRoles.map((r) => ({
+                      value: r,
+                      label: ROLE_LABELS[r as Role] || r,
+                    }))}
                     aria-labelledby="staff-role-label"
                   />
                 </div>
@@ -1046,7 +1064,10 @@ export function StaffView({
                   <CustomDropdown
                     value={editingStaff.role}
                     onChange={(v) => setEditingStaff({ ...editingStaff, role: v })}
-                    options={data.allowedRoles.map((r) => ({ value: r, label: r.toUpperCase() }))}
+                    options={data.allowedRoles.map((r) => ({
+                      value: r,
+                      label: ROLE_LABELS[r as Role] || r,
+                    }))}
                   />
                 </div>
                 <div>

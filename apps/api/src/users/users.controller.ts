@@ -16,11 +16,13 @@ import {
   ApproveStaffRequestInput,
   CreateStaffInput,
   FEATURES,
+  ROLES,
   approveStaffRequestSchema,
   createStaffSchema,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
+import { MANAGER_DELEGATABLE_ROLES, canAssignRole } from '../common/permissions';
 import { Roles } from '../common/roles';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
@@ -56,9 +58,15 @@ export class UsersController {
              when 'owner' then 1
              when 'manager' then 2
              when 'accountant' then 3
-             when 'frontdesk' then 4
-             when 'housekeeping' then 5
-             else 6
+             when 'night_auditor' then 4
+             when 'frontdesk' then 5
+             when 'fb_captain' then 6
+             when 'kitchen' then 7
+             when 'storekeeper' then 8
+             when 'banquet_sales' then 9
+             when 'housekeeping' then 10
+             when 'maintenance' then 11
+             else 12
            end,
            u.full_name asc`,
         [user.propertyId],
@@ -67,9 +75,9 @@ export class UsersController {
       // Caller permissions and allowed delegation roles
       const allowedRoles =
         user.role === 'owner'
-          ? ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']
+          ? [...ROLES]
           : user.role === 'manager'
-          ? ['frontdesk', 'housekeeping']
+          ? [...MANAGER_DELEGATABLE_ROLES]
           : [];
 
       // Hierarchy Breakdown
@@ -77,8 +85,14 @@ export class UsersController {
         owners: rows.filter((r) => r.role === 'owner'),
         managers: rows.filter((r) => r.role === 'manager'),
         accountants: rows.filter((r) => r.role === 'accountant'),
+        nightAuditors: rows.filter((r) => r.role === 'night_auditor'),
         frontdesk: rows.filter((r) => r.role === 'frontdesk'),
+        fbCaptains: rows.filter((r) => r.role === 'fb_captain'),
+        kitchen: rows.filter((r) => r.role === 'kitchen'),
+        storekeepers: rows.filter((r) => r.role === 'storekeeper'),
+        banquetSales: rows.filter((r) => r.role === 'banquet_sales'),
         housekeeping: rows.filter((r) => r.role === 'housekeeping'),
+        maintenance: rows.filter((r) => r.role === 'maintenance'),
       };
 
       const hasStaffRequests = (
@@ -119,14 +133,10 @@ export class UsersController {
     @Body(new ZodPipe(createStaffSchema)) body: CreateStaffInput,
   ) {
     // 1. Strict Role Delegation Hierarchy Check
-    if (user.role === 'manager' && (body.role === 'owner' || body.role === 'manager' || body.role === 'accountant')) {
+    if (!canAssignRole(user.role, body.role)) {
       throw new ForbiddenException(
-        'General Managers are strictly permitted to provision Front Desk and Housekeeping staff only. Contact the Property Owner to appoint Managers, Accountants, or Owners.',
+        'Only Property Owners can appoint Owners, General Managers, or Accountants. General Managers may appoint operational department staff.',
       );
-    }
-
-    if (user.role !== 'owner' && user.role !== 'manager') {
-      throw new ForbiddenException('You do not have authorization to provision hotel staff.');
     }
 
     const email = body.email.toLowerCase().trim();
@@ -226,7 +236,7 @@ export class UsersController {
       shift?: string;
     },
   ) {
-    const validRoles = ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping'];
+    const validRoles = ROLES as readonly string[];
     if (body?.role && !validRoles.includes(body.role)) {
       throw new BadRequestException('Invalid role selected.');
     }
@@ -247,12 +257,11 @@ export class UsersController {
       }
 
       if (
-        user.role === 'manager' &&
-        (['owner', 'manager', 'accountant'].includes(targetStaff.role) ||
-          (body.role && ['owner', 'manager', 'accountant'].includes(body.role)))
+        !canAssignRole(user.role, targetStaff.role) ||
+        (body.role && !canAssignRole(user.role, body.role as any))
       ) {
         throw new ForbiddenException(
-          'General Managers can only edit Front Desk or Housekeeping roles and cannot promote staff to Owner, Accountant, or Manager.',
+          'Only Property Owners can edit or promote Owner, Manager, or Accountant accounts.',
         );
       }
 
@@ -324,7 +333,7 @@ export class UsersController {
       }
 
       // Role delegation protection:
-      if (user.role === 'manager' && (targetStaff.role === 'owner' || targetStaff.role === 'manager' || targetStaff.role === 'accountant')) {
+      if (!canAssignRole(user.role, targetStaff.role)) {
         throw new ForbiddenException(
           'General Managers cannot deactivate Property Owners, Accountants, or fellow Managers.',
         );
@@ -370,7 +379,7 @@ export class UsersController {
         throw new NotFoundException('Staff member not found in this property.');
       }
 
-      if (user.role === 'manager' && (targetStaff.role === 'owner' || targetStaff.role === 'manager' || targetStaff.role === 'accountant')) {
+      if (!canAssignRole(user.role, targetStaff.role)) {
         throw new ForbiddenException(
           'General Managers cannot remove Property Owners, Accountants, or fellow Managers from the property.',
         );
@@ -400,14 +409,10 @@ export class UsersController {
     @Param('id') requestId: string,
     @Body(new ZodPipe(approveStaffRequestSchema)) body: ApproveStaffRequestInput,
   ) {
-    if (user.role === 'manager' && (body.role === 'owner' || body.role === 'manager' || body.role === 'accountant')) {
+    if (!canAssignRole(user.role, body.role)) {
       throw new ForbiddenException(
-        'General Managers can only approve requests as Front Desk or Housekeeping. Contact the Property Owner to approve Managers, Accountants, or Owners.',
+        'Only Property Owners can approve requests as Owner, Manager, or Accountant. General Managers may approve departmental staff.',
       );
-    }
-
-    if (user.role !== 'owner' && user.role !== 'manager') {
-      throw new ForbiddenException('You do not have authorization to approve staff access requests.');
     }
 
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {

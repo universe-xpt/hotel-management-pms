@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { TOKEN_COOKIE } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 
 const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504]);
 
@@ -119,17 +120,5 @@ export async function storeAuthSessionCookie(token: string) {
 }
 
 export function resolvePostLoginRedirect(tenant: string, email: string, role?: string | null): string {
-  const tenantSlug = tenant.toLowerCase();
-  const emailVal = email.toLowerCase();
-  if (
-    tenantSlug === 'platform-hq' ||
-    emailVal === 'founder@antigravity-erp.com' ||
-    emailVal === 'ops@antigravity-erp.com'
-  ) {
-    return '/platform-admin';
-  }
-  const cleanRole = (role || '').toLowerCase();
-  if (cleanRole === 'housekeeping') return '/housekeeping';
-  if (cleanRole === 'accountant') return '/income';
-  return '/dashboard';
+  return getRoleHomePath(role, tenant, email);
 }

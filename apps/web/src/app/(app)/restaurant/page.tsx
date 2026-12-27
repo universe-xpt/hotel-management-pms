@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import {
   RestaurantPosView,
   type OutletDto,
@@ -24,11 +25,12 @@ export default async function RestaurantPage() {
     api<any[]>('/hotel/restaurant/zones').catch(() => []),
   ]);
 
-  if (me.role === 'housekeeping') {
+  if (!['owner', 'manager', 'night_auditor', 'frontdesk', 'fb_captain', 'kitchen'].includes(me.role)) {
     redirect(
-      '/housekeeping?error=' +
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
-          'Access Restricted: Restaurant POS is restricted to Front Desk and F&B staff.',
+          'Access Restricted: Restaurant POS & KDS is restricted to F&B, Kitchen, Front Desk, and Management.',
         ),
     );
   }

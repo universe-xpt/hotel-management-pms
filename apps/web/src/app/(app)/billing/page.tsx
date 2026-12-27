@@ -5,6 +5,7 @@ import { btnCls, EmptyState, PageHeader } from '@/components/ui';
 import { Banner } from '@/components/banner';
 import { CustomDropdown } from '@/components/dropdown';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { FolioView, type FolioData } from './folio-view';
 import {
   GroupBillingView,
@@ -55,11 +56,12 @@ export default async function BillingPage({
     .filter((r) => r.status !== 'cancelled' || r.id === reservationId)
     .sort((a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9));
 
-  if (me.role === 'housekeeping') {
+  if (!['owner', 'manager', 'accountant', 'night_auditor', 'frontdesk'].includes(me.role)) {
     redirect(
-      '/housekeeping?error=' +
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
-          'Access Restricted: Billing & Folio Cashiering is restricted to Front Desk and Management.',
+          'Access Restricted: Billing & Folio Cashiering is restricted to Front Desk, Accounts, and Management.',
         ),
     );
   }

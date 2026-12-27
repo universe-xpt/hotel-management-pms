@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { Banner, PageHeader } from '@/components/ui';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { ComplianceView, type FormCRecord, type PoliceReportData } from './compliance-view';
 
 export default async function CompliancePage({
@@ -28,11 +29,12 @@ export default async function CompliancePage({
     api<FormCRecord[]>('/hotel/compliance/form-c').catch(() => []),
   ]);
 
-  if (me.role === 'housekeeping') {
+  if (!['owner', 'manager', 'night_auditor', 'frontdesk'].includes(me.role)) {
     redirect(
-      '/housekeeping?error=' +
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
-          'Access Restricted: Statutory BoI Form C is restricted to Front Desk and Management.',
+          'Access Restricted: Statutory BoI Form C is restricted to Front Desk, Night Audit, and Management.',
         ),
     );
   }

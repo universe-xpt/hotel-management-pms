@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { Banner, btnGhostCls, EmptyState, PageHeader } from '@/components/ui';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { GuestDirectory, type GuestProfile } from './guest-directory';
 import { RegisterGuestForm } from './register-guest-form';
 
@@ -21,11 +22,12 @@ export default async function GuestsPage({ searchParams }: { searchParams: Promi
   const ok = resolvedParams?.ok;
   const guests = Array.isArray(rawGuests) ? rawGuests : [];
 
-  if (me.role === 'housekeeping') {
+  if (!['owner', 'manager', 'night_auditor', 'frontdesk', 'accountant'].includes(me.role)) {
     redirect(
-      '/housekeeping?error=' +
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
-          'Access Restricted: Guests directory is reserved for Front Desk and Management.',
+          'Access Restricted: Guests directory is reserved for Front Desk, Accounts, and Management.',
         ),
     );
   }

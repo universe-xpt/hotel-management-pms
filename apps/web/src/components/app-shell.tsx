@@ -13,6 +13,7 @@ import { SubscriptionReminderPopup } from './subscription-reminder-popup';
 import { AiAssistantWidget } from './ai-assistant-widget';
 
 import type { WorkspaceOption } from '@erp/shared';
+import { getRoleLabel } from '@/lib/role-routing';
 
 type PropertyOption = { id: string; name: string };
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -225,13 +226,9 @@ export function AppShell({
                         w.propertyName.trim().toLowerCase() !== w.tenantName.trim().toLowerCase()
                           ? `${w.tenantName} — ${w.propertyName}`
                           : w.tenantName;
-                      const roleLabel =
-                        w.role === 'frontdesk'
-                          ? 'Front Desk'
-                          : w.role.charAt(0).toUpperCase() + w.role.slice(1);
                       return {
                         value: `${w.tenantId}:${w.propertyId}`,
-                        label: `${baseLabel} (${roleLabel})`,
+                        label: `${baseLabel} (${getRoleLabel(w.role)})`,
                       };
                     })
                   : properties.map((item) => ({

@@ -758,7 +758,7 @@ export class RestaurantController {
   }
 
   @Post('kots/:id/splits/:splitId/settle')
-  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  @RequirePermission(PERMISSIONS.RESTAURANT_SETTLE)
   async settleSplit(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -1021,7 +1021,7 @@ export class RestaurantController {
   }
 
   @Post('kots/:id/charge-to-room')
-  @RequirePermission(PERMISSIONS.BILLING_CHARGE_POST)
+  @RequirePermission(PERMISSIONS.RESTAURANT_SETTLE)
   async chargeToRoom(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: unknown) {
     const parsed = chargeKotToRoomSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException({ issues: parsed.error.flatten() });
@@ -1121,7 +1121,7 @@ export class RestaurantController {
   }
 
   @Post('kots/:id/settle-direct')
-  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  @RequirePermission(PERMISSIONS.RESTAURANT_SETTLE)
   async settleDirect(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -2007,7 +2007,7 @@ export class RestaurantController {
   // -------------------------------------------------------------
 
   @Patch('menu/items/:id/toggle-stock')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.RESTAURANT_ORDER)
   async toggleItemStock(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -2318,7 +2318,7 @@ export class RestaurantController {
   }
 
   @Post('shifts/open')
-  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  @RequirePermission(PERMISSIONS.RESTAURANT_SETTLE)
   async openShift(
     @CurrentUser() user: AuthUser,
     @Body() body: { outletId: string; shiftName?: string; openingCash?: number }
@@ -2352,7 +2352,7 @@ export class RestaurantController {
   }
 
   @Post('shifts/close')
-  @RequirePermission(PERMISSIONS.BILLING_PAYMENT_COLLECT)
+  @RequirePermission(PERMISSIONS.RESTAURANT_SETTLE)
   async closeShift(
     @CurrentUser() user: AuthUser,
     @Body() body: unknown
@@ -2462,7 +2462,7 @@ export class RestaurantController {
   }
 
   @Get('inventory/raw-materials')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async getRawMaterials(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const res = await c.query(
@@ -2492,7 +2492,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/raw-materials')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async createRawMaterial(
     @CurrentUser() user: AuthUser,
     @Body() body: {
@@ -2579,7 +2579,7 @@ export class RestaurantController {
   }
 
   @Patch('inventory/raw-materials/:id')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async updateRawMaterial(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -2690,7 +2690,7 @@ export class RestaurantController {
   }
 
   @Delete('inventory/raw-materials/:id')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async deleteRawMaterial(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const res = await c.query(
@@ -2703,7 +2703,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/raw-materials/:id/adjust')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async adjustRawMaterialStock(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -2774,7 +2774,7 @@ export class RestaurantController {
   }
 
   @Get('inventory/movements')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async getStockMovements(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const res = await c.query(
@@ -2825,7 +2825,7 @@ export class RestaurantController {
   }
 
   @Get('inventory/categories')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async getInventoryCategories(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       await this.ensureDefaultInventoryCategories(c, user.tenantId, user.propertyId);
@@ -2843,7 +2843,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/categories')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async createInventoryCategory(
     @CurrentUser() user: AuthUser,
     @Body() body: { name: string; code?: string; icon?: string; description?: string },
@@ -2865,7 +2865,7 @@ export class RestaurantController {
   }
 
   @Patch('inventory/categories/:id')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async updateInventoryCategory(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -2917,7 +2917,7 @@ export class RestaurantController {
   }
 
   @Delete('inventory/categories/:id')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async deleteInventoryCategory(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -2986,7 +2986,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/raw-materials/:id/restock')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async restockRawMaterial(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -3025,7 +3025,7 @@ export class RestaurantController {
   }
 
   @Get('inventory/recipes/:menuItemId')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async getDishRecipe(
     @CurrentUser() user: AuthUser,
     @Param('menuItemId') menuItemId: string,
@@ -3060,7 +3060,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/recipes')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async configureDishRecipe(
     @CurrentUser() user: AuthUser,
     @Body()
@@ -3099,7 +3099,7 @@ export class RestaurantController {
   }
 
   @Get('inventory/recipes-overview')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async getRecipesCostingOverview(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const dishes = (
@@ -3157,7 +3157,7 @@ export class RestaurantController {
   // =========================================================================
 
   @Get('inventory/reorder-forecast')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async getReorderForecast(
     @CurrentUser() user: AuthUser,
     @Query('horizon') horizonQuery?: string,
@@ -3170,7 +3170,7 @@ export class RestaurantController {
   }
 
   @Get('inventory/purchase-orders')
-  @RequirePermission(PERMISSIONS.RESTAURANT_VIEW)
+  @RequirePermission(PERMISSIONS.INVENTORY_VIEW)
   async listPurchaseOrders(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const orders = (
@@ -3217,7 +3217,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/purchase-orders')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async createPurchaseOrders(
     @CurrentUser() user: AuthUser,
     @Body()
@@ -3346,7 +3346,7 @@ export class RestaurantController {
   }
 
   @Post('inventory/purchase-orders/:id/receive')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async receivePurchaseOrder(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -3511,7 +3511,7 @@ export class RestaurantController {
   }
 
   @Patch('inventory/purchase-orders/:id/cancel')
-  @RequirePermission(PERMISSIONS.RESTAURANT_MANAGE)
+  @RequirePermission(PERMISSIONS.INVENTORY_MANAGE)
   async cancelPurchaseOrder(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {
       const res = await c.query(

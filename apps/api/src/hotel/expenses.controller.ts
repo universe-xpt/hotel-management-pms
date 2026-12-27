@@ -1115,7 +1115,7 @@ export class ExpensesController {
   }
 
   @Post('vendors')
-  @Roles('owner', 'manager', 'accountant')
+  @Roles('owner', 'manager', 'accountant', 'storekeeper')
   @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
   async createVendor(
     @CurrentUser() user: AuthUser,
@@ -1173,7 +1173,7 @@ export class ExpensesController {
   }
 
   @Patch('vendors/:id')
-  @Roles('owner', 'manager', 'accountant')
+  @Roles('owner', 'manager', 'accountant', 'storekeeper')
   @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
   async updateVendor(
     @CurrentUser() user: AuthUser,
@@ -1241,7 +1241,7 @@ export class ExpensesController {
   }
 
   @Delete('vendors/:id')
-  @Roles('owner', 'manager', 'accountant')
+  @Roles('owner', 'manager', 'accountant', 'storekeeper')
   @RequirePermission(PERMISSIONS.EXPENSES_MANAGE)
   async deleteVendor(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.db.withTenant(user.tenantId, user.propertyId, async (c) => {

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { ReservationsView, type Room } from './reservations-view';
 import { type ReservationRow } from './reservation-table';
 
@@ -23,11 +24,12 @@ export default async function ReservationsPage({
     api<Room[]>('/hotel/rooms'),
   ]);
 
-  if (me.role === 'housekeeping') {
+  if (!['owner', 'manager', 'night_auditor', 'frontdesk'].includes(me.role)) {
     redirect(
-      '/housekeeping?error=' +
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
-          'Access Restricted: Reservations management is reserved for Front Desk and Management.',
+          'Access Restricted: Reservations management is reserved for Front Desk, Night Audit, and Management.',
         ),
     );
   }

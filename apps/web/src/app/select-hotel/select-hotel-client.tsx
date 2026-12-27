@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { getRoleLabel } from '@/lib/role-routing';
 
 export interface HotelChoiceCard {
   tenantId: string;
@@ -13,26 +14,18 @@ export interface HotelChoiceCard {
   isCurrent?: boolean;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  owner: 'Owner',
-  manager: 'General Manager',
-  frontdesk: 'Front Desk',
-  housekeeping: 'Housekeeping',
-  accountant: 'Accountant',
-  cashier: 'Cashier',
-  kitchen: 'Kitchen',
-  captain: 'F&B Captain',
-};
-
 const ROLE_ACTIONS: Record<string, string> = {
   owner: 'Open Owner Dashboard',
   manager: 'Open Manager Dashboard',
   accountant: 'Open Finance & Accounts',
+  night_auditor: 'Open Night Audit Desk',
   frontdesk: 'Open Front Desk',
-  housekeeping: 'Open Housekeeping',
-  cashier: 'Open Cashier Desk',
+  fb_captain: 'Open Restaurant POS',
   kitchen: 'Open Kitchen Display',
-  captain: 'Open F&B Captain',
+  storekeeper: 'Open Stores & Inventory',
+  banquet_sales: 'Open Banquets & Events',
+  housekeeping: 'Open Housekeeping',
+  maintenance: 'Open Maintenance Board',
 };
 
 export function SelectHotelClient({
@@ -148,7 +141,7 @@ export function SelectHotelClient({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                          {ROLE_LABELS[hotel.role] || hotel.role}
+                          {getRoleLabel(hotel.role)}
                         </span>
                         {isHq && (
                           <span className="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-900">

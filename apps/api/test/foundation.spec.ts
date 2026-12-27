@@ -2055,6 +2055,72 @@ test('Multi-hotel chooser triggers for every assigned role (same or different ro
   assert.ok(selected.token);
 });
 
+test('Migration 072 and 11 industry-standard hospitality roles enforce least-privilege RBAC and delegation', () => {
+  const { ROLES, ROLE_LABELS, createStaffSchema, approveStaffRequestSchema } = require('@erp/shared');
+  const { canAssignRole } = require('../src/common/permissions');
+
+  assert.equal(ROLES.length, 11);
+  for (const r of [
+    'owner',
+    'manager',
+    'accountant',
+    'night_auditor',
+    'frontdesk',
+    'fb_captain',
+    'kitchen',
+    'storekeeper',
+    'banquet_sales',
+    'housekeeping',
+    'maintenance',
+  ]) {
+    assert.ok(ROLES.includes(r), `Missing role ${r}`);
+    assert.ok(ROLE_LABELS[r], `Missing label for ${r}`);
+    assert.equal(
+      createStaffSchema.safeParse({ email: `${r}@hotel.com`, fullName: 'Staff User', role: r }).success,
+      true,
+    );
+    assert.equal(approveStaffRequestSchema.safeParse({ role: r }).success, true);
+  }
+
+  // Least-privilege permission boundaries
+  assert.equal(roleHasPermission('night_auditor', PERMISSIONS.NIGHT_AUDIT_EXECUTE), true);
+  assert.equal(roleHasPermission('night_auditor', PERMISSIONS.ACCOUNTING_MANAGE), false);
+
+  assert.equal(roleHasPermission('fb_captain', PERMISSIONS.RESTAURANT_SETTLE), true);
+  assert.equal(roleHasPermission('fb_captain', PERMISSIONS.GUEST_IDENTITY_DECRYPT), false);
+  assert.equal(roleHasPermission('fb_captain', PERMISSIONS.BILLING_PAYMENT_COLLECT), false);
+
+  assert.equal(roleHasPermission('kitchen', PERMISSIONS.RESTAURANT_ORDER), true);
+  assert.equal(roleHasPermission('kitchen', PERMISSIONS.INVENTORY_VIEW), true);
+  assert.equal(roleHasPermission('kitchen', PERMISSIONS.RESTAURANT_SETTLE), false);
+
+  assert.equal(roleHasPermission('storekeeper', PERMISSIONS.INVENTORY_MANAGE), true);
+  assert.equal(roleHasPermission('storekeeper', PERMISSIONS.RESERVATION_WRITE), false);
+
+  assert.equal(roleHasPermission('banquet_sales', PERMISSIONS.BANQUET_MANAGE), true);
+  assert.equal(roleHasPermission('banquet_sales', PERMISSIONS.CORPORATE_ACCOUNT_MANAGE), true);
+  assert.equal(roleHasPermission('banquet_sales', PERMISSIONS.NIGHT_AUDIT_EXECUTE), false);
+
+  assert.equal(roleHasPermission('maintenance', PERMISSIONS.ROOM_MAINTENANCE_MANAGE), true);
+  assert.equal(roleHasPermission('housekeeping', PERMISSIONS.ROOM_MAINTENANCE_MANAGE), false);
+
+  // Delegation hierarchy: Owner assigns all; GM assigns departmental roles but never owner/manager/accountant
+  assert.equal(canAssignRole('owner', 'accountant'), true);
+  assert.equal(canAssignRole('manager', 'fb_captain'), true);
+  assert.equal(canAssignRole('manager', 'storekeeper'), true);
+  assert.equal(canAssignRole('manager', 'accountant'), false);
+  assert.equal(canAssignRole('manager', 'owner'), false);
+
+  const migration = readFileSync(
+    resolve(__dirname, '../../../db/migrations/072_industry_standard_roles.sql'),
+    'utf8',
+  );
+  assert.match(migration, /users_role_check/);
+  assert.match(migration, /property_users_role_check/);
+  assert.match(migration, /fb_captain/);
+  assert.match(migration, /night_auditor/);
+});
+
 
 
 

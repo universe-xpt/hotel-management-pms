@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { API_URL, api, errorMessage, TOKEN_COOKIE, clearSessionCache } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 
 async function storeToken(token: string) {
   (await cookies()).set(TOKEN_COOKIE, token, {
@@ -12,13 +13,6 @@ async function storeToken(token: string) {
     path: '/',
     maxAge: 60 * 60 * 8,
   });
-}
-
-function resolveWorkspacePath(tenantSlug?: string, role?: string) {
-  if (tenantSlug === 'platform-hq') return '/platform-admin';
-  if (role === 'housekeeping') return '/housekeeping';
-  if (role === 'accountant') return '/income';
-  return '/dashboard';
 }
 
 export async function selectProperty(fd: FormData) {
@@ -35,7 +29,7 @@ export async function selectProperty(fd: FormData) {
     clearSessionCache();
     await storeToken(result.token);
     revalidatePath('/', 'layout');
-    redirect(resolveWorkspacePath(result.tenantSlug, result.role));
+    redirect(getRoleHomePath(result.role, result.tenantSlug));
   }
 
   const result = await api<{ token: string; tenantSlug?: string; role?: string }>('/auth/select-property', {
@@ -45,7 +39,7 @@ export async function selectProperty(fd: FormData) {
   clearSessionCache();
   await storeToken(result.token);
   revalidatePath('/', 'layout');
-  redirect(resolveWorkspacePath(result.tenantSlug, result.role));
+  redirect(getRoleHomePath(result.role, result.tenantSlug));
 }
 
 export async function createProperty(fd: FormData) {

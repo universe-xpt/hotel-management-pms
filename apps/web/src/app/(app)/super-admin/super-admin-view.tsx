@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ROLE_LABELS, ROLES, type Role } from '@erp/shared';
 import {
   btnCls,
   btnGhostCls,
@@ -405,7 +406,7 @@ export function SuperAdminView({
                               </span>
                               <span className="truncate max-w-[120px]">{member.fullName}</span>
                               <span className="text-[9px] uppercase font-black opacity-60">
-                                ({member.role})
+                                ({ROLE_LABELS[member.role as Role] || member.role})
                               </span>
                             </span>
                           ))}
@@ -824,12 +825,10 @@ export function SuperAdminView({
                   name="role"
                   defaultValue="manager"
                   size="sm"
-                  options={[
-                    { value: 'manager', label: '👔 General Manager (Full Property Control)' },
-                    { value: 'frontdesk', label: '🛎️ Front Desk Officer (Check-In & Folios)' },
-                    { value: 'housekeeping', label: '🧹 Housekeeping Supervisor (Room Cleaning)' },
-                    { value: 'owner', label: '👑 Co-Owner / Director' },
-                  ]}
+                  options={ROLES.map((r) => ({
+                    value: r,
+                    label: ROLE_LABELS[r],
+                  }))}
                   aria-label={`Role at ${assignModalProperty.name}`}
                 />
               </div>

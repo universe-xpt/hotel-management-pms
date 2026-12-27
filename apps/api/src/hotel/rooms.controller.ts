@@ -499,10 +499,11 @@ export class RoomsController {
          ORDER BY
            CASE pu.role
              WHEN 'housekeeping' THEN 1
-             WHEN 'frontdesk' THEN 2
-             WHEN 'manager' THEN 3
-             WHEN 'owner' THEN 4
-             ELSE 5
+             WHEN 'maintenance' THEN 2
+             WHEN 'frontdesk' THEN 3
+             WHEN 'manager' THEN 4
+             WHEN 'owner' THEN 5
+             ELSE 6
            END,
            u.full_name ASC`,
         [user.propertyId],

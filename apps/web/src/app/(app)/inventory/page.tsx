@@ -1,5 +1,7 @@
+import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
-import { api, requireFeature } from '@/lib/api';
+import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { InventoryClient } from './inventory-client';
 
 export const metadata = {
@@ -14,6 +16,7 @@ export default async function InventoryPage({
 }) {
   const { tab } = await searchParams;
   const [
+    me,
     ent,
     [
       materials,
@@ -27,6 +30,7 @@ export default async function InventoryPage({
       purchaseOrders,
     ],
   ] = await Promise.all([
+    getMe(),
     requireFeature(FEATURES.HOTEL_INVENTORY),
     Promise.all([
       api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
@@ -40,6 +44,16 @@ export default async function InventoryPage({
       api<any[]>('/hotel/restaurant/inventory/purchase-orders').catch(() => []),
     ]),
   ]);
+
+  if (!['owner', 'manager', 'storekeeper', 'kitchen', 'accountant'].includes(me.role)) {
+    redirect(
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
+        encodeURIComponent(
+          'Access Restricted: Stores & Stock Inventory is reserved for Storekeepers, Kitchen Chefs, Accounts, and Management.',
+        ),
+    );
+  }
 
   const initialTab =
     tab === 'reorder' || tab === 'movements' || tab === 'recipes' || tab === 'ledger' ? tab : 'ledger';

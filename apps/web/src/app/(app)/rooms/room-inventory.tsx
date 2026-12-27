@@ -47,6 +47,7 @@ export function RoomInventory({
   const [statusFilter, setStatusFilter] = useState('all');
   const [isImportOpen, setIsImportOpen] = useState(false);
   const canManage = role === 'owner' || role === 'manager';
+  const canMaintain = canManage || role === 'maintenance';
   const statuses = [...new Set(rooms.map((room) => room.status))];
   const visibleRooms = useMemo(() => {
     const search = query.trim().toLocaleLowerCase();
@@ -100,9 +101,9 @@ export function RoomInventory({
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3 2xl:grid-cols-4">
           {visibleRooms.map((room) => {
             const allowedStatuses = ROOM_STATUSES.filter((status) => status !== 'occupied' &&
-              (canManage || status !== 'maintenance') &&
+              (canMaintain || status !== 'maintenance') &&
               (role !== 'housekeeping' || ['available', 'cleaning'].includes(status)));
-            const statusLocked = room.status === 'maintenance' && !canManage;
+            const statusLocked = room.status === 'maintenance' && !canMaintain;
             const roomTheme = getRoomTypeTheme(room.roomType);
             return (
               <article key={room.id} className={`min-w-0 relative rounded-2xl border border-slate-200/80 dark:border-white/10 ${roomTheme.lightBg} shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-slate-300 transition-all`}>

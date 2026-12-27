@@ -1,5 +1,7 @@
+import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
-import { api, requireFeature } from '@/lib/api';
+import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { BanquetClient } from './banquet-client';
 
 export const metadata = {
@@ -8,7 +10,8 @@ export const metadata = {
 };
 
 export default async function BanquetsPage() {
-  const [, [venues, bookings, packages, rawMaterials]] = await Promise.all([
+  const [me, , [venues, bookings, packages, rawMaterials]] = await Promise.all([
+    getMe(),
     requireFeature(FEATURES.HOTEL_BANQUETS),
     Promise.all([
       api<any[]>('/hotel/banquets/venues').catch(() => []),
@@ -17,6 +20,14 @@ export default async function BanquetsPage() {
       api<any[]>('/hotel/restaurant/inventory/raw-materials').catch(() => []),
     ]),
   ]);
+
+  if (!['owner', 'manager', 'banquet_sales', 'frontdesk', 'night_auditor', 'accountant'].includes(me.role)) {
+    redirect(
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
+        encodeURIComponent('Access Restricted: Banquets & Events is reserved for Banquets & Sales, Front Desk, and Management.'),
+    );
+  }
 
   return (
     <BanquetClient

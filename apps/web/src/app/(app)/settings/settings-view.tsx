@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ROLE_LABELS, ROLES, type Role } from '@erp/shared';
 import { ThemeSettingsSection } from '@/components/theme-settings-section';
 import {
   btnCls,
@@ -4198,16 +4199,13 @@ export function SettingsView({
                   <CustomDropdown
                     name="role"
                     defaultValue="frontdesk"
-                    options={[
-                      { value: 'frontdesk', label: 'Front Desk Operator (Front Office only)' },
-                      { value: 'housekeeping', label: 'Housekeeper (Room Status & Cleaning)' },
-                      ...(isOwner
-                        ? [
-                            { value: 'accountant', label: 'Accountant / Finance Officer' },
-                            { value: 'manager', label: 'General Manager (Full Management Hub)' },
-                          ]
-                        : []),
-                    ]}
+                    options={(allowedStaffRoles && allowedStaffRoles.length > 0
+                      ? allowedStaffRoles
+                      : ROLES.filter((r) => r !== 'owner')
+                    ).map((r) => ({
+                      value: r,
+                      label: ROLE_LABELS[r as Role] || r,
+                    }))}
                     aria-label="Staff role selection"
                   />
                 </div>
@@ -4418,14 +4416,15 @@ export function SettingsView({
               </div>
               <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden text-xs max-h-80 overflow-y-auto">
                 {safeUsers.map((u: any) => {
-                  const canManageMember = isOwner || (u.role === 'frontdesk' || u.role === 'housekeeping');
+                  const canManageMember =
+                    isOwner || !['owner', 'manager', 'accountant'].includes(u.role);
                   return (
                     <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-foreground">{u.fullName}</span>
                           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-primary">
-                            {u.role}
+                            {ROLE_LABELS[u.role as Role] || u.role}
                           </span>
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             u.isActive !== false
@@ -8398,16 +8397,13 @@ export function SettingsView({
                     size="sm"
                     value={editingStaff.role}
                     onChange={(v) => setEditingStaff({ ...editingStaff, role: v })}
-                    options={[
-                      ...(isOwner
-                        ? [
-                            { value: 'manager', label: 'General Manager' },
-                            { value: 'accountant', label: 'Accountant / Finance' },
-                          ]
-                        : []),
-                      { value: 'frontdesk', label: 'Front Desk / Cashier' },
-                      { value: 'housekeeping', label: 'Housekeeping' },
-                    ]}
+                    options={(allowedStaffRoles && allowedStaffRoles.length > 0
+                      ? allowedStaffRoles
+                      : ROLES.filter((r) => r !== 'owner')
+                    ).map((r) => ({
+                      value: r,
+                      label: ROLE_LABELS[r as Role] || r,
+                    }))}
                   />
                 </div>
                 <div>

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { Banner, btnCls, btnGhostCls, PageHeader } from '@/components/ui';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import {
   RoomCalendarView,
   type RoomCalendarReservation,
@@ -39,11 +40,12 @@ export default async function RoomCalendarPage({
     })),
   ]);
 
-  if (me.role === 'housekeeping') {
+  if (!['owner', 'manager', 'night_auditor', 'frontdesk', 'banquet_sales'].includes(me.role)) {
     redirect(
-      '/housekeeping?error=' +
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
         encodeURIComponent(
-          'Access Restricted: Room Calendar is reserved for Front Desk and Management.',
+          'Access Restricted: Room Calendar is reserved for Front Desk, Events Sales, and Management.',
         ),
     );
   }

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { ROLES } from '@erp/shared';
 import { PageHeader } from '@/components/ui';
 import { api, getMe, getEntitlements } from '@/lib/api';
 import {
@@ -144,7 +145,10 @@ export default async function SettingsHubPage({
   const pendingStaffRequests = Array.isArray(users) ? [] : (users?.pendingRequests ?? []);
   const allowedStaffRoles = Array.isArray(users)
     ? []
-    : (users?.allowedRoles ?? (me.role === 'owner' ? ['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping'] : ['frontdesk', 'housekeeping']));
+    : (users?.allowedRoles ??
+        (me.role === 'owner'
+          ? [...ROLES]
+          : ['night_auditor', 'frontdesk', 'fb_captain', 'kitchen', 'storekeeper', 'banquet_sales', 'housekeeping', 'maintenance']));
 
   // Role Gate: Settings & Management Hub is strictly restricted to Manager or Owner level
   if (me.role !== 'owner' && me.role !== 'manager') {

@@ -9,6 +9,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { hash } from 'bcryptjs';
+import { ROLES } from '@erp/shared';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/current-user';
@@ -38,7 +39,7 @@ const assignStaffSchema = z.object({
   userId: z.string().uuid().optional(),
   email: z.string().email(),
   fullName: z.string().trim().min(2).max(120).optional(),
-  role: z.enum(['owner', 'manager', 'accountant', 'frontdesk', 'housekeeping']).default('manager'),
+  role: z.enum(ROLES).default('manager'),
   password: z.string().min(8).max(100).optional(),
 });
 
@@ -364,13 +365,14 @@ export class SuperAdminController {
         // Look up by email
         const existing = (
           await c.query(
-            `select id, email, full_name as "fullName" from users where tenant_id = $1 and email = $2`,
+            `select id, email, full_name as "fullName" from users where tenant_id = $1 and lower(trim(email)) = $2`,
             [user.tenantId, email],
           )
         ).rows[0];
 
         if (existing) {
           targetUserId = existing.id;
+          await c.query(`update users set is_active = true where id = $1`, [targetUserId]);
         } else {
           // Create new user account
           if (!body.fullName) {

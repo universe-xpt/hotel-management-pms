@@ -1,5 +1,7 @@
+import { redirect } from 'next/navigation';
 import { FEATURES } from '@erp/shared';
 import { api, getMe, requireFeature } from '@/lib/api';
+import { getRoleHomePath } from '@/lib/role-routing';
 import { ExpenseClient } from './expense-client';
 
 export const metadata = {
@@ -40,6 +42,14 @@ export default async function ExpensesPage() {
       api<any[]>('/hotel/expenses/drawer-audit').catch(() => []),
     ]),
   ]);
+
+  if (!['owner', 'manager', 'accountant', 'night_auditor', 'frontdesk', 'storekeeper'].includes(me.role)) {
+    redirect(
+      getRoleHomePath(me.role, me.tenant?.slug, me.email) +
+        '?error=' +
+        encodeURIComponent('Access Restricted: Expenses & Vendors is reserved for Accounts, Storekeepers, Front Desk, and Management.'),
+    );
+  }
 
   return (
     <ExpenseClient

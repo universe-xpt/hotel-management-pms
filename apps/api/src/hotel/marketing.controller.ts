@@ -36,7 +36,7 @@ const updateMarketingSettingsSchema = z.object({
 
 @Controller('hotel/marketing')
 @RequireFeature(FEATURES.HOTEL_LOYALTY)
-@Roles('owner', 'manager', 'frontdesk')
+@Roles('owner', 'manager', 'banquet_sales', 'frontdesk')
 export class MarketingController {
   constructor(
     private readonly db: DbService,
@@ -78,7 +78,7 @@ export class MarketingController {
   }
 
   @Patch('settings')
-  @Roles('owner', 'manager')
+  @Roles('owner', 'manager', 'banquet_sales')
   async updateSettings(
     @CurrentUser() user: AuthUser,
     @Body(new ZodPipe(updateMarketingSettingsSchema)) b: z.infer<typeof updateMarketingSettingsSchema>,
